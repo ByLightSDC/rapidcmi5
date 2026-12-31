@@ -102,12 +102,10 @@
   overflow-wrap: anywhere;
   letter-spacing: var(--rc-outline-tracking);
   line-height: var(--rc-outline-number);
-}
-
-.outline-lesson .outline-name {
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .outline-lesson {

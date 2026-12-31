@@ -29,7 +29,6 @@ import { Opening, TodayCalls, todayProjectHost } from './todayProjectHost';
 const pageTitle = 'Recent projects · RapidCMI5';
 const desktopAppUrl = 'https://github.com/ByLightSDC/rapidcmi5/releases';
 const stillHeldMessage = 'The other tab still has it open.';
-const courseIdBase = 'https://course';
 // The folder is chosen after the form, so its names are checked while creating.
 const newProjectChecks = { takenNames: [], checkRemoteUrl, branchProblem };
 const chooseAgainMessage =
@@ -255,7 +254,7 @@ export function StartScreen() {
                 }
           }
           onNewProject={handleFormPrompt(() =>
-            setNewProject({ courseId: newCourseId(courseIdBase) }),
+            setNewProject({ courseId: newCourseId() }),
           )}
           onClone={handleFormPrompt(() => setIsCloning(true))}
           // The project shows by itself, because opening it changes the view.

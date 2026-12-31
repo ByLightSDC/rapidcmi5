@@ -191,20 +191,17 @@ export function SaveCourseForm({
     setSuperData(data);
   };
 
-  // This use effect generates a standard default commit based on the files added, edited, or deleted
   useEffect(() => {
     const courseOperationsList = Object.entries(courseOperationsSet).map(
       ([filepath, operation]) =>
         'File: ' + filepath + ', Operation: ' + operation,
     );
-    const defaultCommit = courseOperationsList.join('\n');
-    if (defaultCommit) {
-      hadChangeList.current = true;
-      startingMessage.current ||= defaultCommit;
-    }
+    if (courseOperationsList.length) hadChangeList.current = true;
+    const defaultCommit = courseOperationsList.join('\n') || 'Save course';
+    startingMessage.current ||= defaultCommit;
 
     setSuperData((prev) => {
-      if (prev.commit.commitMessage || !defaultCommit) return prev;
+      if (prev.commit.commitMessage) return prev;
       return {
         ...prev,
         commit: { ...prev.commit, commitMessage: defaultCommit },

@@ -17,7 +17,13 @@ export function Renamer({
 }) {
   const field = useRef<HTMLInputElement>(null);
   const [newName, setNewName] = useState(element?.name ?? '');
+  const [missingName, setMissingName] = useState(false);
   const save = () => {
+    if (!newName.trim()) {
+      setMissingName(true);
+      field.current?.focus();
+      return;
+    }
     if (element) onSave(newName, element);
     onClose();
   };
@@ -47,7 +53,13 @@ export function Renamer({
           size="small"
           label="Name"
           value={newName}
-          onChange={(event) => setNewName(event.target.value)}
+          error={missingName}
+          helperText={missingName && 'Enter a name.'}
+          slotProps={{ formHelperText: { role: 'alert' } }}
+          onChange={(event) => {
+            setNewName(event.target.value);
+            if (event.target.value.trim()) setMissingName(false);
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault();

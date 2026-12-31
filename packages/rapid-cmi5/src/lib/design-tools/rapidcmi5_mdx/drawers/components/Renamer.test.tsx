@@ -66,6 +66,27 @@ function pressEnter(target: HTMLElement, repeat = false) {
 
 afterEach(() => jest.clearAllMocks());
 
+it.each(['', '   '])(
+  'keeps the name field open for a blank value %p',
+  (value) => {
+    const { field } = startRename();
+    fireEvent.change(field, { target: { value } });
+    pressEnter(field);
+    expect(save).not.toHaveBeenCalled();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    const message = screen.getByText('Enter a name.');
+    expect(message.getAttribute('role')).toBe('alert');
+    expect(
+      document.getElementById(field.getAttribute('aria-describedby') ?? ''),
+    ).toBe(message);
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'Revised' } });
+    pressEnter(field);
+    expect(save).toHaveBeenCalledWith('Revised', slide);
+  },
+);
+
 it.each([
   ['Enter', (field: HTMLElement) => pressEnter(field)],
   [

@@ -25,7 +25,7 @@ import {
 import {
   canRememberAuthor,
   canRememberSignIn,
-  isAdvancedField,
+  isAdvancedField as advancedField,
   NewProjectChecks,
   NewProjectField,
   newProjectFields,
@@ -223,6 +223,15 @@ function OpenNewProjectDialog({
   requireCommitAuthor = false,
   onClose,
 }: Omit<NewProjectDialogProps, 'open'>) {
+  // Saving an account must not move a focused field into Advanced.
+  const [showAuthor] = useState(
+    () =>
+      requireCommitAuthor &&
+      (!gitAccount?.name.trim() || !gitAccount?.email.trim()),
+  );
+  const isAdvancedField = (field: NewProjectField) =>
+    advancedField(field) &&
+    !(showAuthor && (field === 'authorName' || field === 'authorEmail'));
   const idPrefix = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -604,6 +613,43 @@ function OpenNewProjectDialog({
     );
   };
 
+  const authorFields = (
+    <>
+      <Typography variant="h6" component="h3">
+        Commit author
+      </Typography>
+      <Typography color="text.secondary">
+        {requireCommitAuthor
+          ? 'Git keeps a name and an email with every commit.'
+          : 'Optional. An empty name or email is asked at the first commit.'}
+      </Typography>
+      {textField('authorName', 'Author name', {
+        required: requireCommitAuthor,
+      })}
+      {textField('authorEmail', 'Author email', {
+        required: requireCommitAuthor,
+      })}
+      <FormControlLabel
+        control={<Checkbox />}
+        label="Remember as my Git account"
+        checked={values.rememberAuthor}
+        disabled={locked || !canRememberAuthor(values)}
+        onChange={(_event, rememberAuthor) => change({ rememberAuthor })}
+      />
+      {onOpenGitAccount && (
+        <Box>
+          <Button
+            type="button"
+            variant="text"
+            disabled={locked}
+            onClick={onOpenGitAccount}
+          >
+            Open Git account settings
+          </Button>
+        </Box>
+      )}
+    </>
+  );
   const placeProblemId = `${idPrefix}place-problem`;
   const packageProblemId = `${idPrefix}package-problem`;
   const advancedId = `${idPrefix}advanced`;
@@ -661,8 +707,9 @@ function OpenNewProjectDialog({
               color="text.secondary"
               sx={layout.introduction}
             >
-              Start with one lesson and a blank slide. Type or paste right into
-              the slide.
+              A project is a folder that holds your courses and their files.
+              {values.start === 'blank' &&
+                ' Start with one lesson and a blank slide. Type or paste right into the slide.'}
             </Typography>
             {textField('name', 'Project name', {
               required: true,
@@ -722,6 +769,7 @@ function OpenNewProjectDialog({
               </FormControl>
             )}
 
+            {showAuthor && authorFields}
             <Box>
               <Button
                 type="button"
@@ -824,42 +872,7 @@ function OpenNewProjectDialog({
                   })}
                 {textField('branch', 'Branch', { required: true })}
 
-                <Typography variant="h6" component="h3">
-                  Commit author
-                </Typography>
-                <Typography color="text.secondary">
-                  {requireCommitAuthor
-                    ? 'Git keeps a name and an email with every commit.'
-                    : 'Optional. An empty name or email is asked at the first commit.'}
-                </Typography>
-                {textField('authorName', 'Author name', {
-                  required: requireCommitAuthor,
-                })}
-                {textField('authorEmail', 'Author email', {
-                  required: requireCommitAuthor,
-                })}
-                <FormControlLabel
-                  control={<Checkbox />}
-                  label="Remember as my Git account"
-                  checked={values.rememberAuthor}
-                  disabled={locked || !canRememberAuthor(values)}
-                  onChange={(_event, rememberAuthor) =>
-                    change({ rememberAuthor })
-                  }
-                />
-                {onOpenGitAccount && (
-                  <Box>
-                    <Button
-                      type="button"
-                      variant="text"
-                      disabled={locked}
-                      onClick={onOpenGitAccount}
-                    >
-                      Open Git account settings
-                    </Button>
-                  </Box>
-                )}
-
+                {!showAuthor && authorFields}
                 <Typography variant="h6" component="h3">
                   Remote repository
                 </Typography>

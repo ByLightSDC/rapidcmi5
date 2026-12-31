@@ -168,6 +168,13 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
     return { project, result, save };
   }
 
+  it('shows an email example when the author email is empty', async () => {
+    await showSettings();
+    const email = screen.getByTestId('field-authorEmail');
+    fireEvent.change(email, { target: { value: '' } });
+    expect(email).toHaveProperty('placeholder', 'name@example.com');
+  });
+
   it('saves Project Settings with the displayed upstream URL before origin', async () => {
     const { project, save } = await showSettings();
     fireEvent.click(save);

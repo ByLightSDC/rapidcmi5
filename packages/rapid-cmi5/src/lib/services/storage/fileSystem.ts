@@ -33,6 +33,7 @@ import type { RepositoryCompatibilityWarning } from './repositoryCompatibility';
 import { fsType, getRepoPath, RepoAccessObject } from './repository';
 import {
   contentDigest,
+  FolderFileError,
   FolderPermissionError,
   FolderStore,
   FolderUnavailableError,
@@ -100,7 +101,12 @@ import {
   withBuildLock,
 } from './buildCache';
 import { randomUuid } from '../../shared/randomUuid';
-import { BrowserStore, PROJECT_DATABASE, PROJECTS_MOUNT } from './browserStore';
+import {
+  BrowserStore,
+  PROJECT_DATABASE,
+  PROJECTS_MOUNT,
+  StorageFullError,
+} from './browserStore';
 import { watchDatabase } from './databaseWatch';
 import {
   discardMountWrites,
@@ -209,6 +215,23 @@ interface OpenFolderOptions {
   id?: string;
   onCompatibilityWarning?: RepositoryCompatibilityWarning;
   onOpen?: OpenPickedProject;
+}
+
+const requiredPlayerFiles = ['index.html', 'cfg.json', 'favicon.ico'];
+
+function playerWriteFailed(error: unknown): never {
+  if (error instanceof AuthorError) throw error;
+  if (
+    hasErrorCode(error, 'ENOSPC') ||
+    hasErrorName(error, 'QuotaExceededError')
+  )
+    throw new StorageFullError();
+  if (hasErrorCode(error, 'EACCES') || hasErrorName(error, 'NotAllowedError'))
+    throw new FolderFileError('EACCES', 'Player files', error);
+  debugLogError(`Could not write the player files: ${error}`);
+  throw new AuthorError(
+    'The player files could not be written. Check your storage and try again.',
+  );
 }
 
 export class GitFS {
@@ -668,17 +691,16 @@ export class GitFS {
     playerUrl: string,
     buildFolder: string,
   ): Promise<void> => {
-    for (const filename of ['index.html', 'cfg.json', 'favicon.ico']) {
+    for (const filename of requiredPlayerFiles) {
       const res = await fetch(new URL(filename, playerUrl).href);
       if (!res.ok)
         throw new Error(
           `Failed to fetch ${filename} from player dev server (${res.status})`,
         );
       const buf = await res.arrayBuffer();
-      await this.fs.promises.writeFile(
-        join(buildFolder, filename),
-        new Uint8Array(buf),
-      );
+      await this.fs.promises
+        .writeFile(join(buildFolder, filename), new Uint8Array(buf))
+        .catch(playerWriteFailed);
     }
   };
 
@@ -810,9 +832,11 @@ export class GitFS {
   ): Promise<void> => {
     try {
       const response = await downloadPlayer();
+      if ('ok' in response && !response.ok)
+        throw new Error('Player unavailable');
       const zipBlob = await response.blob();
       const zipArrayBuffer = await zipBlob.arrayBuffer();
-      const zip = await JSZip.loadAsync(zipArrayBuffer);
+      const zip = await JSZip.loadAsync(zipArrayBuffer, { checkCRC32: true });
 
       debugLog('Extracting cmi5-player...');
 
@@ -825,84 +849,41 @@ export class GitFS {
       const stripRoot =
         topLevels.size === 1 && fileNames.some((p) => p.includes('/'));
 
-      await this.createDirRecursive(buildFolder);
-
-      // First pass: create all directories
-      for (const relativePath of fileNames) {
-        const entry = zip.files[relativePath];
-        if (!entry || !entry.dir) continue;
-
-        let cleanedPath = relativePath;
-        if (stripRoot) {
-          const parts = relativePath.split('/');
-          parts.shift();
-          cleanedPath = parts.join('/');
-        }
-
-        if (!cleanedPath) continue;
-
-        const fullPath = join(buildFolder, cleanedPath);
-        await this.createDirRecursive(fullPath);
+      const root = stripRoot ? fileNames[0].split('/')[0] + '/' : '';
+      for (const name of requiredPlayerFiles) {
+        if (!zip.file(root + name)) throw new Error('Incomplete player');
       }
 
-      // Second pass: write all files
-      let failCount = 0;
-
+      await this.createDirRecursive(buildFolder).catch(playerWriteFailed);
       for (const relativePath of fileNames) {
         const entry = zip.files[relativePath];
-        if (!entry || entry.dir) continue;
-
-        let cleanedPath = relativePath;
-        if (stripRoot) {
-          const parts = relativePath.split('/');
-          parts.shift();
-          cleanedPath = parts.join('/');
-        }
-
-        if (!cleanedPath) continue;
+        const cleanedPath = relativePath.slice(root.length);
+        if (!entry || !cleanedPath) continue;
 
         const fullPath = join(buildFolder, cleanedPath);
+        if (entry.dir) {
+          await this.createDirRecursive(fullPath).catch(playerWriteFailed);
+          continue;
+        }
 
+        const content = await entry.async('uint8array');
         try {
-          // Ensure parent directory exists
           await this.createDirRecursive(dirname(fullPath));
-
-          // Get content as uint8array
-          const content = await entry.async('uint8array');
-
-          // Write the file
           await this.fs.promises.writeFile(fullPath, content);
-
-          // IMPORTANT: Verify the write was successful
-          try {
-            const stat = await this.fs.promises.stat(fullPath);
-            const actualSize = stat.size;
-
-            if (actualSize !== content.length) {
-              console.error(
-                `Size mismatch for ${fullPath}: expected ${content.length}, got ${actualSize}`,
-              );
-              failCount++;
-            }
-          } catch (verifyError) {
-            console.error(`Failed to verify ${fullPath}:`, verifyError);
-            failCount++;
-          }
-        } catch (writeError) {
-          console.error(`Failed to write ${fullPath}:`, writeError);
-          failCount++;
+          const stat = await this.fs.promises.stat(fullPath);
+          if (stat.size !== content.length)
+            throw new Error('Incomplete player file write');
+        } catch (error) {
+          playerWriteFailed(error);
         }
-      }
-
-      await this.getFolderStructure(buildFolder, '', false);
-
-      if (failCount > 0) {
-        throw new Error(`Failed to extract ${failCount} files`);
       }
       debugLog('cmi5-player downloaded and extracted successfully');
     } catch (error) {
+      if (error instanceof AuthorError) throw error;
       debugLogError(`Error downloading cmi5-player: ${error}`);
-      throw new Error(`Failed to download cmi5-player: ${error}`);
+      throw new Error(
+        'The course player could not be loaded. Reload RapidCMI5 and try exporting again.',
+      );
     }
   };
 

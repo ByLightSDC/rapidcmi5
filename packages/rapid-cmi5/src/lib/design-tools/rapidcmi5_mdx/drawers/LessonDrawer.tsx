@@ -1,6 +1,6 @@
-import { Typography } from '@mui/material';
+import { Button, Typography } from '@mui/material';
 import { createPortal } from 'react-dom';
-import { useContext, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import {
   BookOpen,
   Ellipsis,
@@ -18,6 +18,8 @@ import {
   debugLogError,
 } from '@rapid-cmi5/ui';
 import { useSelector, useStore } from 'react-redux';
+import { useLeaveStep } from '../../../app/leaveStep';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
 import { OutlineActionsContext } from '../../../app/shellLayout';
 import { useAddSlide } from '../../../state/course/useAddSlide';
 import { CourseRenamer } from './components/CourseRenamer';
@@ -52,6 +54,12 @@ export const LessonDrawer = ({
   const courseData = useSelector(courseDataCache);
   const { hiddenMessage, canPublish, publishCourse, isCourseShown } =
     usePublishCourse();
+  const leave = useLeaveStep();
+  const lessonHintId = useId();
+  const lessonHint =
+    !currentCourse?.basePath || hiddenMessage
+      ? 'Open a course first'
+      : undefined;
   const isClosed = useSelector(courseClosedMessage) !== undefined;
   const currentBlockIndex = useSelector(currentBlock);
   const currentAuIndex = useSelector(currentAu);
@@ -73,15 +81,19 @@ export const LessonDrawer = ({
   const loading = useSelector(isCourseLoading);
   const slide = useSelector(openSlide);
   const index = useSelector(currentSlideNum);
+  const canInsertSlide = Boolean(
+    currentCourse?.basePath &&
+      !hiddenMessage &&
+      courseData.blocks[currentBlockIndex]?.aus[currentAuIndex]?.dirPath &&
+      slide,
+  );
 
   const insertSlide = async () => {
-    if (loading || !currentRepo || !slide || !isCourseShown() || !saveSlide())
-      return;
+    if (loading || !currentRepo || !canInsertSlide || !saveSlide()) return;
     await addSlide({
       blockIndex: currentBlockIndex,
       auIndex: currentAuIndex,
       insertionPoint: index + 1,
-      slideTitle: `Slide ${index + 2}`,
     });
   };
 
@@ -91,7 +103,7 @@ export const LessonDrawer = ({
   };
 
   const onCreateLesson = () => {
-    if (!isCourseShown()) return;
+    if (hiddenMessage || !currentCourse?.basePath) return;
     if (!saveSlide()) return;
     // The project can already have another course selected than the open one.
     const { courseSource } = store.getState().courseBuilder;
@@ -144,7 +156,7 @@ export const LessonDrawer = ({
                   Icon: FilePlus,
                   disabledReason: loading
                     ? 'The course is loading'
-                    : !slide || hiddenMessage
+                    : !canInsertSlide
                       ? 'Open a slide first'
                       : undefined,
                   onSelect: insertSlide,
@@ -153,9 +165,7 @@ export const LessonDrawer = ({
                   id: 'lesson',
                   label: 'Lesson',
                   Icon: FolderPlus,
-                  disabledReason: !currentCourse?.basePath
-                    ? 'Open a course first'
-                    : undefined,
+                  disabledReason: lessonHint,
                   onSelect: onCreateLesson,
                 },
                 {
@@ -227,6 +237,11 @@ export const LessonDrawer = ({
                   {
                     id: 'delete',
                     label: 'Delete Course',
+                    disabledReason: availableCourses.some(
+                      (course) => course.basePath !== currentCourse?.basePath,
+                    )
+                      ? undefined
+                      : 'A project needs one course',
                     Icon: Trash2,
                     danger: true,
                     onSelect: () => {
@@ -271,6 +286,10 @@ export const LessonDrawer = ({
             />
           </CourseReadLock>
         </ErrorBoundary>
+      ) : isClosed ? (
+        <Button onClick={() => leave(ViewModeEnum.CodeEditor)}>
+          Open Project Files
+        </Button>
       ) : (
         <Typography color="text.secondary" variant="caption">
           {hiddenMessage ?? 'Please create a course to get started.'}
@@ -281,15 +300,25 @@ export const LessonDrawer = ({
           <ToolbarButton
             Icon={Plus}
             label="create new lesson"
-            hint="Create Lesson"
+            hint={lessonHint ?? 'Create Lesson'}
+            aria-describedby={lessonHint ? lessonHintId : undefined}
             variant="outlined"
             fullWidth
-            disabled={!currentRepo}
+            disabled={!currentRepo || Boolean(hiddenMessage)}
             data-testid="create-lesson"
             onClick={onCreateLesson}
           >
             Add lesson
           </ToolbarButton>
+          {lessonHint && (
+            <Typography
+              id={lessonHintId}
+              variant="caption"
+              color="text.secondary"
+            >
+              {lessonHint}
+            </Typography>
+          )}
         </div>
       )}
     </div>

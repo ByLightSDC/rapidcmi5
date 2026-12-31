@@ -1,7 +1,9 @@
 import { test, expect, Page } from './support/test';
 import {
   chooseMoreTool,
+  confirmSlideDeletion,
   startNewCourse,
+  openCourseOptions,
   openSample,
   openTutorial,
   showTool,
@@ -51,9 +53,10 @@ async function createCourse(page: Page) {
   await startNewCourse(page);
   const dialog = page.getByRole('dialog');
   await expect(
-    dialog.getByRole('heading', { name: 'Create Course' }),
+    dialog.getByRole('heading', { name: 'New course' }),
   ).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Course Name' }).fill(courseTitle);
+  await openCourseOptions(page);
   await dialog
     .getByRole('textbox', { name: 'Course ID' })
     .fill('https://example.com/smoke');
@@ -381,6 +384,7 @@ test('text typed in a deleted slide does not reach the next slide', async ({
   await page.keyboard.type('Deleted text');
   await expect(slideEditor(page)).toContainText('Deleted text');
   await chooseMoreTool(page, 'Delete Slide');
+  await confirmSlideDeletion(page);
   await expect(slideNavigation(page, 1, 1)).toBeVisible();
 
   await expect(slideEditor(page)).toHaveText(marker);
@@ -407,6 +411,7 @@ async function deleteFromTree(page: Page, name: string) {
     .getByRole('menu')
     .getByRole('menuitem', { name: 'Delete Slide', exact: true })
     .click();
+  await confirmSlideDeletion(page);
 }
 
 test('deleting the open slide keeps Undo and the view as they were', async ({
@@ -425,6 +430,7 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
 
   await test.step('Undo offers only the edits of the next slide', async () => {
     await chooseMoreTool(page, 'Delete Slide');
+    await confirmSlideDeletion(page);
     await expect(slideNavigation(page, 3, 3)).toBeVisible();
     await expect(slideEditor(page)).toHaveText('Third slide');
     await expect(undo).toBeDisabled();
@@ -440,6 +446,7 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
   await test.step('the source stays open', async () => {
     await chooseMoreTool(page, 'Edit Markdown');
     await chooseMoreTool(page, 'Delete Slide');
+    await confirmSlideDeletion(page);
     await expect(slideNavigation(page, 2, 2)).toBeVisible();
     await expect(page.locator('.cm-content').first()).toHaveText(
       'Second slide',
@@ -463,7 +470,7 @@ test('Escape cancels the named course form without creating a course', async ({
   await openTutorial(page);
   const original = await courseDirectory(page).inputValue();
   await startNewCourse(page);
-  const dialog = page.getByRole('dialog', { name: 'Create Course' });
+  const dialog = page.getByRole('dialog', { name: 'New course' });
   const name = dialog.getByRole('textbox', { name: 'Course Name' });
   await expect(name).toBeFocused();
   await name.fill('An unfinished course');

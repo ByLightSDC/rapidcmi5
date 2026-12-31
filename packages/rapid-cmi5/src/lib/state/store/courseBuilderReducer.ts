@@ -373,6 +373,9 @@ export const courseBuilderSlice = createSlice({
      */
     recordSaveProgress: (state, action: PayloadAction<SaveProgress>) => {
       applySaveSteps(state, action.payload.steps);
+      // A move can give the selected draft a different name from the file on disk.
+      if (action.payload.steps.some((step) => step.type === 'move'))
+        updateLastSlidePath(state);
       state.unstagedSavedFiles = action.payload.changedFiles;
       state.matchedSlides = action.payload.matchedSlides ?? state.matchedSlides;
       state.pendingMove = action.payload.pendingMove;
@@ -545,8 +548,6 @@ export const courseBuilderSlice = createSlice({
       const slides = au.slides;
       const slide = slides[slideIndex];
 
-      deleteSlideOperation(slide.filepath, state);
-
       // The editor can hold a scenario that was not stored in the slide yet.
       const content = currentSlideMarkdown ?? slide.content;
 
@@ -567,6 +568,13 @@ export const courseBuilderSlice = createSlice({
       }
 
       slides.splice(slideIndex, 1);
+      // An older course can still need the file and its pending edits.
+      const shared = state.courseData.blocks.some((block) =>
+        block.aus.some((lesson) =>
+          lesson.slides.some((other) => other.filepath === slide.filepath),
+        ),
+      );
+      if (!shared) deleteSlideOperation(slide.filepath, state);
 
       if (lessonIndex === state.currentAuIndex) {
         // if the delete was below the current slide, we need to reindex
@@ -962,8 +970,9 @@ function updateLastSlidePath(state: CourseBuilderState) {
     state.repoCache[state.currentRepo]?.courses[state.currentCourse]
   ) {
     const currentSlide =
-      state.courseData.blocks[state.currentBlockIndex].aus[state.currentAuIndex]
-        .slides[state.currentSlideIndex];
+      state.courseData.blocks[state.currentBlockIndex]?.aus[
+        state.currentAuIndex
+      ]?.slides[state.currentSlideIndex];
     if (!currentSlide?.filepath) return;
 
     state.repoCache[state.currentRepo].courses[

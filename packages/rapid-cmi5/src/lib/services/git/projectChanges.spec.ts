@@ -113,6 +113,53 @@ const lesson = (fields: object, text = 'one') =>
   course({ Owls: { slides: { One: text }, fields } });
 
 describe('rows in the words of the author', () => {
+  it.each(['Departure', 'Lesson 1'])(
+    'follows the retained id when %s starts with the old text',
+    (added) => {
+      const before = course({ 'Lesson 1': { slides: { One: 'Start' } } });
+      const current = course({
+        Arrival: {
+          fields: { keptId: 'part/lesson_1' },
+          slides: { One: 'Welcome' },
+        },
+        [added]: {
+          fields: { keptId: 'part/lesson_1_87654321' },
+          slides: { One: 'Start' },
+        },
+      });
+      const { lessons } = compare(before, current).courses[0];
+      const rows = (name: string) =>
+        lessons.find(({ title }) => title === name)?.rows;
+      expect(rows('Arrival')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'lesson', oldTitle: 'Lesson 1' }),
+          expect.objectContaining({ kind: 'slide', changes: ['edited'] }),
+        ]),
+      );
+      expect(rows(added)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'lesson', changes: ['added'] }),
+          expect.objectContaining({ kind: 'slide', changes: ['added'] }),
+        ]),
+      );
+    },
+  );
+
+  it('shows one edited slide when its course and lesson both change folders', () => {
+    const before = course({ Owls: { slides: { One: 'before' } } });
+    const after = course(
+      {
+        Arrival: { fields: { keptId: 'part/owls' }, slides: { One: 'after' } },
+      },
+      { folder: 'hawks', courseTitle: 'Hawks' },
+    );
+    const { lessons } = compare(before, after).courses[0];
+    expect(lessons.map(({ title }) => title)).toEqual(['Arrival']);
+    expect(read(lessons[0].rows.filter((row) => row.kind === 'slide'))).toEqual(
+      ['slide One: edited'],
+    );
+  });
+
   const cases: [string, Files, Files, string[]][] = [
     [
       'an edited, an added and a removed slide',

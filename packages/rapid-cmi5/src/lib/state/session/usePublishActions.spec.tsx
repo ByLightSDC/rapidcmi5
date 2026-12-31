@@ -322,7 +322,12 @@ describe('exporting a course that has no id until its first save', () => {
 
       await expect(
         result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
-      ).rejects.toThrow('Failed to download cmi5-player: Error: player');
+      ).rejects.toThrow(
+        new Error(
+          'The course player could not be loaded. Reload RapidCMI5 and try exporting again.',
+        ),
+      );
+      expect(downloadPlayer).toHaveBeenCalledTimes(1);
     },
   );
 

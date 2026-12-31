@@ -7,13 +7,19 @@ import {
 } from '@testing-library/react';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
-import { commonAppReducer, commonAppTransReducer } from '@rapid-cmi5/ui';
+import {
+  commonAppReducer,
+  commonAppTransReducer,
+  setModal,
+  defaultCourseData,
+} from '@rapid-cmi5/ui';
 import { NotificationsProvider } from '@toolpad/core';
 import { createFsFromVolume, Volume } from 'memfs';
 import { Provider } from 'react-redux';
 
 import courseBuilder, {
   closeCourse,
+  openCourse,
   updateBlockIndex,
   updateCourseAuData,
   updateCourseData,
@@ -21,9 +27,18 @@ import courseBuilder, {
 import repoManager, {
   fsType,
   setCurrentRepo,
+  unselectCourse,
 } from '../../../state/store/repoManagerReducer';
 import { GitContextProvider } from '../../../state/session/GitContext';
-import { courseConflictsMessage } from '../../../services/course/messages';
+import {
+  createCourseModalId,
+  revertCommitModalId,
+} from '../../../state/dialogs/constants';
+import { ViewModeEnum } from '../../../state/dialogs/CourseBuilderTypes';
+import {
+  courseConflictsMessage,
+  courseUnreadableMessage,
+} from '../../../services/course/messages';
 import { runExclusiveSave } from '../../../services/course/exclusiveSave';
 import { GitOperations } from '../../../services/git/gitOperations';
 import { createNewFsInstance } from '../../../services/storage/gitFsInstance';
@@ -145,6 +160,7 @@ const openForm = async (name: string) => {
   const input = await screen.findByRole('textbox', { name: /Lesson Name/ });
   await act(async () => {
     fireEvent.change(input, { target: { value: name } });
+    if (name) fireEvent.blur(input);
   });
 };
 
@@ -161,6 +177,51 @@ const isRefused = () =>
       ),
     ).toBeTruthy(),
   );
+
+it('asks for one confirmation word on Reset without a name error', () => {
+  act(() => {
+    store.dispatch(
+      setModal({
+        type: revertCommitModalId,
+        name: 'atlas',
+        id: null,
+        meta: { commitHash: 'abcd' },
+      }),
+    );
+  });
+  const input = screen.getByRole('textbox', { name: /Type confirm to reset/ });
+  expect(input.getAttribute('aria-invalid')).toBe('false');
+  const reset = screen.getByRole('button', { name: 'Reset' });
+  expect(reset).toHaveProperty('disabled', true);
+  fireEvent.change(input, { target: { value: 'confirm' } });
+  expect(reset).toHaveProperty('disabled', false);
+});
+
+it('starts a new course without errors and suggests its ID under Advanced', async () => {
+  act(() => {
+    store.dispatch(
+      setModal({ type: createCourseModalId, id: null, name: null, meta: {} }),
+    );
+  });
+  await screen.findByText('New course');
+  expect(screen.queryByText(/Field is required/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+  expect(
+    screen.getByRole<HTMLInputElement>('textbox', { name: /Course ID/ }).value,
+  ).toMatch(/^https:\/\/course\/[a-f0-9-]{36}$/);
+  await submit();
+  await waitFor(() =>
+    expect(screen.getAllByText(/Field is required/).length).toBeGreaterThan(0),
+  );
+});
+
+it('waits for blur before asking for a lesson name', async () => {
+  await openForm('');
+  expect(screen.getByText('New lesson')).toBeTruthy();
+  expect(screen.queryByText('Field is required')).toBeNull();
+  fireEvent.blur(screen.getByRole('textbox', { name: /Lesson Name/ }));
+  expect(await screen.findByText('Field is required')).toBeTruthy();
+});
 
 it('creates the lesson in the current block and under the course', async () => {
   await openForm('Topic');
@@ -228,20 +289,46 @@ it('does not create a lesson while the course is being saved', async () => {
   await waitFor(() => expect(blocks()[1].aus).toHaveLength(2));
 });
 
-it('says why it creates no lesson while the course is closed', async () => {
-  const reason = courseConflictsMessage('course');
+it('requires a selected course before adding a slide from New', async () => {
   act(() => {
-    store.dispatch(closeCourse(reason));
+    store.dispatch(unselectCourse());
+    store.dispatch(updateBlockIndex(0));
+    store.dispatch(openCourse({ courseData: defaultCourseData, source: null }));
   });
-
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('create-lesson'));
-  });
-
-  // The drawer shows the reason too, so one of the two is the answer.
-  expect(await screen.findAllByText(reason)).toHaveLength(2);
-  expect(screen.queryByRole('textbox', { name: /Lesson Name/ })).toBeNull();
+  fireEvent.click(screen.getByTestId('create-course-button'));
+  const item = screen.getByRole('menuitem', { name: 'Slide after current' });
+  expect(item.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByText('Open a slide first')).toBeTruthy();
 });
+
+it.each([courseConflictsMessage('course'), courseUnreadableMessage('course')])(
+  'offers Project Files while a course is closed for %s',
+  async (reason) => {
+    act(() => {
+      store.dispatch(closeCourse(reason));
+    });
+    const add = screen.getByTestId('create-lesson');
+    expect(add).toHaveProperty('disabled', true);
+    expect(
+      document.getElementById(add.getAttribute('aria-describedby') ?? '')
+        ?.textContent,
+    ).toBe('Open a course first');
+    fireEvent.click(add);
+    expect(screen.queryByRole('textbox', { name: /Lesson Name/ })).toBeNull();
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(reason).toContain('Course outline');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Open Project Files' }),
+      );
+    });
+    await waitFor(() =>
+      expect(store.getState().courseBuilder.viewMode).toBe(
+        ViewModeEnum.CodeEditor,
+      ),
+    );
+  },
+);
 
 it('keeps the typed name when the lessons of the course change', async () => {
   await openForm('Topic');
@@ -287,6 +374,7 @@ it('checks a name against the lessons that arrive before it is typed', async () 
     fireEvent.change(screen.getByRole('textbox', { name: /Lesson Name/ }), {
       target: { value: 'Topic' },
     });
+    fireEvent.blur(screen.getByRole('textbox', { name: /Lesson Name/ }));
   });
 
   expect(

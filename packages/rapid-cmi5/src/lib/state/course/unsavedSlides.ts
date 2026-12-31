@@ -1,9 +1,9 @@
 import { Operation } from '@rapid-cmi5/cmi5-build-common';
 
 import type { UnsavedText } from '../../services/storage/unsavedText';
-import type { RootState } from '../store/store';
+import type { CourseBuilderState } from '../store/courseBuilderReducer';
 
-type CourseState = Pick<RootState, 'courseBuilder'>;
+type CourseState = { courseBuilder: CourseBuilderState };
 
 /** The stored slide that the slide editor shows. */
 export const getOpenSlide = ({ courseBuilder }: CourseState) =>

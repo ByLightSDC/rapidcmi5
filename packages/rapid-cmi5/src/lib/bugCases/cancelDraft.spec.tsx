@@ -499,6 +499,7 @@ const slideRoutes: [string, () => Promise<void>][] = [
     async () => {
       await click(screen.getByLabelText('More formatting and Markdown'));
       await click(screen.getByLabelText('Delete Slide'));
+      await click(screen.getByRole('button', { name: 'Delete' }));
     },
   ],
   [
@@ -506,6 +507,7 @@ const slideRoutes: [string, () => Promise<void>][] = [
     async () => {
       await click(screen.getAllByLabelText(/^slide options for /)[1]);
       await click(screen.getByText('Delete Slide'));
+      await click(screen.getByRole('button', { name: 'Delete' }));
     },
   ],
 ];

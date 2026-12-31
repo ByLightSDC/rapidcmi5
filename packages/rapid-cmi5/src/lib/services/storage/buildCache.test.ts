@@ -26,6 +26,69 @@ describe('the build folder of an export', () => {
   const cacheEntries = (instance: GitFS) =>
     instance.fs.promises.readdir(BUILD_CACHE_ROOT);
 
+  it.each(['missing', 'broken', 'incomplete', 'offline', 'damaged'])(
+    'explains how to retry when the player is %s',
+    async (failure) => {
+      const instance = createInstance();
+      const zip = new JSZip();
+      for (const [file, body] of Object.entries(player)) {
+        if (failure !== 'incomplete' || file !== 'index.html')
+          zip.file(file, body);
+      }
+      const bytes =
+        failure === 'broken'
+          ? new ArrayBuffer(2)
+          : await zip.generateAsync({ type: 'arraybuffer' });
+      if (failure === 'damaged') {
+        const data = new Uint8Array(bytes);
+        data[data.indexOf('<'.charCodeAt(0))] = '>'.charCodeAt(0);
+      }
+      const blob = new Blob([bytes]);
+      blob.arrayBuffer = async () => bytes;
+      const read = jest.fn(async () => blob);
+      const download = async () => {
+        if (failure === 'offline') throw new TypeError('Failed to fetch');
+        return { ok: failure !== 'missing', blob: read };
+      };
+      await expect(
+        instance.withBuildFolder((folder) =>
+          instance.downloadCmi5PlayerIfNeeded(download, folder),
+        ),
+      ).rejects.toEqual(
+        new Error(
+          'The course player could not be loaded. Reload RapidCMI5 and try exporting again.',
+        ),
+      );
+      if (failure === 'missing') expect(read).not.toHaveBeenCalled();
+      expect(await cacheEntries(instance)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['ENOSPC', 'Free some space, then try again.'],
+    ['EACCES', 'the browser refused access'],
+    ['EIO', 'The player files could not be written.'],
+  ])('reports a refused player file write for %s', async (code, reason) => {
+    const instance = createInstance();
+    const zip = new JSZip();
+    for (const [name, body] of Object.entries(player)) zip.file(name, body);
+    const bytes = await zip.generateAsync({ type: 'arraybuffer' });
+    const blob = new Blob([bytes]);
+    blob.arrayBuffer = async () => bytes;
+    const download = async () => ({ blob: async () => blob });
+    await expect(
+      instance.withBuildFolder((folder) => {
+        jest
+          .spyOn(instance.fs.promises, 'writeFile')
+          .mockRejectedValueOnce(
+            Object.assign(new Error('Internal write error'), { code }),
+          );
+        return instance.downloadCmi5PlayerIfNeeded(download, folder);
+      }),
+    ).rejects.toThrow(reason);
+    expect(await cacheEntries(instance)).toEqual([]);
+  });
+
   it('is a new folder for each build and is removed when the build ends', async () => {
     const instance = createInstance();
     const build = (folder: string) =>

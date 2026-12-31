@@ -174,9 +174,10 @@ test('the compact Insert search keeps the cursor through a media dialog', async 
   await openSlide(page, paragraphs.join('\n\n'));
   await putCursorAfter(page, 'Middle');
   await button(page, 'Insert').click();
-  await expect(
-    page.getByRole('combobox', { name: 'Search blocks' }),
-  ).toBeFocused();
+  const field = page.getByRole('combobox', { name: 'Search blocks' });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS('outline-style', 'none');
+  await expect(field.locator('..')).toHaveCSS('outline-style', 'solid');
   await page.keyboard.type('Image');
   await page.keyboard.press('Enter');
   await upload(page, 'place.svg', 'image/svg+xml');

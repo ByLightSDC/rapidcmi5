@@ -41,6 +41,6 @@ export const statusNotReadAfterSaveMessage =
 export const statusNotReadAfterCommitMessage =
   'The commit was made, but the Git status could not be read again. Read the status again before changing what is staged.';
 export const courseCreatedNotStagedMessage =
-  'The course was created, but its files could not be staged. Stage them in the Git view.';
+  'The course was created, but its files could not be staged. Stage them in Source Control.';
 export const courseRenamedNotStagedMessage =
-  'The course was renamed, but its files could not be staged. Stage them in the Git view.';
+  'The course was renamed, but its files could not be staged. Stage them in Source Control.';

@@ -134,9 +134,10 @@ export function TestInPlayerDialog() {
     >
       <>
         <Typography variant="body2" sx={{ mb: 0.5, color: 'text.secondary' }}>
-          Publishes the current lesson (including assets) to the player dev
-          server and opens it in a new tab. Make sure{' '}
-          <code>nx serve cc-cmi5-player</code> is running.
+          To review your lesson here, close this window and choose Preview. To
+          test it in a separate player, check the player address under Advanced,
+          then choose Launch. The lesson and its files will be sent to that
+          player and opened in a new tab.
         </Typography>
 
         <Typography
@@ -185,13 +186,18 @@ export function TestInPlayerDialog() {
             }}
           >
             <TextField
-              label="cmi5 Player URL"
+              label="Player address"
               value={playerUrl}
               onChange={(e) => setPlayerUrl(e.target.value)}
               size="small"
               fullWidth
-              helperText="URL of the running cc-cmi5-player dev server"
+              helperText="Ask your team for the player address if you don’t have one."
             />
+            <Typography variant="body2">
+              To start the player on this computer, run{' '}
+              <code>nx serve cc-cmi5-player</code> in a terminal in the
+              RapidCMI5 source folder.
+            </Typography>
             <FormControlLabel
               control={
                 <Switch
@@ -200,25 +206,7 @@ export function TestInPlayerDialog() {
                   onChange={(e) => setRebuildPlayerZip(e.target.checked)}
                 />
               }
-              label={
-                <Box>
-                  <Typography variant="caption" sx={{ fontWeight: 'bold' }}>
-                    Use player zip asset
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    display="block"
-                    color="text.secondary"
-                  >
-                    Off: Fetch index.html/cfg.json directly from the dev server
-                    (works after a fresh clone).
-                    <br />
-                    On: Use the pre-built <code>cc-cmi5-player.zip</code> from
-                    assets (run <code>npm run build:player-for-editor</code> if
-                    stale).
-                  </Typography>
-                </Box>
-              }
+              label="Use the player that is part of this app"
             />
 
             <Divider sx={{ my: 0.5 }} />
@@ -303,7 +291,7 @@ export function TestInPlayerDialog() {
                 />
                 <Typography variant="caption" color="text.secondary">
                   Launches AU index <code>{currentAuIndex}</code>. The host in
-                  the LMS response is rewritten to the Player URL above.
+                  the LMS response is rewritten to the player address above.
                 </Typography>
               </Box>
             )}

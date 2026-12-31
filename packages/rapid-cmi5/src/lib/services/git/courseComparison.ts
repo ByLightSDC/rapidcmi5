@@ -1,4 +1,5 @@
 import * as YAML from 'yaml';
+import { idInFile } from '../course/lessonIds';
 import { parts, text } from './slideQuestions';
 
 export type Snapshot = ReadonlyMap<string, Uint8Array>;
@@ -60,7 +61,12 @@ const isPlain = (value: unknown): boolean =>
         Object.values(value).every(isPlain));
 
 // Only paths backed by actual project files can become slide destinations.
-export function outline(files: Snapshot, path: string, base?: Outline) {
+export function outline(
+  files: Snapshot,
+  path: string,
+  base?: Outline,
+  purpose?: 'changes',
+) {
   const bytes = files.get(path);
   const result: Outline = new Map();
   if (!bytes) return result;
@@ -120,7 +126,7 @@ export function outline(files: Snapshot, path: string, base?: Outline) {
   } catch {
     return;
   }
-  if (base) align(base, result);
+  if (base) align(base, result, purpose);
   return result;
 }
 
@@ -154,7 +160,7 @@ export function addEmptyValues(...[base, mine, theirs]: Outline[]) {
 }
 
 // Each pass considers only entries left unpaired by the stronger tests.
-function align(base: Outline, current: Outline) {
+function align(base: Outline, current: Outline, purpose?: 'changes') {
   const match = (
     children: Entry['children'],
     fits: (a: Entry, b: Entry) => boolean,
@@ -181,6 +187,52 @@ function align(base: Outline, current: Outline) {
     current.clear();
     for (const entry of entries) current.set(entry.key, entry);
   };
+  if (purpose === 'changes') {
+    // A new lesson can have the same starter text as the renamed lesson.
+    const lessonIds = (outline: Outline) => {
+      const ids = new Map<string, Entry | undefined>();
+      for (const entry of outline.values()) {
+        if (entry.children !== 'slides') continue;
+        const block = outline.get(entry.parent);
+        if (!block) continue;
+        const id = idInFile(block.where.title, entry.fields);
+        if (id) ids.set(id, ids.has(id) ? undefined : entry);
+      }
+      return ids;
+    };
+    const before = lessonIds(base);
+    const after = lessonIds(current);
+    const keys = new Map<string, string>();
+    for (const [id, a] of before) {
+      const b = after.get(id);
+      if (!a || !b || a.key === b.key || !(a.fields.keptId || b.fields.keptId))
+        continue;
+      keys.set(b.key, a.key);
+      const folder = String(b.fields.dirPath) + '/';
+      for (const slide of current.values()) {
+        if (slide.parent !== b.key || !slide.where.path.startsWith(folder))
+          continue;
+        const file = slide.where.path.slice(folder.length);
+        // The course folder may already have changed in the comparison keys.
+        const old = base.get('3:' + a.key.slice(2) + '/' + file);
+        if (old?.parent === a.key) keys.set(slide.key, old.key);
+      }
+    }
+    if (keys.size) {
+      // An added lesson and its slides may already occupy the old folder.
+      // Give them separate keys before pairing the remaining entries by path.
+      const claimed = new Set(keys.values());
+      const keyFor = (key: string) =>
+        keys.get(key) ?? (claimed.has(key) ? 'added:' + key : key);
+      const entries = [...current.values()];
+      current.clear();
+      for (const entry of entries) {
+        entry.key = keyFor(entry.key);
+        entry.parent = keyFor(entry.parent);
+        current.set(entry.key, entry);
+      }
+    }
+  }
   match(undefined, (a, b) => sameBytes(a.bytes, b.bytes));
   const cache = new Map<Entry, string[]>();
   function ids(e: Entry) {

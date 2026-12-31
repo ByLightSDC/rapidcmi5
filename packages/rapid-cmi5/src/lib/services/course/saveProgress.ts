@@ -1,5 +1,10 @@
-import { join } from 'path-browserify';
-import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
+import { extname, join, normalize } from 'path-browserify';
+import {
+  CourseData,
+  Operation,
+  SlideType,
+} from '@rapid-cmi5/cmi5-build-common';
+import { foldName } from '../storage/reserveRoot';
 
 /** A lesson folder or a slide file that was moved. */
 export interface Move {
@@ -50,10 +55,10 @@ export interface EditorCourse {
   editedSlides?: string[];
 }
 
-const findSlide = (courseData: CourseData, path: string) =>
+const slidesAtPath = (courseData: CourseData, path: string) =>
   courseData.blocks
     .flatMap((block) => block.aus.flatMap((au) => au.slides))
-    .find((slide) => slide.filepath === path);
+    .filter((slide) => slide.filepath === path);
 
 /** Gives the text that a save writes for a slide. */
 export const slideText = (slide: { content?: unknown }) =>
@@ -86,26 +91,82 @@ export const movedPath = ({ from, to }: Move, path: string) => {
   return below === undefined ? undefined : join(to, below);
 };
 
+const fileKey = (path: string) => foldName(normalize(path));
+
+/** The next save checks this provisional name against the files on disk. */
+function reserveDraft(path: string, taken: Set<string>) {
+  const extension = extname(path);
+  const stem = path.slice(0, path.length - extension.length);
+  for (let n = 1; ; n++) {
+    const candidate = `${stem}-${n}${extension}`;
+    const key = fileKey(candidate);
+    if (!taken.has(key)) {
+      taken.add(key);
+      return candidate;
+    }
+  }
+}
+
 /** Changes every path that a move has changed on disk. */
 export const applyMove = (editor: EditorCourse, move: Move) => {
+  const destinations = new Set([fileKey(move.to)]);
+  const stationary: SlideType[] = [];
   const movePath = (path: string) => movedPath(move, path) ?? path;
-
   for (const block of editor.courseData.blocks) {
     for (const au of block.aus) {
       au.dirPath = movePath(au.dirPath);
       for (const slide of au.slides) {
-        slide.filepath = movePath(slide.filepath);
+        const to = movedPath(move, slide.filepath);
+        if (to === undefined) stationary.push(slide);
+        else {
+          destinations.add(fileKey(to));
+          slide.filepath = to;
+        }
       }
     }
   }
   editor.newLessons = editor.newLessons?.map(movePath);
-  editor.courseOperations = Object.fromEntries(
-    Object.entries(editor.courseOperations).map(([path, operation]) => [
-      movePath(path),
-      operation,
-    ]),
+
+  // A deletion can follow a file that the author removed during the move.
+  const pending = Object.entries(editor.courseOperations).map(
+    ([path, operation]) => {
+      const to = movePath(path);
+      if (to !== path) destinations.add(fileKey(to));
+      return { path, to, operation };
+    },
   );
-  editor.editedSlides = editor.editedSlides?.map(movePath);
+
+  // A later addition may already hold the destination in the live editor.
+  // Keep the disk path for the file that moved and save the draft as a new file.
+  const collisions = stationary.filter((slide) =>
+    destinations.has(fileKey(slide.filepath)),
+  );
+  const drafts = new Map<string, string>();
+  const operations = new Map<string, Operation>();
+  if (collisions.length) {
+    const taken = new Set([
+      ...destinations,
+      ...stationary.map((slide) => fileKey(slide.filepath)),
+      ...pending.map(({ path }) => fileKey(path)),
+    ]);
+    for (const slide of collisions) {
+      const path = slide.filepath;
+      const free = reserveDraft(path, taken);
+      drafts.set(path, free);
+      slide.filepath = free;
+      operations.set(free, Operation.Add);
+    }
+  }
+  for (const { path, to, operation } of pending) {
+    if (drafts.has(path)) continue;
+    const prior = operations.get(to);
+    if (prior !== Operation.Add && prior !== Operation.Edit)
+      operations.set(to, operation);
+  }
+  editor.courseOperations = Object.fromEntries(operations);
+  editor.editedSlides = editor.editedSlides?.map(
+    (path) => drafts.get(path) ?? movePath(path),
+  );
 };
 
 /**
@@ -118,7 +179,7 @@ export const dropFolderOperations = (editor: EditorCourse, folder: string) => {
     if (
       path !== folder &&
       isInside(folder, path) &&
-      !findSlide(editor.courseData, path)
+      !slidesAtPath(editor.courseData, path).length
     ) {
       delete editor.courseOperations[path];
     }
@@ -145,11 +206,11 @@ export const applySaveSteps = (editor: EditorCourse, steps: SaveStep[]) => {
       continue;
     }
 
-    const slide = findSlide(editor.courseData, path);
-    if (!slide) {
+    const slides = slidesAtPath(editor.courseData, path);
+    if (!slides.length) {
       // The slide was deleted in the meantime, but its file exists now.
       editor.courseOperations[path] = Operation.Delete;
-    } else if (slideText(slide) === step.content) {
+    } else if (slides.every((slide) => slideText(slide) === step.content)) {
       delete editor.courseOperations[path];
     } else {
       editor.courseOperations[path] = Operation.Edit;

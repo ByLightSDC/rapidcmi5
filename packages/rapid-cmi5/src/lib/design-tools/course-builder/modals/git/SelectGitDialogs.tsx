@@ -87,16 +87,8 @@ export function SelectGitDialogs() {
 
   const { sendMessage } = useContext(RC5Context);
 
-  // Confirmation is used for things such as reverting to a commit hash
   const [confirmationName, setConfirmationName] = useState('');
-  const isNameMatch =
-    confirmationName.toLowerCase() ===
-    modalObj?.meta?.confirmNameOnRevert?.toLowerCase();
-  const forceDisableSubmit =
-    modalObj?.meta?.confirmNameOnRevert !== '' ? !isNameMatch : false;
-  const nameConfirmedError = isNameMatch
-    ? ''
-    : 'You must enter name to match item ...';
+  const isConfirmed = confirmationName.toLowerCase() === 'confirm';
 
   const handleModalResponse = (modalId: string) => {
     if (modalObj.meta.notify) {
@@ -133,7 +125,7 @@ export function SelectGitDialogs() {
   };
 
   useEffect(() => {
-    //REF
+    setConfirmationName('');
   }, [modalObj.type]);
 
   return (
@@ -158,17 +150,12 @@ export function SelectGitDialogs() {
       {/* Reset to Git commit hash */}
       <ModalDialog
         testId={revertCommitModalId}
-        buttons={['Cancel', 'Confirm']}
+        buttons={['Cancel', 'Reset']}
         dialogProps={{
           open: modalObj.type === revertCommitModalId,
         }}
-        disableSubmit={forceDisableSubmit}
-        message={confirmMessage(
-          modalObj.meta?.message || '',
-          true,
-          'by typing "Confirm"',
-          modalObj?.meta?.permanentWarning,
-        )}
+        disableSubmit={!isConfirmed}
+        message={modalObj.meta?.message}
         specialCancelLayout="2%"
         title={modalObj.meta?.title || 'Warning'}
         handleAction={(whichButton) => {
@@ -202,19 +189,16 @@ export function SelectGitDialogs() {
             }}
             data-testid={'name-confirmation'}
             id={'name-confirmation'}
-            aria-label={'Name Confirmation'}
+            label="Type confirm to reset"
             name={'name-confirmation'}
             value={confirmationName}
             required
-            error={Boolean(nameConfirmedError)}
-            helperText={nameConfirmedError}
             margin="dense"
             variant="outlined"
             fullWidth={true}
             size="small"
             spellCheck={false}
             multiline={false}
-            placeholder={'Type confirm here...'}
             onChange={(event) => {
               const newEntry = event.target.value;
               setConfirmationName(newEntry);
@@ -338,26 +322,5 @@ export function SelectGitDialogs() {
     </div>
   );
 }
-
-/**
- * Format message for named delete item
- */
-const confirmMessage = (
-  promptMessage: string,
-  confirmNameOnDelete = false,
-  confirmItemLabel = 'Confirm',
-  permanentWarning = 'This action is permanent!',
-) => {
-  return (
-    <>
-      {promptMessage}
-      <div>
-        {confirmNameOnDelete
-          ? `Confirm ${confirmItemLabel} below...`
-          : `${permanentWarning}`}
-      </div>
-    </>
-  );
-};
 
 export default SelectGitDialogs;

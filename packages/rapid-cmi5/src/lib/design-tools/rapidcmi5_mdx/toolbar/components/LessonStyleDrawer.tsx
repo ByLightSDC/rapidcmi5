@@ -2,26 +2,20 @@ import {
   toolDrawer,
   toolPaper,
   EditorIcon,
-  drawerHeaderStyles,
-  drawerHeaderVariant,
-  drawerTitleStyles,
-  drawerTitleVariant,
+  PanelTitle,
+  ToolButton,
+  propertiesLayout,
 } from '@rapid-cmi5/ui';
-import { Ellipsis, Palette, Pin, PinOff, X } from 'lucide-react';
+import { Ellipsis, Pin, PinOff, X } from 'lucide-react';
 import { useContext, useEffect, useMemo, useState } from 'react';
 
 import {
   Drawer,
-  IconButton,
   Slider,
   ToggleButton,
   ToggleButtonGroup,
   Stack,
-  Tooltip,
   Typography,
-  alpha,
-  useTheme,
-  Alert,
 } from '@mui/material';
 
 /* MUI */
@@ -59,7 +53,6 @@ export function LessonStyleDrawer() {
   const courseData = useSelector(courseDataCache);
 
   const { changeCourseTheme } = useContext(RC5Context);
-  const theme = useTheme();
   const courseTheme = courseData?.courseTheme;
 
   const [contentWidth, setContentWidth] = useState<ContentWidthEnum>(
@@ -147,61 +140,46 @@ export function LessonStyleDrawer() {
     >
       <Stack
         id="lesson-styles"
-        direction="column"
-        sx={{ height: '100%', zIndex: 200 }}
-        spacing={0}
+        spacing={1}
+        sx={{
+          paddingTop: propertiesLayout.top + 'px',
+          paddingRight: propertiesLayout.end + 'px',
+          paddingBottom: propertiesLayout.bottom + 'px',
+          paddingLeft: propertiesLayout.start + 'px',
+        }}
       >
-        <Stack
-          direction="row"
-          sx={{
-            alignItems: 'center',
-            padding: 2,
-            background: alpha(theme.palette.primary.main, 0.15),
-            borderBottom: 1,
-            borderColor: 'divider',
-          }}
-        >
-          <EditorIcon as={Palette} sx={{ color: 'primary.main' }} />
-
-          <Typography variant={drawerHeaderVariant} sx={drawerHeaderStyles}>
-            Course Appearance
-          </Typography>
-          <Tooltip
-            title={
-              autoHide
-                ? 'Auto-hide on (click to pin)'
-                : 'Auto-hide off (click to enable)'
-            }
-          >
-            <IconButton
+        <PanelTitle
+          variant="properties"
+          title="Course appearance"
+          actions={
+            <ToolButton
+              compact
+              Icon={autoHide ? PinOff : Pin}
+              pressed={!autoHide}
+              label={
+                autoHide ? 'Pin course appearance' : 'Unpin course appearance'
+              }
               onClick={toggleAutoHide}
-              aria-label={autoHide ? 'Disable auto-hide' : 'Enable auto-hide'}
-              size="small"
-              sx={{ color: autoHide ? 'primary.main' : 'text.disabled' }}
-            >
-              {autoHide ? (
-                <EditorIcon as={PinOff} small />
-              ) : (
-                <EditorIcon as={Pin} small />
-              )}
-            </IconButton>
-          </Tooltip>
-          <IconButton
-            onClick={handleClose}
-            aria-label="Close Course Appearance"
-          >
-            <EditorIcon as={X} />
-          </IconButton>
-        </Stack>
-        <Alert severity="info" sx={{ margin: 2 }}>
-          Settings are applied to the entire course
-        </Alert>
-        <Grid container sx={{ margin: 2 }}>
+            />
+          }
+          hideButton={
+            <ToolButton
+              compact
+              Icon={X}
+              label="Close Course Appearance"
+              onClick={handleClose}
+            />
+          }
+        />
+        <Typography variant="body2">
+          These settings apply to every slide in the course.
+        </Typography>
+        <Grid container>
           {/* Content Width */}
-          <Grid size={11.5}>
+          <Grid size={12}>
             <Typography
-              variant={drawerTitleVariant}
-              sx={{ ...drawerTitleStyles, mb: 1 }}
+              component="h3"
+              sx={{ ...propertiesLayout.fieldLabel, mb: 1 }}
             >
               Content Width
             </Typography>
@@ -227,10 +205,10 @@ export function LessonStyleDrawer() {
           </Grid>
 
           {/* Block Padding */}
-          <Grid size={11.5} sx={{ mt: 2.5 }}>
+          <Grid size={12} sx={{ mt: 2.5 }}>
             <Typography
-              variant={drawerTitleVariant}
-              sx={{ ...drawerTitleStyles, mb: 1 }}
+              component="h3"
+              sx={{ ...propertiesLayout.fieldLabel, mb: 1 }}
             >
               Block Padding
             </Typography>
@@ -285,10 +263,10 @@ export function LessonStyleDrawer() {
           </Grid>
 
           {/* Default Alignment */}
-          <Grid size={11.5} sx={{ mt: 2.5 }}>
+          <Grid size={12} sx={{ mt: 2.5 }}>
             <Typography
-              variant={drawerTitleVariant}
-              sx={{ ...drawerTitleStyles, mb: 1 }}
+              component="h3"
+              sx={{ ...propertiesLayout.fieldLabel, mb: 1 }}
             >
               Text Alignment
             </Typography>
@@ -317,10 +295,10 @@ export function LessonStyleDrawer() {
             </Typography>
           </Grid>
           {/* Default Activity Alignment */}
-          <Grid size={11.5} sx={{ mt: 2.5 }}>
+          <Grid size={12} sx={{ mt: 2.5 }}>
             <Typography
-              variant={drawerTitleVariant}
-              sx={{ ...drawerTitleStyles, mb: 1 }}
+              component="h3"
+              sx={{ ...propertiesLayout.fieldLabel, mb: 1 }}
             >
               Activity Alignment
             </Typography>

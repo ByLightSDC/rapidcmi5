@@ -1162,11 +1162,31 @@ describe('New project dialog, what a host can leave out', () => {
     );
   });
 
+  it('keeps author fields in place when the Git account is saved', async () => {
+    const ann = { name: 'Ann', email: 'ann@example.com' };
+    const { update, user } = setup({ requireCommitAuthor: true });
+    const name = field(/Author name/);
+    await user.click(name);
+    update({ gitAccount: ann });
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue(ann.name);
+    expect(field(/Author email/)).toHaveValue(ann.email);
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('requires a commit author while the host asks for one', async () => {
     const { props, user } = setup({ requireCommitAuthor: true });
+    expect(
+      screen.getByText(
+        /A project is a folder that holds your courses and their files.*blank slide.*Type or paste/,
+      ),
+    ).toBeVisible();
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
+    expect(field(/Author name/)).toBeVisible();
+    expect(field(/Author email/)).toBeVisible();
     await fill(user, nameField(), 'My Course');
     await user.click(button('Create project'));
-    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(advanced()).toHaveAttribute('aria-expanded', 'false');
     expect(field(/Author name/)).toBeRequired();
     expect(field(/Author name/)).toHaveAccessibleDescription(
       'Enter your name.',

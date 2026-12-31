@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer, setModal } from '@rapid-cmi5/ui';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -151,8 +152,16 @@ describe('Test in player on desktop', () => {
         </OpenCourse>
       </Provider>,
     );
+    expect(screen.getByText(/choose Preview/i)).toBeVisible();
+    const setup = screen.getByText('nx serve cc-cmi5-player');
+    expect(setup).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    await waitFor(() => expect(setup).toBeVisible());
     // The player reads the config.json beside its page.
-    const page = screen.getByLabelText<HTMLInputElement>('cmi5 Player URL');
+    expect(
+      screen.getByText('Use the player that is part of this app'),
+    ).toBeVisible();
+    const page = screen.getByLabelText<HTMLInputElement>('Player address');
     const config = new URL('config.json', page.value).pathname;
     expect(JSON.parse(await ask(config))).toEqual(earlier);
 

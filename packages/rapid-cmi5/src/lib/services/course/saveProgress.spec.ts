@@ -1,4 +1,4 @@
-import { CourseData } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
 import { defaultCourseData } from '@rapid-cmi5/ui';
 import { applyMove, isInside } from './saveProgress';
 
@@ -62,3 +62,22 @@ it('moves the edited slides with their folder', () => {
     'other/map/start.md',
   ]);
 });
+
+it.each([Operation.Add, Operation.Edit])(
+  'keeps a pending %s when a deletion reaches the same path',
+  (operation) => {
+    const from = 'voyage/map/start.md';
+    const to = 'voyage/map/port.md';
+    for (const courseOperations of [
+      { [to]: operation, [from]: Operation.Delete },
+      { [from]: operation, [to]: Operation.Delete },
+    ]) {
+      const editor = {
+        courseData: { ...defaultCourseData, blocks: [] },
+        courseOperations,
+      };
+      applyMove(editor, { from, to });
+      expect(editor.courseOperations[to]).toBe(operation);
+    }
+  },
+);

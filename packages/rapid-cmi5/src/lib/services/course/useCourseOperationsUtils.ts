@@ -31,10 +31,14 @@ import {
 } from './messages';
 import { GitFS, rethrowStall, statIfExists } from '../storage/fileSystem';
 import { KeptFileError, StalledMoveError } from '../storage/folderStore';
-import { nameInUse, UnfinishedProjectError } from '../storage/reserveRoot';
+import {
+  foldName,
+  nameInUse,
+  UnfinishedProjectError,
+} from '../storage/reserveRoot';
 import { AuthorError } from './authorError';
 import { startNewIds, withOwnId } from './lessonIds';
-import { runExclusiveSave } from './exclusiveSave';
+import { pathsBeingSaved, runExclusiveSave } from './exclusiveSave';
 import { CourseRenameError, PartialSaveError } from './partialSaveError';
 import {
   applyMove,
@@ -515,7 +519,13 @@ export const readRC5Meta = async (
   }
 };
 
+interface SaveNames {
+  folders: Map<string, Set<string>>;
+  active: ReturnType<typeof pathsBeingSaved>;
+}
+
 export interface CreateUniquePathOptions {
+  saveNames?: SaveNames;
   name: string; // Desired base name (e.g., slide title or folder name)
   basePath: string; // The directory under which the path will be created
   repoPath: string; // The repository root directory name
@@ -545,9 +555,24 @@ export const createUniquePath = async ({
   extension = '.md',
   overWriteName,
   takenPaths,
+  saveNames,
   fsInstance,
 }: CreateUniquePathOptions): Promise<string> => {
   let copyNumber = 0;
+  const key = (path: string) => foldName(normalize(path));
+  const own = isFile && overWriteName ? key(overWriteName) : undefined;
+  const reserved =
+    isFile && takenPaths ? new Set([...takenPaths].map(key)) : undefined;
+  let entries = saveNames?.folders.get(basePath);
+  if (reserved && !entries) {
+    // A new lesson may not have a folder yet.
+    const folder = join('/', repoPath, basePath);
+    const names = (await statIfExists(fsInstance.fs, folder))
+      ? await fsInstance.fs.promises.readdir(folder)
+      : [];
+    entries = new Set(names.map((entry) => key(join(basePath, String(entry)))));
+    saveNames?.folders.set(basePath, entries);
+  }
 
   for (;;) {
     const suffix = copyNumber === 0 ? '' : `-${copyNumber}`;
@@ -555,18 +580,29 @@ export const createUniquePath = async ({
       ? `${basePath}/${name}${suffix}${extension}`
       : `${basePath}/${name}${suffix}`;
 
-    if (candidate === overWriteName) return candidate;
+    if (
+      overWriteName &&
+      (candidate === overWriteName ||
+        (!takenPaths?.has(candidate) && own === key(candidate)))
+    )
+      return overWriteName;
 
     const fullPath = `/${repoPath}/${candidate}`;
     const exists =
       takenPaths?.has(candidate) ||
+      reserved?.has(key(candidate)) ||
       (await statIfExists(fsInstance.fs, fullPath).catch(() => {
         throw Error(`Could not check whether ${candidate} is free`);
-      }));
+      })) ||
+      entries?.has(key(candidate)) ||
+      saveNames?.active?.additions.has(key(candidate));
 
     if (exists) {
       copyNumber++;
     } else {
+      // A slide added during this save must avoid this name even before
+      // the move or write makes it visible in the folder.
+      saveNames?.active?.paths.add(candidate);
       return candidate;
     }
   }
@@ -593,6 +629,7 @@ interface SaveRun {
   repo: string;
   fsInstance: GitFS;
   progress: SaveProgress;
+  saveNames?: SaveNames;
   /** A move that is made, and that left something of the old files. */
   leftover?: Leftover;
   /** What the course file holds when the folder of the course is moved back. */
@@ -628,7 +665,7 @@ const moveFiles = (
   );
 
 /** Lists the paths that belong to a lesson or a slide of the course. */
-const pathsInUse = (courseData: CourseData) =>
+export const pathsInUse = (courseData: CourseData) =>
   new Set([
     ...courseData.blocks.flatMap((block) => block.aus.map((au) => au.dirPath)),
     ...flattenSlides(courseData).map((slide) => slide.filepath),
@@ -664,19 +701,35 @@ async function assertStaysInCourse(coursePath: string, run: SaveRun) {
 }
 
 /**
- * Gives every slide its own file. Two new slides can get the same file name,
- * because neither of them is on disk when the second name is chosen.
+ * Leave shared files of older courses alone until a slide needs its own copy.
  */
-async function separateSharedFiles({ editor, repo, fsInstance }: SaveRun) {
+async function separateSharedFiles({
+  editor,
+  repo,
+  fsInstance,
+  saveNames,
+}: SaveRun) {
   const owners = new Map<string, SlideType>();
   for (const slide of flattenSlides(editor.courseData)) {
     const owner = owners.get(slide.filepath);
-    if (owner && slideText(owner) !== slideText(slide)) {
+    const operation = editor.courseOperations[slide.filepath];
+    if (
+      owner &&
+      (slideText(owner) !== slideText(slide) ||
+        operation === Operation.Add ||
+        operation === Operation.Edit ||
+        editor.editedSlides?.includes(slide.filepath))
+    ) {
+      // A retry may have a different first slide after a reorder.
+      if (operation !== Operation.Add) {
+        editor.courseOperations[slide.filepath] = Operation.Edit;
+      }
       slide.filepath = await createUniquePath({
         name: slugifyPath(slide.slideTitle),
         basePath: dirname(slide.filepath),
         repoPath: repo,
         takenPaths: pathsInUse(editor.courseData),
+        saveNames,
         fsInstance,
       });
       editor.courseOperations[slide.filepath] = Operation.Add;
@@ -710,7 +763,10 @@ export async function updatePaths(run: SaveRun) {
 }
 
 /** Records a move that was made on disk. */
-const recordMove = ({ editor, progress }: SaveRun, move: Move) => {
+const recordMove = ({ editor, progress, saveNames }: SaveRun, move: Move) => {
+  saveNames?.folders
+    .get(dirname(move.from))
+    ?.delete(foldName(normalize(move.from)));
   applyMove(editor, move);
   progress.steps.push({ type: 'move', move });
 };
@@ -794,8 +850,11 @@ async function moveAndRecord(run: SaveRun, move: Move) {
     } catch (err) {
       debugLogError(`${err}`);
     }
-    const reason = error instanceof Error ? error.message : String(error);
-    throw Error([reason, hint].filter(Boolean).join('. '));
+    const reason = (
+      error instanceof Error ? error.message : String(error)
+    ).trimEnd();
+    const separator = /[.!?]$/.test(reason) ? ' ' : '. ';
+    throw Error([reason, hint].filter(Boolean).join(separator));
   }
 
   recordMove(run, move);
@@ -853,7 +912,13 @@ export async function updateSlidePaths(
 
     const currentPath = slide.filepath;
 
-    if (currentPath !== expectedPath) {
+    // An unchanged shared file in an older course has no single title.
+    if (
+      currentPath !== expectedPath &&
+      !flattenSlides(run.editor.courseData).some(
+        (other) => other !== slide && other.filepath === currentPath,
+      )
+    ) {
       const uniquePath = await createUniquePath({
         name: fileName,
         basePath: au.dirPath,
@@ -861,6 +926,7 @@ export async function updateSlidePaths(
         isFile: true,
         extension: '.md',
         overWriteName: currentPath,
+        saveNames: run.saveNames,
         takenPaths: pathsInUse(run.editor.courseData),
         fsInstance: run.fsInstance,
       });
@@ -1208,6 +1274,7 @@ const writeCourseFiles = async (
     repo: repoPath,
     fsInstance,
     progress,
+    saveNames: { folders: new Map(), active: pathsBeingSaved(repoPath) },
   };
   await assertStaysInCourse(course.basePath, run);
 
@@ -1222,9 +1289,10 @@ const writeCourseFiles = async (
     await separateSharedFiles(run);
     const flatSlides = flattenSlides(editableCourseData);
 
-    for (const [filepath, operation] of Object.entries(
+    for (const [path, operation] of Object.entries(
       run.editor.courseOperations,
     )) {
+      let filepath = path;
       const absPath = `${repoPath}/${filepath}`;
 
       const slide = flatSlides.find((s) => s.filepath === filepath);
@@ -1264,6 +1332,9 @@ const writeCourseFiles = async (
 
             // The delete helpers only log their errors, so confirm the path is gone.
             if (await checkPath()) throw Error(`Could not delete ${filepath}`);
+            run.saveNames?.folders
+              .get(dirname(filepath))
+              ?.delete(foldName(normalize(filepath)));
             steps.push({ type: 'delete', path: filepath });
           } catch (err) {
             debugLogError(`Failed to delete ${filepath}, ${err}`);
@@ -1276,6 +1347,25 @@ const writeCourseFiles = async (
           if (!slide) {
             debugLogError(`No matching slide found for path: ${filepath}`);
             break;
+          }
+
+          // An outside file can appear after the slide was added. On retry a
+          // partial write is an edit, so it keeps its assigned path.
+          if (operation === Operation.Add) {
+            const takenPaths = pathsInUse(editableCourseData);
+            takenPaths.delete(filepath);
+            const free = await createUniquePath({
+              name: slugifyPath(slide.slideTitle),
+              basePath: dirname(filepath),
+              repoPath,
+              takenPaths,
+              saveNames: run.saveNames,
+              fsInstance,
+            });
+            if (free !== filepath) {
+              recordMove(run, { from: filepath, to: free });
+              filepath = free;
+            }
           }
 
           try {

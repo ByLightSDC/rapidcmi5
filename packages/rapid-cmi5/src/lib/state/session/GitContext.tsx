@@ -63,6 +63,7 @@ import {
   ProjectNotOpenedError,
   writeNewProject,
 } from '../../services/course/writeNewProject';
+import { getGitDirectory } from '../../services/git/gitMetadata';
 import type { ProjectFacts } from '../../services/git/projectFacts';
 import {
   applyFailure,
@@ -1113,6 +1114,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
+  const usesGit = async (r: RepoAccessObject) => {
+    const folder = getGitDirectory(getRepoPath(r), gitFs.isElectron);
+    if (!(await statIfExists(gitFs.fs, folder))) return false;
+    if (!(await statIfExists(gitFs.fs, join(folder, 'HEAD')))) {
+      throw new Error('Missing Git HEAD.');
+    }
+    return true;
+  };
+
   const warnNotStaged = (error: unknown) =>
     displayToaster({
       message:
@@ -1133,6 +1143,14 @@ export const GitContextProvider = (props: tProviderProps) => {
     // The course exists from here on, so a failure must not read as if it does
     // not. A second attempt would be refused because the name is in use.
     try {
+      if (!(await usesGit(r))) {
+        displayToaster({
+          message:
+            'The course was saved in this folder. This folder does not use Git.',
+          severity: 'info',
+        });
+        return;
+      }
       const modifiedFiles: ModifiedFile[] = await gitOperator.gitRepoStatus(r, [
         course.basePath,
       ]);
@@ -1341,6 +1359,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     const cleanedCourseNewName = slugifyPath(newCourseName);
     await renameCourse(r, newCourseName, storeSlide);
     try {
+      if (!(await usesGit(r))) return;
       await handleStageAll(false, [
         cleanedCourseNewName,
         currentCourse.basePath,

@@ -57,6 +57,17 @@ jest.mock('isomorphic-git/http/web', () => ({
   default: { request: (request: unknown) => mockServer(request) },
 }));
 
+it('shows the default commit message when there is no file list', async () => {
+  renderForm(createStore(), jest.fn(), {}, undefined, undefined, {
+    commit: { authorName: '', authorEmail: '', commitMessage: '' },
+    shouldAutoCommit: true,
+  });
+  const message = screen.getByRole<HTMLTextAreaElement>('textbox', {
+    name: 'Commit Message',
+  });
+  await waitFor(() => expect(message.value).toBe('Save course'));
+});
+
 const explanation = /Discard is not available/;
 const createStore = () => {
   const store = configureStore({ reducer: { courseBuilder, repoManager } });

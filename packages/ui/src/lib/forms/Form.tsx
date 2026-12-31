@@ -26,6 +26,7 @@ export function Form({
   showBorder = true,
   showPaper = true,
   testId = 'form',
+  noValidate = false,
   onSubmit,
   onCloseAlert,
 }: {
@@ -44,6 +45,7 @@ export function Form({
   sxProps?: any;
   submitError?: string | JSX.Element;
   testId?: string;
+  noValidate?: boolean;
   onSubmit?: (event?: any) => void; // callback for when button of "type=submit" is called - should be one of the buttons above
   onCloseAlert?: () => void; // callback for when a submit error alert is "acknowledged"
 }) {
@@ -65,7 +67,12 @@ export function Form({
     >
       <>
         {contextMenu}
-        <form className="form" data-testid={testId} onSubmit={onSubmit}>
+        <form
+          className="form"
+          data-testid={testId}
+          noValidate={noValidate}
+          onSubmit={onSubmit}
+        >
           <Grid
             container
             direction="column"

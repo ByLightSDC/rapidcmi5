@@ -16,6 +16,7 @@ import { ITreeViewOnNodeSelectProps } from 'react-accessible-treeview';
 import {
   ILessonNode,
   LessonTreeNodeType,
+  outlineLabel,
 } from '../../../../state/course/lessonNode';
 
 const activityMarks = {
@@ -211,6 +212,7 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
   }, [isCurrentLessonFolder]);
 
   const lesson = element.type === LessonTreeNodeType.Lesson;
+  const label = outlineLabel(element);
   const activity = element.activity && activityMarks[element.activity];
   const actions = isInOpenBlock && !isReadOnly;
   drag(drop(ref));
@@ -235,8 +237,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
           {(element.slide ?? 0) + 1}
         </span>
       )}
-      <span className="outline-name" title={lesson ? element.name : undefined}>
-        {element.name}
+      <span className="outline-name" title={label}>
+        {label}
       </span>
       {activity && (
         <activity.Icon
@@ -270,10 +272,8 @@ export const LessonTreeNode: React.FC<NodeProps> = ({
           <ToolButton
             Icon={Ellipsis}
             variant="outline"
-            label={
-              lesson ? 'lesson options' : 'slide options for ' + element.name
-            }
-            hint={'Options for ' + element.name}
+            label={lesson ? 'lesson options' : 'slide options for ' + label}
+            hint={'Options for ' + label}
             aria-haspopup="menu"
             onClick={(event) => {
               event.stopPropagation();

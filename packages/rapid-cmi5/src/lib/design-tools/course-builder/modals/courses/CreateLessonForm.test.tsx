@@ -44,6 +44,7 @@ const enterName = async (name: string) => {
   const input = await screen.findByRole('textbox', { name: /Lesson Name/ });
   await act(async () => {
     fireEvent.change(input, { target: { value: name } });
+    if (name) fireEvent.blur(input);
   });
 };
 

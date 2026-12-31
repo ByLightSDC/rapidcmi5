@@ -1,8 +1,9 @@
 /* eslint-disable react/jsx-no-useless-fragment */
-import { useState } from 'react';
+
 import {
   FormControlTextField,
   FormControlUIProvider,
+  FormCrudType,
   FormStateType,
   MiniForm,
   ModalDialog,
@@ -68,7 +69,6 @@ export function CreateLessonForm({
     }
   };
 
-  const [createLessonInstructions, setCreateLessonInstructions] = useState('');
   /**
    * Returns form fields unique to this form
    * @param {UseFormReturn} formMethods React hook form methods
@@ -79,11 +79,8 @@ export function CreateLessonForm({
     formMethods: UseFormReturn,
     formState: FormStateType,
   ): JSX.Element => {
-    const { control, getValues } = formMethods;
+    const { control } = formMethods;
     const { errors } = formState;
-    setCreateLessonInstructions(
-      `This lesson will be created in the course named ${getValues('courseName')}.`,
-    );
 
     return (
       <>
@@ -91,7 +88,13 @@ export function CreateLessonForm({
           <FormControlTextField
             control={control}
             error={Boolean(errors?.auName)}
-            helperText={errors?.auName?.message}
+            sxProps={{
+              '& .MuiFormHelperText-root': { overflowWrap: 'anywhere' },
+            }}
+            helperText={
+              errors?.auName?.message ??
+              `This lesson will be added to ${defaultData.courseName}.`
+            }
             name="auName"
             required
             label="Lesson Name"
@@ -105,7 +108,7 @@ export function CreateLessonForm({
   return (
     <ModalDialog
       inset
-      title="Create Lesson AU"
+      title="New lesson"
       testId={createNewLessonModalId}
       buttons={[]}
       dialogProps={{
@@ -118,9 +121,9 @@ export function CreateLessonForm({
           dataCache={defaultData}
           doAction={onCreateLesson}
           getFormFields={getFormFields}
-          instructions={createLessonInstructions}
+          crudType={FormCrudType.create}
           submitButtonText="Create"
-          successToasterMessage="Lesson AU Created Successfully"
+          successToasterMessage="Lesson created."
           onClose={onClose}
           onCancel={onCancel}
           onResponse={onResponse}

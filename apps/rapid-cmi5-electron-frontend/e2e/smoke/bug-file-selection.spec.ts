@@ -5,6 +5,7 @@ import { load } from 'js-yaml';
 import {
   courseInFolder,
   startNewCourse,
+  openCourseOptions,
   chooseInProjectMenu,
   createProject as submitProject,
   newProjectButton,
@@ -42,6 +43,7 @@ const draft = 'Unfinished';
 async function createCourse(page: Page, name: string) {
   await startNewCourse(page);
   await page.getByTestId('field-courseName').fill(name);
+  await openCourseOptions(page);
   await page
     .getByTestId('field-courseId')
     .fill(`https://example.com/${name.toLowerCase()}`);
@@ -563,9 +565,7 @@ async function leave(page: Page, exit: (typeof exits)[number]) {
       .locator('../..')
       .getByRole('button', { name: file ? 'Create File' : 'Create Folder' })
       .click();
-    const input = page.getByPlaceholder(
-      file ? 'Enter file name' : 'Enter dir name',
-    );
+    const input = page.getByPlaceholder(file ? 'File name' : 'Folder name');
     await input.fill(file ? 'new.txt' : 'new');
     return input.press('Enter');
   }
