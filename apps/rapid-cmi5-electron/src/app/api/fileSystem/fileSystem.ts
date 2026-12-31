@@ -193,6 +193,15 @@ export function resolveSafe(userPath: string, isTestMode: boolean): string {
   return resolved;
 }
 
+class FileError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
 /** An error for the window, which names only the kind of failure and no path of the computer. */
 function safeError(message: string, error: unknown) {
   const code = (error as NodeJS.ErrnoException)?.code;
@@ -204,6 +213,8 @@ function safeError(message: string, error: unknown) {
     'EIO',
     'ENOENT',
     'ENOTDIR',
+    'ENOTEMPTY',
+    'EISDIR',
     'EEXIST',
     'EBUSY',
     'EXDEV',
@@ -213,7 +224,31 @@ function safeError(message: string, error: unknown) {
   const reason = code && knownCodes.includes(code) ? ` (${code})` : '';
   const advice =
     error instanceof ReplaceError && error.advice ? ` ${error.advice}` : '';
-  return new Error(`${message}${reason}.${advice}`);
+  return new FileError(
+    `${message}${reason}.${advice}`,
+    reason ? code : undefined,
+  );
+}
+
+/** Electron drops error fields, so only the safe parts travel as data. */
+export function fileFailure(error: unknown, action: string, file: unknown) {
+  let failure: FileError;
+  if (error instanceof FileError) {
+    // The project handler already logged the original failure.
+    failure = error;
+  } else {
+    const name =
+      typeof file === 'string' ? path.posix.basename(toPosix(file)) : '';
+    const message = `Could not ${action} ${name || 'the file'}`;
+    console.error(message, error);
+    if (error instanceof GitRefusedError || error instanceof ProjectPathError)
+      throw error;
+    failure = safeError(message, error);
+    if (error instanceof ReplaceError && (failure.code || !error.code))
+      failure = new FileError(error.message, failure.code);
+  }
+  if (!failure.code) throw failure;
+  return { status: 'fileError', code: failure.code, message: failure.message };
 }
 
 /**
@@ -575,7 +610,7 @@ export class ElectronFsHandler {
       console.error(message, error);
       if (error instanceof GitRefusedError) throw error;
       if (error instanceof ProjectPathError)
-        throw new Error(`${message}. ${error.message}`);
+        throw new FileError(`${message}. ${error.message}`);
       throw safeError(message, error);
     }
   }
@@ -611,8 +646,15 @@ export class ElectronFsHandler {
     try {
       await fsp.access(full, constants.F_OK);
       return true; // path exists
-    } catch {
-      return false; // does not exist
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+      )
+        return false;
+      throw error;
     }
   }
 

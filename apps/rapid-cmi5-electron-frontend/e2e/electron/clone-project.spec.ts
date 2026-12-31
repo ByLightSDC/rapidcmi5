@@ -17,6 +17,7 @@ import {
   cloneProject,
   fillClone,
   pressClone,
+  showTool,
   toRecentProjects,
 } from '../screens';
 
@@ -129,6 +130,31 @@ test('A private repository asks for the sign-in until it is right, and the close
     app = undefined;
     expect(filesWith('notes.md')).not.toEqual([]);
     expect(filesWith(account.password)).toEqual([]);
+  } finally {
+    await server.close();
+    remote.remove();
+  }
+});
+
+test('Changes reads a packed clone before and after a local edit', async () => {
+  const remote = createGitRemote();
+  remote.commit({ 'notes.md': 'First\n' });
+  const server = await serveGitRemote(remote);
+  try {
+    const window = await openApp();
+    await cloneProject(window, { url: server.url, name: 'packed' });
+    await expectOpened(window, 'packed');
+    expect(
+      fs.readdirSync(projectFile('packed', '.git', 'objects', 'pack')),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(/\.pack$/)]));
+    await showTool(window, 'changes');
+    await expect(window.getByText('No new course changes')).toBeVisible();
+    fs.writeFileSync(projectFile('packed', 'notes.md'), 'Edited\n');
+    await window.getByRole('button', { name: 'Check again' }).click();
+    await expect(window.getByText('1 change', { exact: true })).toBeVisible();
+    await expect(
+      window.getByRole('button', { name: 'Commit', exact: true }),
+    ).toBeEnabled();
   } finally {
     await server.close();
     remote.remove();

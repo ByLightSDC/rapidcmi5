@@ -2471,3 +2471,12 @@ describe('a folder that stops answering', () => {
     },
   );
 });
+
+it('explains which folder to choose when the course has no Git project', async () => {
+  const folder = new TestFolder('field');
+  folder.put('field/RC5.yaml', 'courseTitle: Field');
+  await expect(open(folder)).rejects.toThrow(
+    'Choose a RapidCMI5 project folder that uses Git.',
+  );
+  expect(folder.files()).toEqual(['field/RC5.yaml']);
+});

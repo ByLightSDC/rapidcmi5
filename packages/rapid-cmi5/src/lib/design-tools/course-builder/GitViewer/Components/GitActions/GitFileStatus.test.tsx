@@ -13,6 +13,9 @@ import GitFileStatus from './GitFileStatus';
 
 const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
+  ModalDialog:
+    jest.requireActual<typeof import('@rapid-cmi5/ui')>('@rapid-cmi5/ui')
+      .ModalDialog,
   projectFiles: {},
   EditorIcon: () => null,
   useToaster: () => mockToaster,
@@ -137,7 +140,7 @@ it('turns off the actions of a list that is out of date until it is read again',
     expect((checkbox as HTMLInputElement).disabled).toBe(true);
   }
   expect(
-    (screen.getByRole('button', { name: /revert/i }) as HTMLButtonElement)
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Discard changes' })
       .disabled,
   ).toBe(true);
   screen.getByText(/could not be read/i);
@@ -203,7 +206,7 @@ it('shows on desktop what a stopped branch switch left staged, with a tick', asy
   const [, ...rows] = screen.getAllByRole('row');
   expect(
     rows.map((row) => {
-      const [, , file, status] = within(row).getAllByRole('cell');
+      const [, file, status] = within(row).getAllByRole('cell');
       const { checked } = within(row).getByRole<HTMLInputElement>('checkbox');
       return [file.textContent, status.textContent, checked];
     }),
@@ -226,4 +229,124 @@ it('distinguishes unread changes from a clean project', () => {
   );
   expect(screen.queryByText('No changes found')).toBeNull();
   expect(screen.getByText(/couldn't check for changes/i)).toBeTruthy();
+});
+
+it.each([
+  ['modified', 'Discard changes'],
+  ['untracked', 'Delete file'],
+  ['added', 'Delete file'],
+] as const)(
+  'asks before discarding files with status %s',
+  async (status, action) => {
+    const name = 'lesson/notes.md';
+    const files = new Map([[name, 'Edited']]);
+    render(
+      <GitFileStatus
+        modifiedFiles={[{ name, status }]}
+        gettingRepoStatus={false}
+        handleRevertFile={async (path) => {
+          files.set(path, 'Original');
+        }}
+        handleRemoveFile={(path) => files.delete(path)}
+      />,
+    );
+    const ask = () =>
+      fireEvent.click(screen.getByRole('button', { name: action }));
+    ask();
+    expect(files.get(name)).toBe('Edited');
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain(name);
+    expect(dialog.textContent).toContain('cannot be undone');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(files.get(name)).toBe('Edited');
+    ask();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: action }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: action })
+          .disabled,
+      ).toBe(false),
+    );
+    expect(files.get(name)).toBe(
+      action === 'Delete file' ? undefined : 'Original',
+    );
+  },
+);
+
+it('keeps a second click from acting on the next file', async () => {
+  const first = { name: 'one/notes.md', status: 'untracked' } as const;
+  const second = { name: 'two/notes.md', status: 'untracked' } as const;
+  let finish: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const remove = jest.fn(() => pending);
+  const list = (files: (typeof first | typeof second)[]) => (
+    <GitFileStatus
+      modifiedFiles={files}
+      gettingRepoStatus={false}
+      handleRevertFile={jest.fn()}
+      handleRemoveFile={remove}
+    />
+  );
+  const { rerender } = render(list([first, second]));
+  const actions = () =>
+    screen.getAllByRole<HTMLButtonElement>('button', { name: 'Delete file' });
+  fireEvent.click(actions()[0]);
+  expect(screen.getByRole('dialog').textContent).toContain(first.name);
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Delete file',
+    }),
+  );
+  rerender(list([second]));
+  expect(actions()[0].disabled).toBe(true);
+  finish();
+  await waitFor(() => expect(actions()[0].disabled).toBe(false));
+  fireEvent.click(actions()[0], { detail: 2 });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(remove.mock.calls).toHaveLength(1);
+});
+
+it('explains why a new file with further edits has nothing to restore', () => {
+  const stage = jest.fn().mockResolvedValue(undefined);
+  render(
+    <GitFileStatus
+      modifiedFiles={[
+        { name: 'course/RC5.yaml', status: 'added_with_changes' },
+      ]}
+      gettingRepoStatus={false}
+      handeleStageFile={stage}
+      handeleUnStageFile={jest.fn()}
+      handleRemoveFile={jest.fn()}
+      handleRevertFile={jest.fn()}
+    />,
+  );
+  screen.getByText('No committed version to restore.');
+  expect(screen.queryByRole('button')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(stage).toHaveBeenCalledWith('course/RC5.yaml');
+});
+
+it('closes a discard question when status is read again with the same files', () => {
+  const files = [{ name: 'lesson/notes.md', status: 'modified' as const }];
+  const revert = jest.fn();
+  const list = (reading: boolean) => (
+    <GitFileStatus
+      modifiedFiles={files}
+      gettingRepoStatus={reading}
+      handleRevertFile={revert}
+      handleRemoveFile={jest.fn()}
+    />
+  );
+  const { rerender } = render(list(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+  screen.getByRole('dialog');
+  rerender(list(true));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(list(false));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(revert).not.toHaveBeenCalled();
 });

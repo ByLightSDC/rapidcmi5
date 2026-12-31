@@ -76,12 +76,8 @@ export const usePublishActions = (
     reportMissingSlide?: (message: string) => void,
     confirmLinks?: ConfirmLabLinks,
   ): Promise<DownloadCmi5Outcome> => {
+    if (!currentCourse) throw new Error('Open a course before exporting.');
     const r = getRepoAccess(repoAccessObject);
-    if (!currentBranch || !currentCourse) {
-      throw Error(
-        `Current branch : ${currentBranch} or current course : ${currentCourse} have not been set`,
-      );
-    }
 
     const previous = retry.current;
     if (previous?.busy) return 'canceled';

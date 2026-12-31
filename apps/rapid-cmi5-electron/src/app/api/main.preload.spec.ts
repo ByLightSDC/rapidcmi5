@@ -97,3 +97,15 @@ test('the page can ask for a list of files that has to be complete', async () =>
     ['fs:getFolderStructure', number, '/project', '', false, true],
   ]);
 });
+
+test('the window receives a missing file code when a read fails', async () => {
+  const { fsApi } = await import('./main.preload');
+  mockSent.mockResolvedValueOnce({
+    status: 'fileError',
+    code: 'ENOENT',
+    message: 'Could not read (ENOENT).',
+  });
+  await expect(fsApi.readFile('repo/note.md')).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
+});

@@ -434,7 +434,11 @@ test('a file reverted while its course opens is what the Designer shows', async 
   await second.wait();
   await showTool(page, 'git');
   const row = page.getByRole('row').filter({ hasText: slideOf('second') });
-  await row.getByRole('button', { name: 'Revert' }).click();
+  await row.getByRole('button', { name: 'Discard changes' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Discard changes' })
+    .click();
   await expect
     .poll(() => readProjectFile(page, slideOf('second'), { duringSave: true }))
     .toContain(welcome('second'));

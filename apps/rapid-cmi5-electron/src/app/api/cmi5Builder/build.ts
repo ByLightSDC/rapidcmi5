@@ -135,10 +135,25 @@ async function copyPlayer(buildPath: string, includeEditor: boolean) {
     ...(includeEditor ? [] : [path.join(distPath, 'assets', 'vs')]),
     ...(saved === null ? [] : [path.join(distPath, 'cfg.json')]),
   ];
-  await fs.promises.cp(distPath, buildPath, {
-    recursive: true,
-    filter: (file) => !leftOut.includes(file),
-  });
+  try {
+    await fs.promises.cp(distPath, buildPath, {
+      recursive: true,
+      filter: (file) => !leftOut.includes(file),
+    });
+  } catch (error) {
+    if (
+      codeOf(error) === 'ENOENT' &&
+      typeof error === 'object' &&
+      error !== null &&
+      'path' in error &&
+      error.path === distPath
+    ) {
+      throw new Error(
+        'The course player is missing. Reinstall RapidCMI5 and try exporting again.',
+      );
+    }
+    throw error;
+  }
   if (saved !== null)
     await fs.promises.writeFile(path.join(buildPath, 'cfg.json'), saved);
 }

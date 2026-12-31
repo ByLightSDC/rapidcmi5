@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
-  async function open(count: number) {
+  async function open(count: number, configured = remotes) {
     const desktop = host === 'desktop';
     const fs = createFsFromVolume(new Volume());
     const project = { fs, dir, gitdir: getGitDirectory(dir, desktop) };
@@ -68,7 +68,7 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
       });
     }
     await git.init({ ...project, defaultBranch: 'main' });
-    for (const remote of remotes.slice(0, count))
+    for (const remote of configured.slice(0, count))
       await git.addRemote({ ...project, ...remote });
     await git.setConfig({
       ...project,
@@ -87,7 +87,7 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
     });
     await act(async () => result.current.resolveGitConfig(repo));
     expect(result.current.currentGitConfig.remoteRepoUrl).toBe(
-      count ? remotes[0].url : '',
+      count ? configured[0].url : '',
     );
     return { project, result };
   }
@@ -126,8 +126,8 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
     expect(await git.listRemotes(project)).toEqual([]);
   });
 
-  async function showSettings() {
-    const { project, result } = await open(2);
+  async function showSettings(configured = remotes) {
+    const { project, result } = await open(2, configured);
 
     function Settings() {
       const context = useContext(GitContext);
@@ -161,7 +161,7 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
     );
     expect(screen.getByTestId('field-remoteRepoUrl')).toHaveProperty(
       'value',
-      remotes[0].url,
+      configured[0].url,
     );
     const save = screen.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toHaveProperty('disabled', false));
@@ -202,4 +202,29 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
       expect(await git.listRemotes(project)).toEqual(remotes);
     },
   );
+
+  it('saves the author with the same local remote accepted by Clone', async () => {
+    const local = [
+      { remote: 'origin', url: 'http://127.0.0.1:4780/course.git' },
+    ];
+    const { project, save } = await showSettings(local);
+    fireEvent.change(screen.getByTestId('field-authorName'), {
+      target: { value: 'New Editor' },
+    });
+    const url = screen.getByTestId('field-remoteRepoUrl');
+    fireEvent.change(url, {
+      target: { value: 'http://127.0.0.1:4780/other.git' },
+    });
+    fireEvent.blur(url);
+    await screen.findByText(/Must be Valid URL/);
+    expect(save).toHaveProperty('disabled', true);
+    fireEvent.change(url, { target: { value: local[0].url } });
+    await waitFor(() => expect(save).toHaveProperty('disabled', false));
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await git.getConfig({ ...project, path: 'user.name' })).toBe(
+      'New Editor',
+    );
+    expect(await git.listRemotes(project)).toEqual(local);
+  });
 });

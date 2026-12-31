@@ -126,6 +126,58 @@ describe('a program in a panel', () => {
     for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true });
   });
 
+  if (process.platform === 'linux') {
+    test('reports an early program failure while a profile child still has stdout', async () => {
+      installCodex('process.exit(2)', '\nsleep 4 &');
+      const ended = await Promise.race([
+        follow((page) =>
+          startCommandSession(page, 'codex', 'codex', {}, failure),
+        ),
+        setTimeout(2500, 'still waiting', { ref: false }),
+      ]);
+      expect(ended).toMatchObject({
+        isMissing: false,
+        errors: [failure.startFailure],
+      });
+    });
+
+    test('finds a missing program when no login shell is configured', async () => {
+      delete process.env.SHELL;
+      const ended = await follow((page) =>
+        startCommandSession(page, 'codex', 'rc5-made-up-program', {}, failure),
+      );
+      expect(ended).toMatchObject({ isMissing: true, errors: [] });
+    });
+
+    test.each(['missing', 'broken'])(
+      'reports a %s shell separately from a missing program',
+      async (shell) => {
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rc5-shell-'));
+        homes.push(home);
+        // A failed login can give the same exit code as a missing program.
+        fs.writeFileSync(path.join(home, 'broken'), '#!/bin/sh\nexit 127\n', {
+          mode: 0o755,
+        });
+        process.env.SHELL = path.join(home, shell);
+        const ended = await follow((page) =>
+          startCommandSession(
+            page,
+            'codex',
+            'rc5-made-up-program',
+            {},
+            failure,
+          ),
+        );
+        expect(ended).toMatchObject({
+          isMissing: false,
+          errors: [
+            'The shell could not start. Check your default shell and try again.',
+          ],
+        });
+      },
+    );
+  }
+
   // Windows starts Codex without a login shell.
   if (process.platform !== 'win32') {
     test('calls the tools without a proxy when the login profile sets one', async () => {

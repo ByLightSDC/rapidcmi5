@@ -11,6 +11,7 @@ import {
   openRecent,
   showTool,
   toolButton,
+  toRecentProjects,
 } from '../screens';
 import {
   askOtherTab,
@@ -721,6 +722,35 @@ async function saveInvalidCourse(page: Page, withSecondCourse = false) {
   return { path, original, lines };
 }
 
+test('Delete file shows a long path in a narrow window before removing anything', async ({
+  page,
+}) => {
+  const name = 'lesson'.repeat(25) + '.md';
+  const path = 'maps/' + name;
+  await createProject(page, 'Maps');
+  await toRecentProjects(page);
+  await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle('workshop');
+    const folder = await project.getDirectoryHandle('maps');
+    await folder.getFileHandle(name, { create: true });
+  }, name);
+  await openRecent(page, 'workshop');
+  await showTool(page, 'git');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const row = page.getByRole('row').filter({ hasText: path });
+  await row.getByRole('button', { name: 'Delete file' }).click();
+  const dialog = page.getByRole('dialog');
+  const message = dialog.getByText(path, { exact: false });
+  await expect(message).toBeVisible();
+  expect(
+    await message.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(await readFile(page, path)).toBe('');
+});
+
 test('Version Control can revert a file that blocked Designer', async ({
   page,
 }) => {
@@ -728,8 +758,21 @@ test('Version Control can revert a file that blocked Designer', async ({
   await showTool(page, 'git');
   const row = page.getByRole('row').filter({ hasText: 'maps/RC5.yaml' });
   await expect(row).toContainText(/modified/i);
-  await row.getByRole('button', { name: 'Revert' }).click();
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const discard = row.getByRole('button', { name: 'Discard changes' });
+  await expect(row.getByText(path, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(discard).toBeInViewport({ ratio: 1 });
+  await discard.click();
+  await expect(page.getByRole('dialog')).toContainText(path);
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Discard changes' })
+    .click();
   await expect.poll(() => readFile(page, path)).toBe(original);
+  if (size) await page.setViewportSize(size);
   await showTool(page, 'design');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),

@@ -9,12 +9,16 @@ import { GitFS } from '../../services/storage/fileSystem';
 import { fsType } from '../store/repoManagerReducer';
 
 const mockProcessAu = jest.fn();
+const mockRepo: {
+  currentBranch: string | null;
+  fileState: { selectedCourse: { basePath: string } | null };
+} = {
+  currentBranch: 'main',
+  fileState: { selectedCourse: { basePath: 'course' } },
+};
 
 jest.mock('react-redux', () => ({
-  useSelector: () => ({
-    currentBranch: 'main',
-    fileState: { selectedCourse: { basePath: 'course' } },
-  }),
+  useSelector: () => mockRepo,
 }));
 jest.mock('@rapid-cmi5/ui', () => ({
   debugLog: jest.fn(),
@@ -88,6 +92,32 @@ describe('exporting a package from the desktop app', () => {
 
   afterAll(() => {
     window.ipc = originalIpc;
+  });
+
+  describe('in a folder without Git', () => {
+    beforeEach(() => {
+      mockRepo.currentBranch = null;
+    });
+
+    afterEach(() => {
+      mockRepo.currentBranch = 'main';
+      mockRepo.fileState.selectedCourse = { basePath: 'course' };
+    });
+
+    it('exports the open course', async () => {
+      cmi5Build.mockResolvedValue(savedPackage());
+      await expect(exportCourse()).resolves.toEqual({
+        filePath: '/downloads/package.zip',
+      });
+    });
+
+    it('still requires an open course', async () => {
+      mockRepo.fileState.selectedCourse = null;
+      await expect(exportCourse()).rejects.toThrow(
+        'Open a course before exporting.',
+      );
+      expect(cmi5Build).not.toHaveBeenCalled();
+    });
   });
 
   it('reports the refused link from the builder even when the window cannot read the course', async () => {
