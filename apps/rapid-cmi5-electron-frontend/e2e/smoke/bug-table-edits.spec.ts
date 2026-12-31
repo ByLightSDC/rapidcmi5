@@ -1,3 +1,4 @@
+import { openBlockActions } from './support/properties';
 import { chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
@@ -153,11 +154,11 @@ const deleteLastRow = (page: Page) =>
   choose(page, 'Iseo', 'Row', 'Delete this row');
 
 const removeTable = async (page: Page) => {
-  await editor(page)
+  const settings = editor(page)
     .first()
     .getByRole('button', { name: 'Table settings', exact: true })
-    .last()
-    .click();
+    .last();
+  await openBlockActions(page, settings);
   await page.getByRole('menuitem', { name: 'Delete block' }).click();
 };
 

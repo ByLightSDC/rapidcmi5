@@ -62,7 +62,6 @@ const forms = [
     'more-question-actions',
     'activity-settings',
     'Block properties',
-    'More block actions',
     'cmi5QuizId',
     'passingScore',
     'Move On Criteria',
@@ -77,7 +76,6 @@ const forms = [
   [
     'activity-settings',
     'Block properties',
-    'More block actions',
     'question-number',
     'add-question',
     'more-question-actions',
@@ -93,7 +91,6 @@ const forms = [
   [
     'activity-settings',
     'Block properties',
-    'More block actions',
     'Move On Criteria',
     'Toggle LRS details',
     'Select One person',

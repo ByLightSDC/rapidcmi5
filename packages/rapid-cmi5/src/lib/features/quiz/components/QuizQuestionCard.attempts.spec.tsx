@@ -220,7 +220,7 @@ describe('a stored CTF attempt', () => {
     const text = document.querySelector('#ctf-activity')?.textContent ?? '';
     const answer = screen.getByRole<HTMLTextAreaElement>('textbox');
     return {
-      totals: /Attempted:.*Score:[\d.]+%/.exec(text)?.[0],
+      totals: /\d+ of \d+ checked · \d+ flags? · [\d.]+%/.exec(text)?.[0],
       prompt: /Now answering:(\w)/.exec(text)?.[1],
       answer: answer.value,
       // A right answer cannot be written again.
@@ -231,14 +231,14 @@ describe('a stored CTF attempt', () => {
   // The results are those of the version before the card for the same edits,
   // also where a moved question meets the answer to another one.
   it.each([
-    ['Add question', 2, 'Attempted:2/4Flags:1Score:25%', 'C', '', false],
-    ['Add question', 0, 'Attempted:2/4Flags:1Score:25%', 'A', 'a', true],
-    ['Delete question 1', 2, 'Attempted:0/2Flags:0Score:0%', 'B', '', false],
-    ['Delete question 1', 0, 'Attempted:2/2Flags:1Score:50%', 'B', 'a', true],
+    ['Add question', 2, '2 of 4 checked · 1 flag · 25%', 'C', '', false],
+    ['Add question', 0, '2 of 4 checked · 1 flag · 25%', 'A', 'a', true],
+    ['Delete question 1', 2, '0 of 2 checked · 0 flags · 0%', 'B', '', false],
+    ['Delete question 1', 0, '2 of 2 checked · 1 flag · 50%', 'B', 'a', true],
     [
       'Move question 1 later',
       0,
-      'Attempted:2/3Flags:1Score:33.3%',
+      '2 of 3 checked · 1 flag · 33.3%',
       'B',
       'a',
       true,
@@ -246,7 +246,7 @@ describe('a stored CTF attempt', () => {
     [
       'Move question 1 later',
       1,
-      'Attempted:2/3Flags:1Score:33.3%',
+      '2 of 3 checked · 1 flag · 33.3%',
       'A',
       'x',
       false,
@@ -255,7 +255,7 @@ describe('a stored CTF attempt', () => {
     'meets the same questions as before after %s with the learner at %s',
     async (button, place, totals, prompt, answer, isRight) => {
       expect(await play(quiz(ctf), 1)).toEqual({
-        totals: 'Attempted:2/3Flags:1Score:33.3%',
+        totals: '2 of 3 checked · 1 flag · 33.3%',
         prompt: 'B',
         answer: 'x',
         isRight: false,
@@ -286,7 +286,7 @@ describe('a stored CTF attempt', () => {
     };
     const before = await play(content, 2, stored);
     expect(before).toEqual({
-      totals: 'Attempted:2/4Flags:2Score:50%',
+      totals: '2 of 4 checked · 2 flags · 50%',
       prompt: 'B',
       answer: 'b',
       isRight: true,
@@ -342,7 +342,7 @@ describe('a stored CTF attempt', () => {
 
     expect(renamed.cmi5QuizId).toBe('seas');
     expect(await play(renamed, 1)).toEqual({
-      totals: 'Attempted:0/3Flags:0Score:0%',
+      totals: '0 of 3 checked · 0 flags · 0%',
       prompt: 'A',
       answer: '',
       isRight: false,

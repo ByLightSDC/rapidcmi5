@@ -137,7 +137,7 @@ test('every block with parts keeps a part the editor cannot show', async ({
     'Visit step content',
     'Visit tab content',
     'Visit content',
-    'Grid cell 1 content',
+    'Column 1 content',
     'Quote 1, content',
     'Statement 1 content',
   ]) {

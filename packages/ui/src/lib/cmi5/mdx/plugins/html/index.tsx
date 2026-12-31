@@ -44,6 +44,7 @@ import {
   importComment,
 } from './CommentNode';
 import { commentFromMarkdown, withCommentLines } from './comment';
+import { TableReadingColours } from './TableReadingColours';
 import { EditorHTMLNode, editorHtmlReplacement } from './EditorHTMLNode';
 import { LexicalIFrameVisitor } from './LexicalIFrameVisitor';
 import { MdastIFrameVisitor } from './MdastIFrameVisitor';
@@ -273,6 +274,11 @@ export const htmlPlugin = realmPlugin<{ editor?: boolean }>({
         [addMdastExtension$]: commentFromMarkdown,
         [addComposerChild$]: CommentPaste,
         [addNestedEditorChild$]: CommentPaste,
+      });
+    } else if (!params?.editor) {
+      realm.pubIn({
+        [addComposerChild$]: TableReadingColours,
+        [addNestedEditorChild$]: TableReadingColours,
       });
     }
     realm.pubIn({

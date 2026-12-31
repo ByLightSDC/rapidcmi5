@@ -88,23 +88,58 @@ for (const mode of ['light', 'dark'] as const) {
   });
 }
 
-for (const [mode, band] of [
-  ['light', '#1d1f20'],
-  ['dark', '#ffeecc'],
+for (const [mode, fill, expected] of [
+  ['light', '#1d1f20', 'rgb(29, 31, 32)'],
+  ['dark', '#ffeecc', 'rgb(255, 238, 204)'],
 ] as const) {
-  test(`a callout stays readable on the band ${band} in ${mode} mode`, async ({
+  test(`a callout stays readable on its fill ${fill} in ${mode} mode`, async ({
     page,
     openLesson,
   }) => {
     await page.emulateMedia({ colorScheme: mode });
     await openLesson({
-      text: `:::tip{title="Tides" backgroundColor="${band}"}\nHigh at noon.\n:::`,
+      text: `:::tip{title="Tides" backgroundColor="${fill}"}\nHigh at noon.\n:::`,
     });
     const slide = page.locator('main');
-    await checkText(slide.getByText('Tides', { exact: true }));
-    await checkText(slide.getByText('High at noon.', { exact: true }));
+    await checkText(slide.getByText('Tides', { exact: true }), expected);
+    await checkText(
+      slide.getByText('High at noon.', { exact: true }),
+      expected,
+    );
   });
 }
+
+test('nested colours use the background behind the text', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    text: [
+      ':::::tip{title="Outside" backgroundColor="#10243f"}',
+      'Outer text',
+      '::::tabs{backgroundColor="rgba(255, 255, 255, 0.5)"}',
+      ':::tabContent{title="Example"}',
+      'Inner text',
+      ':::',
+      '::::',
+      ':::::',
+      '',
+      ':::tip{title="Older" backgroundColor="navy"}',
+      'Named colour',
+      ':::',
+      '',
+      ':::tip{title="Ordinary" backgroundColor="not-a-colour"}',
+      'Fallback text',
+      ':::',
+    ].join('\n'),
+  });
+  const label = (text: string) =>
+    page.locator('main').getByText(text, { exact: true });
+  await checkText(label('Outer text'), 'rgb(16, 36, 63)');
+  await checkText(label('Inner text'), 'rgb(136, 146, 159)');
+  await checkText(label('Named colour'), 'rgb(0, 0, 128)');
+  await checkText(label('Fallback text'));
+});
 
 test('task lists and fields in a dark quiz question follow the card', async ({
   page,
@@ -341,4 +376,23 @@ test('course text colours win on the custom reading surface', async ({
     slide.locator('.lesson-byline').getByText('lesson', { exact: true }),
   ).toHaveCSS('color', 'rgb(221, 221, 234)');
   await checkText(slide.getByRole('heading', { name: 'Labs' }));
+});
+
+test('table headers, stripes and individual cells use their own reading colours', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson({
+    text: [
+      '<table class="rc5-table" data-striped="true" style="--stripe-odd: #10243f; --stripe-even: #fff3ce;">',
+      '<thead><tr><th style="background-color: #818181">Stop</th></tr></thead>',
+      '<tbody><tr><td>Station</td></tr><tr><td>Quay</td></tr>',
+      '<tr><td style="background-color: navy"><a href="https://example.com">Route</a></td></tr></tbody></table>',
+    ].join(''),
+  });
+  const table = page.getByRole('table');
+  await checkText(table.getByText('Stop'), 'rgb(129, 129, 129)');
+  await checkText(table.getByText('Station'), 'rgb(16, 36, 63)');
+  await checkText(table.getByText('Quay'), 'rgb(255, 243, 206)');
+  await checkText(table.getByText('Route'), 'rgb(0, 0, 128)');
 });

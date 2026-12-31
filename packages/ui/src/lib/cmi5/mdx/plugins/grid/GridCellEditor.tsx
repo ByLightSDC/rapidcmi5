@@ -84,7 +84,7 @@ export const GridCellEditor: React.FC<
         '&:hover': isPlayback ? undefined : { borderColor: 'primary.main' },
       }}
       role="gridcell"
-      aria-label={`Grid cell ${cellIndex + 1}`}
+      aria-label={`Column ${cellIndex + 1}`}
     >
       {/* Scoped flex layout CSS (only when alignment is non-default) */}
       {alignmentStyles}
@@ -110,7 +110,7 @@ export const GridCellEditor: React.FC<
         })}
         contentEditableProps={{
           className: scopedClass,
-          'aria-label': `Grid cell ${cellIndex + 1} content`,
+          'aria-label': `Column ${cellIndex + 1} content`,
         }}
       />
     </Box>

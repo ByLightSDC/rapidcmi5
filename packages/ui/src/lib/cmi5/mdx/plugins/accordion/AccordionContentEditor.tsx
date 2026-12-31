@@ -10,6 +10,8 @@ import {
   useCallback,
   useContext,
   useId,
+  useRef,
+  type RefObject,
 } from 'react';
 
 import { ContainerDirective } from 'mdast-util-directive';
@@ -25,6 +27,7 @@ import {
 } from '@mui/material';
 
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { fieldLayout } from '../../../../styles/theme/workspace';
 import { controlSizes } from '../../../../styles/theme/controls';
 import { editorInPlayback$ } from '../../state/vars';
 import { AlignmentToolbarControls } from '../../components/AlignmentToolbarControls';
@@ -57,6 +60,7 @@ interface SectionButtonsProps {
   block: Block & { count: number };
   index: number;
   title?: string;
+  titleRef: RefObject<HTMLSpanElement>;
 }
 
 /**
@@ -67,6 +71,7 @@ function SectionButtons({
   block,
   index,
   title,
+  titleRef,
   addSlot,
   isOpen,
 }: SectionButtonsProps) {
@@ -85,6 +90,7 @@ function SectionButtons({
         lexicalNode={block.lexicalNode}
         parentEditor={block.parentEditor}
         noun="section"
+        titleRef={titleRef}
         index={index}
         count={block.count}
         name={title ?? ''}
@@ -108,6 +114,7 @@ export const AccordionContentEditor: React.FC<
   DirectiveEditorProps<AccordionContentDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const sectionId = useId();
+  const titleRef = useRef<HTMLSpanElement>(null);
   const accordion = useContext(AccordionContext);
   const headerRef = useButtonKeys<HTMLDivElement>();
   const siblings = parentEditor
@@ -167,6 +174,7 @@ export const AccordionContentEditor: React.FC<
               block={editable}
               index={index}
               title={title}
+              titleRef={titleRef}
               isOpen={isOpen}
               addSlot={
                 index ===
@@ -189,7 +197,8 @@ export const AccordionContentEditor: React.FC<
         sx={{
           width: '100%',
           '&:not(:focus-within) > :first-child [data-rc-alignment]': {
-            display: 'none',
+            // Keep the pencil under the pointer when focus reveals the alignment controls.
+            visibility: 'hidden',
           },
           // The accordion around the sections draws their frame.
           backgroundColor: 'transparent',
@@ -214,7 +223,8 @@ export const AccordionContentEditor: React.FC<
           sx={{
             flexDirection: 'row-reverse',
             gap: 1.5,
-            flex: '1 1 min-content',
+            flex: '1 1 auto',
+            maxWidth: '100%',
             width: 'auto',
             '& .MuiAccordionSummary-expandIconWrapper': {
               color: 'var(--rc-link)',
@@ -223,11 +233,15 @@ export const AccordionContentEditor: React.FC<
             '& .MuiAccordionSummary-expandIconWrapper.Mui-expanded': {
               transform: 'none',
             },
-            minWidth: 0,
+            minWidth: editable ? `min(100%, ${fieldLayout.minimum}px)` : 0,
             overflowWrap: 'anywhere',
           }}
         >
-          <Typography sx={{ fontWeight: 600 }} component="span">
+          <Typography
+            ref={titleRef}
+            sx={{ fontWeight: 600, flex: 1, minWidth: 0 }}
+            component="span"
+          >
             {title || (isPlayback ? '' : 'Untitled')}
           </Typography>
         </AccordionSummary>

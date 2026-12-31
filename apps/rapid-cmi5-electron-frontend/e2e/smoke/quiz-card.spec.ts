@@ -74,7 +74,7 @@ test('the whole card with the keyboard', async ({ page }) => {
 
   await field(page, 'title').focus();
   const names = [await focused(page)];
-  for (let index = 0; index < 16; index++) {
+  for (let index = 0; index < 15; index++) {
     await page.keyboard.press('Tab');
     names.push(await focused(page));
   }
@@ -85,7 +85,6 @@ test('the whole card with the keyboard', async ({ page }) => {
     'more-question-actions',
     'activity-settings',
     'Block properties',
-    'More block actions',
     'cmi5QuizId',
     'passingScore',
     'Move On Criteria',
@@ -177,7 +176,7 @@ test('a single flag keeps the keyboard through Undo and Redo', async ({
   await page.keyboard.type('1');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
   await expect(button(page, 'Add question')).toBeFocused();
   await page.keyboard.press('Space');
   await expect(position(page)).toHaveText('Question 2 of 2');

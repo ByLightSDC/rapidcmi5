@@ -741,6 +741,11 @@ export const RC5NestedLexicalEditor = function <
         contentEditable={
           <ContentEditable
             {...contentEditableProps}
+            data-rc-block-field={
+              block && !singleLine && (!ownsBlock || name === 'content')
+                ? ''
+                : undefined
+            }
             className={classNames(
               // The app styles the fields on the slide by the class of the editor.
               ownsBlock ? '_nestedEditor_1e2ox_961' : styles['nestedEditor'],

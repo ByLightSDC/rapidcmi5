@@ -21,6 +21,7 @@ jest.mock('../store/repoManagerReducer', () => ({
   recalculateFileTree: () => ({ type: 'recalculateFileTree' }),
 }));
 jest.mock('../../services/course/useCourseOperationsUtils', () => ({
+  ...jest.requireActual('../../services/course/useCourseOperationsUtils'),
   computeCourseFromJsonFs: jest.fn(),
 }));
 

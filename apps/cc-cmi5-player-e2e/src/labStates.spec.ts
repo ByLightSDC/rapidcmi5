@@ -215,9 +215,7 @@ test('the player asks again for a lab that is only scheduled', async ({
   await page.clock.install();
   labs.startAnswer = 'scheduled';
   await openLesson();
-  await expect(
-    labBlock(page).getByText('Loading the scenario...'),
-  ).toBeVisible();
+  await expect(labBlock(page).getByText('Opening lab…')).toBeVisible();
   await expectRequests(labs, 1);
 
   labs.startAnswer = 'ready';

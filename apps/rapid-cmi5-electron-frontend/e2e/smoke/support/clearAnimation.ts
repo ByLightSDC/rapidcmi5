@@ -97,7 +97,12 @@ export const test = base.extend<object, { coursePage: Page }>({
 });
 
 // The slides are written to the project folder as another tool would, then opened.
-export async function openSlide(page: Page, text: string, nextText?: string) {
+export async function openSlide(
+  page: Page,
+  text: string,
+  nextText?: string,
+  readyText = 'Outro',
+) {
   const course = courses.get(page) ?? '';
   const files = [{ path: slidePath, text }];
   if (nextText === undefined) {
@@ -136,7 +141,9 @@ export async function openSlide(page: Page, text: string, nextText?: string) {
       .getByText('Slide 1', { exact: true })
       .click();
   }
-  await expect(editor(page).getByText('Outro', { exact: true })).toBeVisible();
+  await expect(
+    editor(page).getByText(readyText, { exact: true }),
+  ).toBeVisible();
 }
 
 /** Synthetic paste can run before the editor sees a selection change. */

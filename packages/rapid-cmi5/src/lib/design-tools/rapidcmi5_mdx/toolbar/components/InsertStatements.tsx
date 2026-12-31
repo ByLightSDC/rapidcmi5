@@ -1,9 +1,6 @@
-import { rootEditor$, $createDirectiveNode } from '@mdxeditor/editor';
+import { $createDirectiveNode } from '@mdxeditor/editor';
 
 import { $getSelection, $isRangeSelection } from 'lexical';
-import type { LexicalEditor } from 'lexical';
-
-import { useCellValue } from '@mdxeditor/gurx';
 
 import { ContainerDirective } from 'mdast-util-directive';
 
@@ -12,15 +9,13 @@ import {
   StatementPreset,
   DEFAULT_STATEMENT,
 } from '@rapid-cmi5/ui';
-import { useRef, useState } from 'react';
+import { useLayoutDialog } from './useLayoutDialog';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** Gives the action that asks for a layout and inserts statements, and its form. */
 export const useInsertStatements = () => {
-  const editor = useCellValue(rootEditor$) as LexicalEditor | null;
+  const { target, selectLayout, close } = useLayoutDialog();
   const selectionHelper = useSelectionHelper();
-  const [isConfiguring, setIsConfiguring] = useState(false);
-  const makeRoom = useRef<() => void>();
 
   /**
    * Inserts default Statements at the current selection.
@@ -28,8 +23,9 @@ export const useInsertStatements = () => {
    * then runs the insert inside that callback.
    */
   const insertAtSelection = (preset: string) => {
-    if (!editor) return;
-    makeRoom.current?.();
+    if (!target) return;
+    const { editor, makeRoom } = target;
+    makeRoom?.();
 
     editor.focus(() => {
       editor.update(() => {
@@ -82,41 +78,16 @@ export const useInsertStatements = () => {
     });
   };
 
-  const handleCancel = () => {
-    setIsConfiguring(false);
-  };
-
   /**
    * Saves changes by inserting new node.
    */
   const handleSelect = (preset: StatementPreset) => {
     insertAtSelection(preset.id);
-    setIsConfiguring(false);
+    close();
   };
 
-  /**
-   * Set flag for configuring layout
-   */
-  const selectLayout = (beforeInsert?: () => void) => {
-    if (!editor) return;
-    makeRoom.current = beforeInsert;
-
-    editor.update(() => {
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
-        setIsConfiguring(false);
-        return;
-      }
-    });
-
-    setIsConfiguring(true);
-  };
-
-  const form = isConfiguring && (
-    <StatementsSettings
-      handleCancel={handleCancel}
-      handleSubmit={handleSelect}
-    />
+  const form = target && (
+    <StatementsSettings handleCancel={close} handleSubmit={handleSelect} />
   );
 
   return { selectLayout, form };

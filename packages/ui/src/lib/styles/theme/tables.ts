@@ -1,3 +1,4 @@
+import { controlSizes } from './controls';
 import { productTokens } from './tokens';
 
 /** The table preview and the table saved in a lesson use identical defaults. */
@@ -29,7 +30,7 @@ export const tableVariables = {
   '--rc-table-copy-size': '0.853em',
   '--rc-table-header-size': '0.735em',
   '--rc-table-leading': '1.58',
-  '--rc-table-tool-size': '24px',
+  '--rc-table-tool-size': `${controlSizes.compact}px`,
   '--rc-table-cell-inset': '2px',
   '--rc-table-trigger-radius': '4px',
   '--rc-table-popover-radius': '6px',

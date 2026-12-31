@@ -205,8 +205,8 @@ const readSlide = () =>
     ?.getMarkdown()
     .replace(/"((?:quiz|ctf|code-runner)-)[^"]+"/, '"$1ID"');
 
-const activity = (name: string, width: string, data: object) =>
-  `:::${name}{contentWidth="${width}"}\n\`\`\`json\n${JSON.stringify(data, null, 1)}\n\`\`\`\n:::`;
+const activity = (name: string, data: object, width?: string) =>
+  `:::${name}${width ? `{contentWidth="${width}"}` : ''}\n\`\`\`json\n${JSON.stringify(data, null, 1)}\n\`\`\`\n:::`;
 const parts = (name: string, part: string, label: string) =>
   `::::${name}{style="margin: 4px;"}\n${[1, 2, 3]
     .map(
@@ -224,7 +224,7 @@ const blocks: [id: string, oldName: string, text: string][] = [
   [
     'activity-quiz',
     'Quiz',
-    activity('quiz', 'medium', {
+    activity('quiz', {
       cmi5QuizId: 'quiz-ID',
       completionRequired: 'passed',
       moveOnCriteria: 'completed-and-passed',
@@ -236,7 +236,7 @@ const blocks: [id: string, oldName: string, text: string][] = [
   [
     'activity-scenario',
     'Scenario',
-    activity('scenario', 'medium', {
+    activity('scenario', {
       uuid: '',
       name: '',
       moveOnCriteria: 'completed',
@@ -245,7 +245,7 @@ const blocks: [id: string, oldName: string, text: string][] = [
   [
     'activity-ctf',
     'Capture The Flag',
-    activity('ctf', 'large', {
+    activity('ctf', {
       title: 'Capture The Flag',
       questions: [],
       cmi5QuizId: 'ctf-ID',
@@ -257,7 +257,7 @@ const blocks: [id: string, oldName: string, text: string][] = [
   [
     'activity-codeRunner',
     'Code Runner',
-    activity('codeRunner', 'medium', {
+    activity('codeRunner', {
       title: 'Code Runner',
       description: '',
       evaluator: '',
@@ -294,7 +294,7 @@ const blocks: [id: string, oldName: string, text: string][] = [
   [
     'columns',
     'Layout Grid',
-    '::::gridContainer{preset="cards"}\n:::grid\n### First point\n\nGrid Content Goes Here\n:::\n\n:::grid\n### Second point\n\nGrid Content Goes Here\n:::\n::::',
+    '::::gridContainer{preset="cards"}\n:::grid\n### First point\n\nAdd column content here\n:::\n\n:::grid\n### Second point\n\nAdd column content here\n:::\n::::',
   ],
   [
     'quotation',
@@ -315,11 +315,7 @@ const blocks: [id: string, oldName: string, text: string][] = [
   ['tabs', 'Tabs', parts('tabs', 'tabContent', 'Tab')],
   ['divider', 'Thematic Break', '***'],
   ['code', 'Code Block', '```js\n```'],
-  [
-    'download',
-    'File',
-    ':::download{contentWidth="small"}\n```json\n{\n "files": []\n}\n```\n:::',
-  ],
+  ['download', 'File', ':::download\n```json\n{\n "files": []\n}\n```\n:::'],
   [
     'mermaid',
     'Mermaid Diagram',
@@ -400,7 +396,7 @@ describe('when a block cannot be inserted', () => {
 
 describe('a lesson takes one lab', () => {
   const lab = (name: string) =>
-    activity(name, 'medium', { uuid: '', name: '' });
+    activity(name, { uuid: '', name: '' }, 'medium');
   const many = 'This lesson has more than one lab.';
   const mixed = 'Individual and team labs cannot run in the same lesson.';
   const blocked = 'Learners cannot complete this lesson until you do.';

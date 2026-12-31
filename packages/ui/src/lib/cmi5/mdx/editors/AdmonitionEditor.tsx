@@ -1,3 +1,4 @@
+import { BlockSurface } from '../components/BlockSurface';
 import { BlockHeader } from '../components/BlockHeader';
 import {
   DirectiveEditorProps,
@@ -15,7 +16,6 @@ import {
   Alert,
   Box,
   Popover,
-  SxProps,
   useTheme,
   alpha,
 } from '@mui/material';
@@ -40,10 +40,7 @@ import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import { SelectorMainUi } from '../../../inputs/selectors/selectors';
 import { editorInPlayback$ } from '../state/vars';
 import { useCoursePresentation } from '../contexts/PresentationContext';
-import {
-  resolveLessonThemeCSS,
-  resolveBlockMaxWidth,
-} from '../../../styles/lessonThemeStyles';
+import { resolveBlockMaxWidth } from '../../../styles/lessonThemeStyles';
 import { BlockAppearanceForm } from '../plugins/shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../colors/ColorSelectionPopover';
@@ -64,10 +61,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
 }) => {
   const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
-  const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
 
   //REF const markdownSourceEditorValue = useCellValue(markdownSourceEditorValue$);
   const [defaultCollapseSel, setDefaultCollapseSel] = useState<
@@ -222,26 +215,19 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     );
   }, [mdastNode]);
 
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
-
   const expandIcon = isCollapsible ? (
-    <ChevronDown size={layout.icon} color={accent ?? tone.ink} />
+    <ChevronDown
+      size={layout.icon}
+      color={backgroundColor ? 'var(--rc-link)' : (accent ?? tone.ink)}
+    />
   ) : undefined;
 
   const isConfigureOpen = Boolean(configureAnchor);
 
   return (
-    <Box
+    <BlockSurface
       data-rc-fill-row=""
-      {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+      fill={backgroundColor}
       {...(contentWidth !== undefined ? { 'data-block-override': 'true' } : {})}
       {...(contentWidth !== undefined
         ? {
@@ -254,7 +240,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
         margin: 0,
         padding: 0,
         position: 'relative',
-        ...outerSx,
       }}
     >
       <Box
@@ -263,7 +248,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           width: '100%',
           container: 'callout / inline-size',
           // Space above and below, so two callouts in a row do not touch.
-          paddingBlock: `${layout.separation}px`,
+          paddingBlock: backgroundColor ? 0 : `${layout.separation}px`,
           ...(blockMaxWidth
             ? {
                 maxWidth: blockMaxWidth,
@@ -284,11 +269,12 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           variant="outlined"
           sx={{
             border: 0,
-            borderInlineStart: `${layout.edge}px solid ${accent ?? tone.edge}`,
-            // The author's colour is the band around the callout. The text keeps
-            // the tint that it is readable on.
-            backgroundColor:
-              accent && !backgroundColor ? alpha(accent, 0.1) : tone.background,
+            borderInlineStart: `${layout.edge}px solid ${backgroundColor ? 'var(--rc-divider)' : (accent ?? tone.edge)}`,
+            backgroundColor: backgroundColor
+              ? 'transparent'
+              : accent
+                ? alpha(accent, 0.1)
+                : tone.background,
             backgroundImage: 'none',
             overflow: 'hidden',
             margin: 0,
@@ -309,7 +295,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               fontWeight: 'var(--rc-heading-weight)',
               lineHeight: layout.leading,
               color:
-                toneMode === mode
+                backgroundColor || toneMode === mode
                   ? 'var(--rc-heading)'
                   : muiTheme.palette.text.primary,
               fontFamily: 'var(--rc-ui)',
@@ -339,7 +325,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                     flex: 'none',
                     alignSelf: 'center',
                     strokeWidth: controlSizes.stroke,
-                    color: accent ?? tone.ink,
+                    color: backgroundColor
+                      ? 'var(--rc-link)'
+                      : (accent ?? tone.ink),
                   },
                   // An author needs room to click an empty title, and whole
                   // words keep clear of the next column.
@@ -373,7 +361,10 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               zIndex: 100,
             }}
           >
-            {getAdmonitionIcon(adType, accent ?? tone.ink)}
+            {getAdmonitionIcon(
+              adType,
+              backgroundColor ? 'var(--rc-link)' : (accent ?? tone.ink),
+            )}
             <div
               onKeyDownCapture={(event) => {
                 // The field would type a tab. Without it the browser goes back
@@ -384,6 +375,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               }}
             >
               <RC5NestedLexicalEditor<ContainerDirective>
+                key={adType}
                 ownsBlock
                 singleLine
                 getContent={(node) =>
@@ -580,6 +572,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           );
         }}
       />
-    </Box>
+    </BlockSurface>
   );
 };

@@ -22,6 +22,8 @@ export const selectionRow = (selected: boolean) => ({
 
 export const swatch = {
   size: 18,
+  gap: productTokens.space.small,
+  margin: productTokens.space.panel,
   radius: 3,
   columns: 'repeat(9, 20px)',
   border: '1px solid rgba(0,0,0,0.2)',

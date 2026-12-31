@@ -62,7 +62,7 @@ export const readingVariables = {
   '--rc-end-size': '14px',
   '--rc-end-space': '98px',
   '--rc-end-button': '42px',
-  '--rc-block-add': '27px',
+  '--rc-block-add': `${controlSizes.compact}px`,
   '--rc-contents-inset': `${readingLayout.contentsInset}px`,
   '--rc-contents-height': `${readingLayout.contentsHeight}px`,
   '--rc-contents-leading': String(controlSizes.leading),

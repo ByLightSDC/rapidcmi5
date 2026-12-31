@@ -64,14 +64,14 @@ function order(saved: string, pattern: RegExp) {
 
 const grid =
   ':::::gridContainer\n::::grid\nLeft\n::::\n\n::::grid\nRight\n::::\n:::::';
-const added = 'Grid Content Goes Here';
+const added = 'Add column content here';
 
 // Applies a third column while the page clock is stopped.
 async function startThreeColumns(page: Page, after: string) {
   await openSlide(page, `Before\n\n${grid}\n\nMiddle\n\n${after}`);
-  await page.getByRole('grid', { name: 'Grid layout container' }).hover();
+  await page.getByRole('grid', { name: 'Columns' }).hover();
   await button(page, 'Columns settings').click();
-  await page.getByRole('menuitem', { name: 'Edit Grid Layout' }).click();
+  await page.getByRole('menuitem', { name: 'Edit columns' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Three Columns', { exact: true }).click();
   await pauseClock(page);

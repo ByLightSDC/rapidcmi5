@@ -146,7 +146,7 @@ div#horizontalgap {
 }
 
 /* Activity Styles */
-.paper-activity {
+.paper-activity[data-block-override] {
   padding: 4;
   margin-top: '4px';
   margin-bottom: '4px';

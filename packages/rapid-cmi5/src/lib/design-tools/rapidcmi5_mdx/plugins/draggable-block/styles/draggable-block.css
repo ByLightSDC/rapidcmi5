@@ -66,3 +66,15 @@
 .rc5-dragging-block {
   opacity: 0.4;
 }
+
+.rc5-block-actions[data-narrow] {
+  background: var(--rc-panel);
+  border-radius: var(--rc-control-radius);
+}
+
+@media (any-pointer: coarse) {
+  .rc5-block-actions button {
+    width: var(--rc-touch-height);
+    height: var(--rc-touch-height);
+  }
+}

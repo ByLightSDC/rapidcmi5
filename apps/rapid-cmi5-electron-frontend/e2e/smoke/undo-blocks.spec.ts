@@ -1,3 +1,4 @@
+import { openBlockActions, reachGrip } from './support/properties';
 import { expect, Page } from '@playwright/test';
 import {
   button,
@@ -168,7 +169,10 @@ for (const [way, press] of Object.entries(ways)) {
         .first()
         .locator(':scope > [data-lexical-decorator]')
         .filter({ hasText: 'Deep' });
-      await block.getByRole('button', { name: `${removed} settings` }).click();
+      await openBlockActions(
+        page,
+        block.getByRole('button', { name: `${removed} settings` }),
+      );
       await page.getByRole('menuitem', { name: 'Delete block' }).click();
       await expect.poll(() => slideText(page)).toBe(slide(...before, ...after));
 
@@ -177,16 +181,16 @@ for (const [way, press] of Object.entries(ways)) {
     });
   }
 
-  for (const [name, block, ...menus] of [
+  for (const [name, block, setting] of [
     ['steps', steps('Deep'), 'Guided steps settings'],
-    ['a quiz', quiz, 'Quiz settings', 'More block actions'],
+    ['a quiz', quiz, 'Quiz settings'],
   ]) {
     test(`Undo by ${way} brings back ${name} removed after tabs`, async ({
       page,
     }) => {
       const text = slide(tabs('West'), block);
       await open(page, text);
-      for (const menu of menus) await button(page, menu).click();
+      await openBlockActions(page, button(page, setting));
       await page.getByRole('menuitem', { name: 'Delete block' }).click();
       await expect.poll(() => slideText(page)).toBe(slide(tabs('West')));
 
@@ -442,12 +446,12 @@ const code = '```js\nlet lake;\n```';
 const table = (text: string) => `| Bay |\n| --- |\n| ${text} |`;
 
 async function removeBlock(page: Page, text: string, name: string) {
-  await editor(page)
+  const settings = editor(page)
     .first()
     .locator(':scope > [data-lexical-decorator]')
     .filter({ hasText: text })
-    .getByRole('button', { name: `${name} settings` })
-    .click();
+    .getByRole('button', { name: `${name} settings` });
+  await openBlockActions(page, settings);
   await page.getByRole('menuitem', { name: 'Delete block' }).click();
 }
 
@@ -455,10 +459,17 @@ async function removeBlock(page: Page, text: string, name: string) {
 async function drag(page: Page, from: string, to: string) {
   const text = (name: string) =>
     editor(page).first().getByText(name, { exact: true });
-  await text(from).hover();
-  const handle = page.locator('.rc5-drag-handle');
+  await editor(page)
+    .first()
+    .locator(':scope > *')
+    .filter({ has: page.getByText(from, { exact: true }) })
+    .getByRole('button', { name: 'Callout settings' })
+    .hover();
+  const handle = page.getByRole('button', {
+    name: /^Callout .* block actions$/,
+  });
   await expect(handle).toBeVisible();
-  await handle.hover();
+  await reachGrip(page, handle);
   await page.mouse.down();
   const box = await text(to).boundingBox();
   if (!box) throw new Error(`${to} is not on the page.`);

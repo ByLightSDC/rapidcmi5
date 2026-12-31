@@ -1,8 +1,9 @@
 import { DirectiveEditorProps, NestedLexicalEditor } from '@mdxeditor/editor';
 import { ContainerDirective } from 'mdast-util-directive';
 import React, { useMemo } from 'react';
-import { Box } from '@mui/material';
+
 import {
+  BlockSurface,
   blockLayout,
   columnCard,
   learnerLayout,
@@ -32,13 +33,6 @@ export const GridContainerPlayback: React.FC<
       Object.assign(styles, plainStyle(parseStyleString(styleAttr)));
     }
 
-    const bgColor = mdastNode.attributes?.backgroundColor as string | undefined;
-    if (bgColor) {
-      styles.backgroundColor = bgColor;
-      styles.boxShadow = `0 0 0 100vmax ${bgColor}`;
-      styles.clipPath = 'inset(0 -100vmax 0)';
-    }
-
     const blockContentWidth = mdastNode.attributes?.contentWidth as
       | ContentWidthEnum
       | undefined;
@@ -50,14 +44,11 @@ export const GridContainerPlayback: React.FC<
     }
 
     return styles;
-  }, [
-    mdastNode.attributes?.style,
-    mdastNode.attributes?.backgroundColor,
-    mdastNode.attributes?.contentWidth,
-  ]);
+  }, [mdastNode.attributes?.style, mdastNode.attributes?.contentWidth]);
 
   return (
-    <Box
+    <BlockSurface
+      fill={mdastNode.attributes?.backgroundColor}
       data-testid="directive-grid"
       sx={{
         '& > [data-lexical-editor]': {
@@ -90,7 +81,7 @@ export const GridContainerPlayback: React.FC<
       }}
       style={containerStyles}
       role="grid"
-      aria-label="Grid layout container"
+      aria-label="Columns"
     >
       <NestedLexicalEditor<ContainerDirective>
         block={true}
@@ -101,6 +92,6 @@ export const GridContainerPlayback: React.FC<
         })}
         contentEditableProps={{ role: 'none' }}
       />
-    </Box>
+    </BlockSurface>
   );
 };

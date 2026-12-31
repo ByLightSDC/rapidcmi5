@@ -12,6 +12,7 @@ import {
 } from '@rapid-cmi5/ui';
 import { renderHook } from '@testing-library/react';
 import { useInsertActivity } from './InsertActivities';
+import { useInsertFile } from './InsertFile';
 
 jest.mock('@mdxeditor/gurx', () => ({
   Signal: jest.fn(),
@@ -33,6 +34,23 @@ describe('useInsertActivity', () => {
   beforeEach(() => {
     insertActivity.mockClear();
     (usePublisher as jest.Mock).mockReturnValue(insertActivity);
+  });
+
+  it('leaves the width of new activities and downloads to the lesson', () => {
+    insertAll(
+      RC5ActivityTypeEnum.quiz,
+      RC5ActivityTypeEnum.scenario,
+      RC5ActivityTypeEnum.consoles,
+      RC5ActivityTypeEnum.codeRunner,
+      RC5ActivityTypeEnum.ctf,
+    );
+    const { result } = renderHook(useInsertFile);
+    result.current();
+
+    expect(insertActivity.mock.calls).toHaveLength(6);
+    for (const [node] of insertActivity.mock.calls) {
+      expect(node.attributes ?? {}).not.toHaveProperty('contentWidth');
+    }
   });
 
   it.each([

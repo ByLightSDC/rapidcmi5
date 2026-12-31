@@ -409,13 +409,22 @@ export function InsertBlockMenu({ compact = false }: { compact?: boolean }) {
                                 trigger.current,
                                 history,
                               );
-                          } else if (anchor && 'editor' in anchor) {
-                            insertFromLine(
-                              anchor.editor,
-                              entry,
-                              trigger.current,
-                            );
-                          } else insertAtCursor(editor, entry, trigger.current);
+                            return;
+                          }
+                          const line =
+                            anchor && 'editor' in anchor ? anchor : null;
+                          const target = line?.editor ?? editor;
+                          // A nested layout leaves Undo with the field that received it.
+                          // A new callout needs to open so its body can take focus.
+                          if (
+                            target &&
+                            (target === slide
+                              ? line
+                              : entry.group === 'Callouts' ||
+                                (line && entry.id === 'code'))
+                          ) {
+                            insertFromLine(target, entry, trigger.current);
+                          } else insertAtCursor(target, entry, trigger.current);
                         },
                       }),
                 })),

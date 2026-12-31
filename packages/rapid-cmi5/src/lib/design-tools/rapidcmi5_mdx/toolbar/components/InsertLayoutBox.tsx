@@ -1,4 +1,5 @@
 import {
+  activeEditor$,
   rootEditor$,
   $createDirectiveNode,
   DirectiveNode,
@@ -16,7 +17,6 @@ import {
   $createParagraphNode,
   LexicalNode,
 } from 'lexical';
-import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
@@ -34,7 +34,8 @@ const DEFAULT_MARKDOWN_OPTIONS: ToMarkdownOptions = {
 };
 
 export const useInsertLayoutBox = () => {
-  const editor = useCellValue(rootEditor$) as LexicalEditor | null;
+  const editor = useCellValue(activeEditor$);
+  const slide = useCellValue(rootEditor$);
   const [
     exportVisitors,
     jsxComponentDescriptors,
@@ -145,9 +146,7 @@ export const useInsertLayoutBox = () => {
         selection.insertNodes([dir]);
       }
 
-      // move caret inside the new directive
-      const insertedKey = dir.getKey();
-      placeCaretInsideDirective(editor, insertedKey);
+      if (editor === slide) placeCaretInsideDirective(editor, dir.getKey());
     });
   };
 

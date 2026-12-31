@@ -1,3 +1,4 @@
+import { BlockSurface } from '../../components/BlockSurface';
 import { BlockHeader } from '../../components/BlockHeader';
 import { useButtonKeys } from '../shared/useButtonKeys';
 import {
@@ -15,11 +16,7 @@ import { AccordionDirectiveNode } from './types';
 
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { useCoursePresentation } from '../../contexts/PresentationContext';
-import {
-  resolveLessonThemeCSS,
-  resolveBlockMaxWidth,
-} from '../../../../styles/lessonThemeStyles';
+import { resolveBlockMaxWidth } from '../../../../styles/lessonThemeStyles';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
@@ -36,11 +33,6 @@ import { isSection, useOpenSections } from '../shared/useSections';
 export const AccordionEditor: React.FC<
   DirectiveEditorProps<AccordionDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { rc5Theme } = useCoursePresentation();
-  const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
   const [sxProps, setSxProps] = useState<SxProps>({});
   // The author can start typing immediately. Learners have their own view.
   const editing = useOpenSections({ lexicalNode, parentEditor }, [0]);
@@ -125,17 +117,6 @@ export const AccordionEditor: React.FC<
     );
   }, [mdastNode]);
 
-  // Outer box: full-width background color band when backgroundColor is set.
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
-
   const innerSx: SxProps = blockMaxWidth
     ? { maxWidth: blockMaxWidth, marginLeft: 'auto', marginRight: 'auto' }
     : {};
@@ -157,9 +138,9 @@ export const AccordionEditor: React.FC<
    */
   return (
     <>
-      <Box
+      <BlockSurface
         data-testid="directive-accordion"
-        {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+        fill={backgroundColor}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
           : {})}
@@ -173,7 +154,6 @@ export const AccordionEditor: React.FC<
         sx={{
           padding: 0,
           position: 'relative',
-          ...outerSx,
           ...sxProps,
           margin: 0,
         }}
@@ -226,7 +206,7 @@ export const AccordionEditor: React.FC<
             />
           </AccordionContext.Provider>
         </Box>
-      </Box>
+      </BlockSurface>
 
       {/* Background Color Popover */}
       <ColorSelectionPopover

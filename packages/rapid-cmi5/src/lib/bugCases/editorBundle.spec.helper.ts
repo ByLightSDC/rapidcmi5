@@ -130,6 +130,7 @@ export function addBrowserGaps() {
     [window, 'MessageChannel', Channel],
     [document, 'queryCommandSupported', () => false],
     [Element.prototype, 'scrollTo', () => undefined],
+    [Element.prototype, 'scrollBy', () => undefined],
     [Range.prototype, 'getClientRects', () => []],
     [Range.prototype, 'getBoundingClientRect', () => noBox],
   ];

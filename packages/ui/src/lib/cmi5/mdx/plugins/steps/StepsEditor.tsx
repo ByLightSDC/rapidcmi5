@@ -1,3 +1,4 @@
+import { BlockSurface } from '../../components/BlockSurface';
 import { activityLayout } from '../../../../styles/theme/activities';
 import {
   BlockHeader,
@@ -34,11 +35,7 @@ import { DEFAULT_STEP } from './constants';
 import { ButtonIcon } from '../../../../utility/buttons';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { useCoursePresentation } from '../../contexts/PresentationContext';
-import {
-  resolveLessonThemeCSS,
-  resolveBlockMaxWidth,
-} from '../../../../styles/lessonThemeStyles';
+import { resolveBlockMaxWidth } from '../../../../styles/lessonThemeStyles';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
@@ -73,12 +70,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   const [sxProps, setSxProps] = useState<SxProps>({});
 
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
-
-  const { rc5Theme } = useCoursePresentation();
-  const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
 
   const [contentWidth, setContentWidth] = useState<
     ContentWidthEnum | undefined
@@ -208,16 +199,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
     setContentWidth(mdastNode.attributes.contentWidth);
   }, [mdastNode]);
 
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
-
   const progress = steps.length > 0 && (
     <Stack
       direction="row"
@@ -256,9 +237,9 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
   };
   return (
     <>
-      <Box
+      <BlockSurface
         data-rc-fill-row=""
-        {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+        fill={backgroundColor}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
           : {})}
@@ -272,7 +253,6 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
         sx={{
           padding: 0,
           position: 'relative',
-          ...outerSx,
           ...sxProps,
           ...(blockMaxWidth
             ? {
@@ -292,13 +272,13 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
               '&:not(:focus-within) [data-rc-step-alignment]': {
                 visibility: 'hidden',
               },
-              padding: blockLayout.stepInset,
+              padding: blockLayout.sectionInset,
               container: 'steps / inline-size',
               boxShadow: 2,
               border: 1,
               borderColor: 'divider',
               borderRadius: 1.5,
-              backgroundColor: (theme: any) => theme.palette.background.paper,
+              backgroundColor: 'background.paper',
               '& [data-lexical-editor="true"]': {
                 backgroundColor: 'transparent',
               },
@@ -385,13 +365,13 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
               }}
             >
               <ToolbarButton
-                label={isPlayback ? 'Previous step' : 'Previous'}
+                label="Previous step"
                 data-testid="previous-step"
                 Icon={ChevronLeft}
                 disabled={step === 0}
                 onClick={handlePrevious}
               >
-                <span>{isPlayback ? 'Previous step' : 'Previous'}</span>
+                <span>Previous step</span>
               </ToolbarButton>
               <Stack
                 direction="row"
@@ -419,7 +399,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                             color: 'primary.main',
                             backgroundColor: 'action.selected',
                           }
-                        : {}),
+                        : { color: 'text.primary' }),
                     }}
                   >
                     <Typography>{index + 1}</Typography>
@@ -427,7 +407,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
                 ))}
                 <ToolButton
                   data-testid="reset-step"
-                  label={isPlayback ? 'Start again' : 'reset-step'}
+                  label="Start again"
                   hint="Start again"
                   Icon={RotateCcw}
                   disabled={step === 0}
@@ -448,7 +428,7 @@ export const StepsEditor: React.FC<DirectiveEditorProps<StepDirectiveNode>> = ({
             </Stack>
           </Stack>
         </StepsContext.Provider>
-      </Box>
+      </BlockSurface>
 
       <BlockAppearanceForm
         blockKey={lexicalNode.getKey()}

@@ -481,8 +481,19 @@ const removeSecondFile = async () => {
   expect(lessons.getMarkdownData()).toContain('Answers');
 };
 
-const deleteBlock = async (menu: string) => {
-  await click(screen.getByRole('button', { name: menu }));
+const deleteBlock = async (kind: string) => {
+  const settings = screen.getByRole('button', { name: kind + ' settings' });
+  editor.act(() => {
+    fireEvent.keyDown(settings, {
+      key: 'B',
+      code: 'KeyB',
+      altKey: true,
+      shiftKey: true,
+    });
+  });
+  const grip = screen.getByRole('button', { name: kind + ' block actions' });
+  expect(document.activeElement).toBe(grip);
+  await click(grip);
   await click(screen.getByRole('menuitem', { name: 'Delete block' }));
 };
 const editorText = () => lessons.getMarkdownData();
@@ -608,7 +619,11 @@ describe('deleting work while a scenario edit waits for its autosave', () => {
       expect(canInsertScenario()).toBe(false);
       holdTimers();
       await editScenario('class-a');
-      await deleteBlock('Tabs settings');
+      await deleteBlock('Tabs');
+      // Close the menu without advancing the clock to the next autosave.
+      await editor.act(async () => {
+        jest.advanceTimersByTime(0);
+      });
       expect(editorText()).toBe('First');
       await passAutosaveDelays();
       jest.useRealTimers();
@@ -708,11 +723,11 @@ describe('deleting work while a removed download file waits for its autosave', (
 });
 
 describe.each([
-  ['a tabs block that holds it', inTabs(chosenScenario), 'Tabs settings'],
-  ['its own block', chosenScenario, 'More block actions'],
+  ['a tabs block that holds it', inTabs(chosenScenario), 'Tabs'],
+  ['its own block', chosenScenario, 'Lab'],
 ])(
   'removing the chosen scenario of a lesson by deleting %s',
-  (_name, block, menu) => {
+  (_name, block, kind) => {
     let canAdd: boolean;
 
     beforeEach(async () => {
@@ -721,11 +736,8 @@ describe.each([
       ]);
       await scenarioForm();
       expect(canInsertScenario()).toBe(false);
-      if (menu === 'More block actions') {
-        await click(screen.getByRole('button', { name: 'Lab settings' }));
-      }
-      await deleteBlock(menu);
-      expect(editorText()).toBe('First');
+      await deleteBlock(kind);
+      await waitUntil(() => expect(editorText()).toBe('First'));
       canAdd = canInsertScenario();
     });
 

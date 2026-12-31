@@ -1,4 +1,4 @@
-import { useContext, useState, useRef } from 'react';
+import { useContext, useState, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@mui/material';
 import { ActionMenu, type MenuAction } from '../../../navigation/ActionMenu';
@@ -40,11 +40,19 @@ export function BlockDeleteButton({
   settings?: BlockSettings;
 }) {
   const pane = useContext(BlockPropertiesContext);
+  const removers = pane?.removers;
+  useLayoutEffect(() => {
+    if (!blockKey || !removers) return;
+    removers.set(blockKey, () => onDelete(undefined));
+    return () => {
+      removers.delete(blockKey);
+    };
+  }, [blockKey, removers, onDelete]);
   const target = pane?.selected === blockKey ? pane?.actions : null;
   const remove = () => onDelete(undefined);
   return (
     <>
-      {after ? (
+      {removers && !settings ? null : after ? (
         <BlockMenu settings={settings} after={after} remove={remove} />
       ) : (
         <ToolButton
@@ -110,7 +118,11 @@ function BlockMenu({
         pending.current = () => {
           if (
             !ref.current ||
-            !pane?.show(after.lexicalNode.getKey(), ref.current)
+            !pane?.show(
+              after.lexicalNode.getKey(),
+              ref.current,
+              after.parentEditor,
+            )
           )
             open();
         };
@@ -170,23 +182,25 @@ function BlockMenu({
           { items: settings?.commands ?? [] },
           { items: appearance },
           {
-            items: [
-              {
-                id: 'insert',
-                label: 'Insert paragraph after',
-                Icon: CornerDownLeft,
-                onSelect: () => {
-                  pending.current = () => insertParagraphAfter(after);
-                },
-              },
-              {
-                id: 'delete',
-                label: 'Delete block',
-                Icon: Trash2,
-                danger: true,
-                onSelect: remove,
-              },
-            ],
+            items: pane?.removers
+              ? []
+              : [
+                  {
+                    id: 'insert',
+                    label: 'Insert paragraph after',
+                    Icon: CornerDownLeft,
+                    onSelect: () => {
+                      pending.current = () => insertParagraphAfter(after);
+                    },
+                  },
+                  {
+                    id: 'delete',
+                    label: 'Delete block',
+                    Icon: Trash2,
+                    danger: true,
+                    onSelect: remove,
+                  },
+                ],
           },
         ]}
       />

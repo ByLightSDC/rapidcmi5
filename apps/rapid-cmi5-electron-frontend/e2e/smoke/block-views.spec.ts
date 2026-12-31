@@ -1,3 +1,4 @@
+import { clickGrip } from './support/properties';
 import { expect } from '@playwright/test';
 import {
   editor,
@@ -20,8 +21,8 @@ test('code display switches keep the typed code, history and clipboard text', as
   await page.keyboard.type('x');
   const numbers = block.getByRole('button', { name: 'Line numbers' });
   const wrap = block.getByRole('button', { name: 'Wrap lines' });
-  await expect(numbers).toHaveCSS('width', '32px');
-  await expect(wrap).toHaveCSS('height', '32px');
+  await expect(numbers).toHaveCSS('width', '28px');
+  await expect(wrap).toHaveCSS('height', '28px');
   await expect(numbers).toHaveAttribute('aria-pressed', 'true');
   await numbers.click();
   await expect(block.locator('.cm-lineNumbers')).toBeHidden();
@@ -48,7 +49,7 @@ test('Add column keeps typed content, the selected layout and Undo', async ({
     'Intro\n\n::::gridContainer{#devices .wide}\n:::grid\nRouter\n:::\n::::\n\nOutro',
   );
   const grid = editor(page).getByRole('grid');
-  const first = grid.getByRole('textbox', { name: 'Grid cell 1 content' });
+  const first = grid.getByRole('textbox', { name: 'Column 1 content' });
   const add = grid.getByRole('button', { name: 'Add column' });
   await expect(add).toBeVisible({ timeout: 3500 });
   await first.getByText('Router').click();
@@ -58,7 +59,7 @@ test('Add column keeps typed content, the selected layout and Undo', async ({
   await expect(grid.getByRole('gridcell')).toHaveCount(2);
   await expect(first).toContainText('Router address');
   await grid.getByRole('button', { name: 'Columns settings' }).click();
-  await page.getByRole('menuitem', { name: 'Edit Grid Layout' }).click();
+  await page.getByRole('menuitem', { name: 'Edit columns' }).click();
   const dialog = page.getByRole('dialog');
   await expect(
     dialog.getByRole('button', { name: 'Two Columns' }),
@@ -253,7 +254,7 @@ test('a table has a tinted header and a single menu for the whole block', async 
   await settings.click();
   await expect(
     page.getByRole('menuitem', { name: 'Delete block' }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(settings).toBeFocused();
   await settings.click();
@@ -315,7 +316,7 @@ test('Undo from the slide restores the original column count', async ({
     'Intro\n\n::::gridContainer{#devices .wide}\n:::grid\nRouter\n:::\n::::\n\nOutro',
   );
   const grid = editor(page).getByRole('grid');
-  const first = grid.getByRole('textbox', { name: 'Grid cell 1 content' });
+  const first = grid.getByRole('textbox', { name: 'Column 1 content' });
   const add = grid.getByRole('button', { name: 'Add column' });
   await expect(add).toBeVisible({ timeout: 3500 });
   await first.getByText('Router').click();
@@ -365,15 +366,19 @@ for (const [kind, body, title, edit] of [
       await text.evaluate((el) => el.getBoundingClientRect().top),
     ).toBeGreaterThanOrEqual(bottom);
     await settings.click();
-    for (const name of [
-      'Background Color',
-      'Insert paragraph after',
-      'Delete block',
-    ]) {
+    await expect(
+      page.getByRole('menuitem', { name: 'Background Color' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeFocused();
+    await settings.hover();
+    const grip = page.getByRole('button', { name: title + ' block actions' });
+    await clickGrip(page, grip);
+    for (const name of ['Insert paragraph after', 'Delete block']) {
       await expect(page.getByRole('menuitem', { name })).toBeVisible();
     }
     await page.keyboard.press('Escape');
-    await expect(settings).toBeFocused();
+    await expect(grip).toBeFocused();
     await action.click();
     await expect(page.getByRole('dialog')).toBeVisible();
     if (size) await page.setViewportSize(size);

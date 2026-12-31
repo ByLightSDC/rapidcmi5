@@ -54,7 +54,7 @@ const boxes: [string, (body: string) => string, string][] = [
   [
     'grid',
     (body) => `::::::gridContainer\n:::::grid\n${body}\n:::::\n::::::`,
-    'Grid cell 1 content',
+    'Column 1 content',
   ],
   [
     'quote',
@@ -598,7 +598,7 @@ it.each([
 );
 
 it.each([
-  ['grid', 'Edit Grid Layout'],
+  ['grid', 'Edit columns'],
   ['statement', 'Edit Statement Layout'],
   ['quote', 'Edit Quotes Layout'],
 ])(
@@ -823,7 +823,7 @@ it.each([
 });
 
 it.each([
-  ['grid', boxes[4][1], 'Grid cell 1 content', 'Grid cell 2 content'],
+  ['grid', boxes[4][1], 'Column 1 content', 'Column 2 content'],
   ['statement', boxes[6][1], 'Statement 1 content', 'Statement 2 content'],
 ])(
   'keeps the text of each %s when Redo changes their order',

@@ -1324,11 +1324,7 @@ describe('a field of each block on the slide', () => {
       '::::accordion\n:::accordionContent{title="Visit"}\nLake\n:::\n::::',
       'Visit content',
     ],
-    [
-      'grid',
-      '::::gridContainer\n:::grid\nLake\n:::\n::::',
-      'Grid cell 1 content',
-    ],
+    ['grid', '::::gridContainer\n:::grid\nLake\n:::\n::::', 'Column 1 content'],
     [
       'quotes',
       '::::quotes{preset="1"}\n:::quoteContent{author="Alex"}\nLake\n:::\n::::',

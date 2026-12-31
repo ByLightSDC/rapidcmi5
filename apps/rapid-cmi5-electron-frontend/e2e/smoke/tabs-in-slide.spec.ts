@@ -1,3 +1,4 @@
+import { openBlockActions } from './support/properties';
 import { chooseMoreTool } from '../screens';
 import { expect, Locator, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
@@ -368,7 +369,7 @@ test('tabs change after a callout with unsaved text is deleted', async ({
   await goToEnd(page, title);
   await pasteSecondLine(title, 'Sail');
   await richText(page).getByText('Oar', { exact: true }).hover();
-  await button(page, 'Callout settings').first().click();
+  await openBlockActions(page, button(page, 'Callout settings').first());
   await page.getByRole('menuitem', { name: 'Delete block' }).click();
   await expect(richText(page).getByText('Oar', { exact: true })).toHaveCount(0);
   await renameOpenTab(page, 'Go');
@@ -471,12 +472,7 @@ test('a short tab has a title line and one settings menu', async ({ page }) => {
   });
   expect(gap).toBeLessThan(46);
   await settings.click();
-  for (const name of [
-    'Move tab right',
-    'Block properties',
-    'Insert paragraph after',
-    'Delete block',
-  ])
+  for (const name of ['Move tab right', 'Block properties'])
     await expect(
       page.getByRole('menuitem', { name, exact: true }),
     ).toBeVisible();

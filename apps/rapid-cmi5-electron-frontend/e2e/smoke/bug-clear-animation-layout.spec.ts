@@ -182,17 +182,17 @@ test('changing the columns of a grid keeps what cannot be read', async ({
     );
   const cells = [cell(unreadable), cell('See [map][one]')];
   await openSlide(page, body(...cells));
-  await page.getByRole('grid', { name: 'Grid layout container' }).hover();
+  await page.getByRole('grid', { name: 'Columns' }).hover();
   await button(page, 'Columns settings').click();
-  await page.getByRole('menuitem', { name: 'Edit Grid Layout' }).click();
+  await page.getByRole('menuitem', { name: 'Edit columns' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Three Columns', { exact: true }).click();
   await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   expect((await saved(page)).body).toBe(
-    body(...cells, cell('Grid Content Goes Here')),
+    body(...cells, cell('Add column content here')),
   );
 
-  const gridCells = editor(page).getByText('Grid Content Goes Here');
+  const gridCells = editor(page).getByText('Add column content here');
   await expect(gridCells).toHaveCount(1);
   await undoUntil(
     () => expect(gridCells).toHaveCount(0, { timeout: 200 }),

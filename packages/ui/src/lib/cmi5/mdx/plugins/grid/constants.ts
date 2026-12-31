@@ -31,13 +31,13 @@ export const DEFAULT_GRID = `
 :::grid
 ### First point
 
-Grid Content Goes Here
+Add column content here
 :::
 
 :::grid
 ### Second point
 
-Grid Content Goes Here
+Add column content here
 :::`;
 
 /**
@@ -53,7 +53,7 @@ export const createGridCell = (): GridCellDirectiveNode => ({
       children: [
         {
           type: 'text',
-          value: 'Grid Content Goes Here',
+          value: 'Add column content here',
         },
       ],
     },

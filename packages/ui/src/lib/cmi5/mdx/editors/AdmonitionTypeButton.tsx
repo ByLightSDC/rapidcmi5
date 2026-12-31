@@ -128,7 +128,14 @@ export function AdmonitionTypeButton({
       return $isDirectiveNode(node) ? node.getMdastNode() : undefined;
     });
     if (!stored) return;
-    updateMdastNode({ ...stored, name: type });
+    const attributes = stored.attributes;
+    updateMdastNode({
+      ...stored,
+      name: type,
+      ...(attributes?.['title'] === capitalizeFirstLetter(stored.name) && {
+        attributes: { ...attributes, title: capitalizeFirstLetter(type) },
+      }),
+    });
   };
 
   return (

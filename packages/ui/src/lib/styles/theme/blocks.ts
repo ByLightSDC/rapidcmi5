@@ -3,9 +3,12 @@ import { productTokens } from './tokens';
 import { controlSizes } from './controls';
 
 export const blockLayout = {
+  sectionInset: '17px 22px 14px',
   tabPanelGap: '14px',
   tabGap: '6px',
   tabLabel: {
+    height: 'auto',
+    overflowWrap: 'anywhere',
     minHeight: controlSizes.target,
     minWidth: controlSizes.target,
     '@media (pointer: coarse)': {
@@ -43,7 +46,10 @@ export const blockLayout = {
   },
   codeTools: {
     '@media (pointer: fine)': {
-      '& > button': { minWidth: 32, minHeight: 32 },
+      '& > button': {
+        minWidth: controlSizes.compact,
+        minHeight: controlSizes.compact,
+      },
     },
   },
   tabWidth: 'min(360px, 100%)',
@@ -65,7 +71,6 @@ export const blockLayout = {
       paddingTop: '54px',
     },
   },
-  stepInset: '17px 22px 14px',
   stepGap: '15px',
   stepTrack: 5,
   cards: {
@@ -103,7 +108,10 @@ export const blockLayout = {
   actions: {
     '& button > span': { fontSize: controlSizes.text, fontWeight: 500 },
     '@media (pointer: fine)': {
-      '& button': { minHeight: 34, minWidth: 34 },
+      '& button': {
+        minHeight: controlSizes.compact,
+        minWidth: controlSizes.compact,
+      },
     },
   },
   padding: {
@@ -136,6 +144,11 @@ export const blockTools = {
   width: controlSizes.compact,
   height: controlSizes.compact,
   padding: 0,
+  '& svg': { width: controlSizes.smallIcon, height: controlSizes.smallIcon },
+  '@media (any-pointer: coarse)': {
+    minWidth: controlSizes.touch,
+    minHeight: controlSizes.touch,
+  },
 };
 
 export const presetLayout = {

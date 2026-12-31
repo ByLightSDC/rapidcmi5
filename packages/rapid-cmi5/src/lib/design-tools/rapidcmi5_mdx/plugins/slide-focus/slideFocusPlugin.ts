@@ -243,7 +243,7 @@ function protectSelectedBlock(editor: LexicalEditor) {
 }
 
 // A click or End can move the browser caret before selectionchange reaches
-// Lexical. Read that position before Enter splits a line or Ctrl+K opens a link.
+// Lexical. Use the current range before a key can select or edit another block.
 function followPageSelection(editor: LexicalEditor, realm: Realm) {
   return editor.registerCommand(
     KEY_DOWN_COMMAND,
@@ -274,6 +274,7 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
         !$isRangeSelection(current) ||
         !(
           event.key === 'Enter' ||
+          event.key === 'ArrowRight' ||
           (event.key === 'k' && (event.ctrlKey || event.metaKey))
         )
       )
@@ -292,6 +293,12 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
           live.setStyle(node.getTextStyle());
         }
         $setSelection(live);
+        // Finish the pending click while the caret is still on the text.
+        // Otherwise Lexical can apply it to the fallback caret after selecting a block.
+        if (event.key === 'ArrowRight')
+          editor
+            .getRootElement()
+            ?.ownerDocument.dispatchEvent(new Event('selectionchange'));
       }
       // The caret can already be correct in a nested field while the link
       // shortcut is still bound to the editor the author just left.
