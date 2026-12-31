@@ -1824,3 +1824,70 @@ it('refreshes an untouched suggestion after refusal and clears the error on Chec
   await status('2 changes');
   expect(within(form()).queryByRole('alert')).toBeNull();
 });
+
+const elsewhere = async (files: string[]) => {
+  for (const file of files) await git.handleStageFile(file);
+  await new GitOperations(fs).gitCommit(
+    repo,
+    'Elsewhere',
+    'author@example.com',
+    'Author',
+  );
+};
+const undoNotes = async () => {
+  const { blob } = await isomorphicGit.readBlob({
+    ...project(),
+    oid: await head(),
+    filepath: 'notes.txt',
+  });
+  write('notes.txt', new TextDecoder().decode(blob));
+};
+
+it('drops a message when its change is undone and another file changes', async () => {
+  const showScreen = await openProject({ 'notes.txt': 'more notes' });
+  await status('1 change');
+  fireEvent.change(messageField(), { target: { value: 'Only the notes' } });
+  await showScreen(false);
+  await undoNotes();
+  write('later.txt', 'a later file');
+  await showScreen(true);
+  await status('1 change');
+  expect(messageField()).toHaveValue('Added later.txt');
+});
+
+it('drops a message once every change it was typed for is committed', async () => {
+  const showScreen = await openProject({
+    'notes.txt': 'more notes',
+    'course/owls/one.md': 'edited',
+  });
+  await status('2 changes');
+  fireEvent.change(messageField(), { target: { value: 'Both files' } });
+  await showScreen(false);
+  await act(() => elsewhere(['notes.txt']));
+  await showScreen(true);
+  await status('1 change');
+  write('notes.txt', 'a new idea');
+  fireEvent.click(button('Check again'));
+  await status('2 changes');
+  await showScreen(false);
+  await act(() => elsewhere(['course/owls/one.md']));
+  await showScreen(true);
+  await status('1 change');
+  expect(messageField()).toHaveValue('Edited notes.txt');
+});
+
+it('keeps a message that was typed before anything changed', async () => {
+  const showScreen = await openProject();
+  await status('No changes since your last commit.');
+  fireEvent.change(messageField(), { target: { value: 'Planned text' } });
+  write('notes.txt', 'more notes');
+  fireEvent.click(button('Check again'));
+  await status('1 change');
+  expect(messageField()).toHaveValue('Planned text');
+  await showScreen(false);
+  write('own.txt', 'own');
+  await act(() => elsewhere(['own.txt']));
+  await showScreen(true);
+  await status('1 change');
+  expect(messageField()).toHaveValue('Planned text');
+});

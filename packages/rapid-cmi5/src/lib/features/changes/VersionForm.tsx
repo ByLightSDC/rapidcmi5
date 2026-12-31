@@ -63,7 +63,10 @@ function isWaiting(
   items: SelectedChange[],
   now?: Reviewed,
 ) {
-  if (!described || !now || described.commit === now.commit) return true;
+  if (!described || !now) return true;
+  // A message typed before anything changed has no files of its own yet.
+  if (described.commit === now.commit)
+    return !paths?.size || [...paths].some((path) => now.files.has(path));
   return items.some(({ row }) =>
     [row.path, row.before?.path, row.after?.path].some(
       (path) =>
@@ -124,8 +127,12 @@ export function VersionForm({
   useEffect(() => {
     // A message that still waits describes what the newest comparison lists.
     if (!latest || !draft || !waiting || draft.reviewed === latest) return;
-    // A change that came after the text was typed does not keep the message.
-    const paths = draft.paths?.size ? draft.paths : pathsOf(latest);
+    // A change that came after the text was typed does not keep the message, also
+    // when it is in a file whose described change was committed before.
+    const left = [...(draft.paths ?? [])].filter((path) =>
+      latest.files.has(path),
+    );
+    const paths = left.length ? new Set(left) : pathsOf(latest);
     const next = { ...draft, reviewed: latest, paths };
     setDraft(next);
     if (savedDraft?.current === draft) savedDraft.current = next;

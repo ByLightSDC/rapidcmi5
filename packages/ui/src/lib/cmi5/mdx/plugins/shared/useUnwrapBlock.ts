@@ -28,6 +28,7 @@ import {
 import * as Mdast from 'mdast';
 import { useCallback } from 'react';
 import { useToaster } from '../../../../utility/useToaster';
+import { focusAfterRemoval, lastTextField } from '../../components/removeBlock';
 import { whileLeaving } from '../history/steps';
 import { importMdastTreeToLexical } from '../../util/importMarkdownToLexical';
 
@@ -178,6 +179,9 @@ export function useUnwrapBlock({
       const key = lexicalNode.getKey();
       if (action === 'delete') {
         leaveFields(rootEditor);
+        const previous = parentEditor.read(() =>
+          $getNodeByKey(key)?.getPreviousSibling(),
+        );
         replaceNode(
           realm,
           rootEditor,
@@ -186,10 +190,14 @@ export function useUnwrapBlock({
           () => [],
           $changeSlide,
         );
-        // The menu that had the focus went away with the block. A block inside
-        // another one has no cursor in the slide to return to.
+        // The menu that had the focus went away with the block. The fields around
+        // a block inside another one appear again and have no cursor yet.
         if (parentEditor === rootEditor) {
-          rootEditor.focus();
+          const field = previous && lastTextField(rootEditor, previous);
+          focusAfterRemoval(rootEditor, field);
+          // The block went away before the slide had the focus, so its cursor is
+          // not on the page yet.
+          if (!field) rootEditor.focus();
         }
         return true;
       }

@@ -182,7 +182,10 @@ function insertFromLine(
     if (field) {
       const child = getNearestEditorFromDOMNode(field);
       if (child?.getRootElement() === field)
-        child.focus(undefined, { defaultSelection: 'rootStart' });
+        child.focus(undefined, {
+          // A box holds the line of the author, who goes on at its end.
+          defaultSelection: entry.id === 'layoutbox' ? 'rootEnd' : 'rootStart',
+        });
       else field.focus();
     } else if (frames > 0) requestAnimationFrame(() => focusField(frames - 1));
   };
