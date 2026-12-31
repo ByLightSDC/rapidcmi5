@@ -16,15 +16,18 @@ import {
 import {
   $addUpdateTag,
   $createRangeSelectionFromDom,
+  $getNearestNodeFromDOMNode,
   $getNodeByKey,
   $getRoot,
   $getSelection,
+  $isDecoratorNode,
   $isElementNode,
   $isNodeSelection,
   $isParagraphNode,
   $isRangeSelection,
   $isTextNode,
   $setSelection,
+  CLICK_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
   KEY_DOWN_COMMAND,
   EditorState,
@@ -242,6 +245,19 @@ function protectSelectedBlock(editor: LexicalEditor) {
   });
 }
 
+/** Selects a range of the page. Text typed there looks like the text around it. */
+function $selectWithFormat(range: RangeSelection) {
+  const node = range.anchor.getNode();
+  if ($isTextNode(node)) {
+    range.setFormat(node.getFormat());
+    range.setStyle(node.getStyle());
+  } else if ($isParagraphNode(node) && node.isEmpty()) {
+    range.setFormat(node.getTextFormat());
+    range.setStyle(node.getTextStyle());
+  }
+  $setSelection(range);
+}
+
 // A click or End can move the browser caret before selectionchange reaches
 // Lexical. Use the current range before a key can select or edit another block.
 function followPageSelection(editor: LexicalEditor, realm: Realm) {
@@ -284,15 +300,7 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
       const moved =
         !current.anchor.is(live.anchor) || !current.focus.is(live.focus);
       if (moved) {
-        const node = live.anchor.getNode();
-        if ($isTextNode(node)) {
-          live.setFormat(node.getFormat());
-          live.setStyle(node.getStyle());
-        } else if ($isParagraphNode(node) && node.isEmpty()) {
-          live.setFormat(node.getTextFormat());
-          live.setStyle(node.getTextStyle());
-        }
-        $setSelection(live);
+        $selectWithFormat(live);
         // Finish the pending click while the caret is still on the text.
         // Otherwise Lexical can apply it to the fallback caret after selecting a block.
         if (event.key === 'ArrowRight')
@@ -312,6 +320,29 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
   );
 }
 
+// A quick click ends before selectionchange tells Lexical where the caret is. While
+// a whole block is selected, Lexical then clears its selection and the caret.
+function followClickFromBlock(editor: LexicalEditor) {
+  return editor.registerCommand(
+    CLICK_COMMAND,
+    ({ target }) => {
+      if (
+        !editor.isEditable() ||
+        !$isNodeSelection($getSelection()) ||
+        !(target instanceof Node) ||
+        $isDecoratorNode($getNearestNodeFromDOMNode(target))
+      )
+        return false;
+      const page =
+        editor.getRootElement()?.ownerDocument.getSelection() ?? null;
+      const live = $createRangeSelectionFromDom(page, editor);
+      if (live) $selectWithFormat(live);
+      return false;
+    },
+    COMMAND_PRIORITY_CRITICAL,
+  );
+}
+
 // Waiting for the active editor would miss the first key after a click
 // into a nested editor when selectionchange is still pending.
 function PageSelection() {
@@ -320,6 +351,7 @@ function PageSelection() {
   useEffect(() => restoreSelectionOnFocus(editor), [editor]);
   useEffect(() => protectSelectedBlock(editor), [editor]);
   useEffect(() => followPageSelection(editor, realm), [editor, realm]);
+  useEffect(() => followClickFromBlock(editor), [editor]);
   return null;
 }
 
