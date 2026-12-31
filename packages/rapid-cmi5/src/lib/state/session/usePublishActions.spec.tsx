@@ -137,7 +137,7 @@ describe('exporting a package from the desktop app', () => {
     expect(mockProcessAu).not.toHaveBeenCalled();
   });
 
-  it('creates no mappings when the save dialog is cancelled', async () => {
+  it('creates no mappings when the author cancels the export', async () => {
     cmi5Build.mockResolvedValue({ success: false, canceled: true });
 
     await expect(exportCourse()).resolves.toBe('canceled');

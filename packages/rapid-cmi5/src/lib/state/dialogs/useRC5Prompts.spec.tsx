@@ -7,7 +7,10 @@ import courseBuilder, {
   updateDirtyDisplay,
 } from '../store/courseBuilderReducer';
 import { RC5Context } from '../course/RC5Context';
-import { leaveFieldModalId } from './constants';
+import {
+  saveCourseFileModalId,
+  saveCourseFileBeforeModalId,
+} from './constants';
 import { ViewModeEnum } from './CourseBuilderTypes';
 import { useRC5Prompts } from './useRC5Prompts';
 
@@ -22,7 +25,7 @@ const leave: [string, (prompts: Prompts) => void][] = [
 ];
 
 it.each(leave)(
-  'asks to save an edit that is marked by the same click, before %s',
+  'requests a save for an edit that is marked by the same click, before %s',
   (_name, prompt) => {
     const store = configureStore({
       reducer: { courseBuilder, commonApp: commonAppReducer },
@@ -36,22 +39,13 @@ it.each(leave)(
       store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
       prompt(result.current);
     });
-    expect(store.getState().commonApp.modal.meta?.title).toBe(
-      'Save Changes First?',
-    );
+    expect(store.getState().commonApp.modal.meta?.notify).toBeTruthy();
   },
 );
 
-it.each([
-  ['another course', true],
-  ['Create Course', true],
-  ['Git', true],
-  // These keep the slide open, so the field keeps its text.
-  ['Export course', false],
-  ['the player', false],
-])(
-  'with nothing to save, asks about an unsaved field before %s: %s',
-  (name, isAsked) => {
+it.each(leave)(
+  'stops before %s when a field refuses its text',
+  (_name, prompt) => {
     const sendMessage = jest.fn();
     const store = configureStore({
       reducer: { courseBuilder, commonApp: commonAppReducer },
@@ -70,12 +64,10 @@ it.each([
       </Provider>
     );
     const { result } = renderHook(useRC5Prompts, { wrapper: Page });
-    act(() => new Map(leave).get(name)?.(result.current));
-    const { modal } = store.getState().commonApp;
-    expect(modal.type === leaveFieldModalId).toBe(isAsked);
-    if (isAsked) {
-      expect(modal.meta?.message).toContain('The field "Title" is not saved.');
-      expect(sendMessage).not.toHaveBeenCalled();
-    }
+    act(() => prompt(result.current));
+    expect([saveCourseFileModalId, saveCourseFileBeforeModalId]).toContain(
+      store.getState().commonApp.modal.type,
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
   },
 );

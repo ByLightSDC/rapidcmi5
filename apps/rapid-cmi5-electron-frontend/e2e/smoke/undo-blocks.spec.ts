@@ -1,4 +1,5 @@
 import { openBlockActions, reachGrip } from './support/properties';
+import { toRecentProjects } from '../screens';
 import { expect, Page } from '@playwright/test';
 import {
   button,
@@ -623,16 +624,25 @@ test('Redo of a tab is back when the tab has the cursor after a save', async ({
   await expect.poll(() => slideText(page)).toContain('Westy');
 });
 
-/** Ways to take the focus out of the text, and nothing else. */
+/** A dialog that took the focus from the slide gives it back to the slide or to the field in it. */
+const expectTextFocused = (page: Page) =>
+  expect
+    .poll(() =>
+      editor(page)
+        .first()
+        .evaluate((root) => root.contains(document.activeElement)),
+    )
+    .toBe(true);
+
+/** Ways to leave the text for a dialog and close it again. */
 const leaveText: Record<string, (page: Page) => Promise<void>> = {
   'a save': async (page) => {
     await saveFiles(page);
-    await expect(page.locator('body')).toBeFocused();
   },
-  'a cancelled save': async (page) => {
-    await button(page, 'Save Files').click();
+  'a cancelled exit': async (page) => {
+    await toRecentProjects(page);
     await inDialog(page, 'Cancel').click();
-    await expect(button(page, 'Save Files')).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeHidden();
   },
 };
 for (const [name, leave] of Object.entries(leaveText))
@@ -647,11 +657,13 @@ for (const [name, leave] of Object.entries(leaveText))
     const typed = slide(tip('Deepx'), tip('Widex', 'Hill'));
     await expect.poll(() => slideText(page)).toBe(typed);
     await leave(page);
+    await expectTextFocused(page);
     for (const wanted of [slide(tip('Deepx'), tip('Wide', 'Hill')), text]) {
       await page.keyboard.press('Control+z');
       await expect.poll(() => slideText(page)).toBe(wanted);
     }
     await page.keyboard.press('Control+z');
+    // Undo rebuilt the edited field, so the focus is outside the text from here on.
     await leave(page);
     for (const wanted of [slide(tip('Deepx'), tip('Wide', 'Hill')), typed]) {
       await page.keyboard.press('Control+Shift+z');
@@ -665,13 +677,16 @@ test('the keys for Undo leave the slide alone while a dialog is open', async ({
   await open(page, slide(tip('Deep')));
   await typeAfter(page, 'Deep', 'x');
   await editor(page).first().getByText('Outro', { exact: true }).click();
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  const field = dialog.getByRole('textbox').first();
+  await page.getByRole('button', { name: 'slide options' }).first().click();
+  await page.getByRole('menuitem', { name: 'Rename Slide' }).click();
+  const field = page.getByRole('textbox', { name: 'Name', exact: true });
   await field.fill('Notes');
   await field.press('Control+z');
   await expect(field).not.toHaveValue('Notes');
-  await dialog.getByRole('checkbox').focus();
+  await field.press('Escape');
+  await page.keyboard.press('Escape');
+  await toRecentProjects(page);
+  await inDialog(page, 'Cancel').focus();
   await page.keyboard.press('Control+z');
   await inDialog(page, 'Cancel').click();
   await expect(editor(page).first()).toContainText('Deepx');

@@ -1,7 +1,6 @@
 import {
   applyFailure,
   commitFailure,
-  stayOutMessage,
   notPutBackMessage,
   notStagedMessage,
   pullFailure,
@@ -110,9 +109,7 @@ it('explains how to find manual merges, discards and staging once per message', 
       false,
     ),
     notStagedMessage(['one.md'], false),
-    stayOutMessage({ leftOut: ['one.md'], gone: ['two.md'] }, undefined, false),
   ])
     expect(message?.split(help)).toHaveLength(2);
   expect(notStagedMessage(['one.md'], true)).not.toContain(help);
-  expect(stayOutMessage({}, undefined, false)).toBeNull();
 });

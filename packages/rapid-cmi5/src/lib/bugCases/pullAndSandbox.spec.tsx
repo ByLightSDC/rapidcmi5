@@ -2656,7 +2656,15 @@ describe('finishing a merge', () => {
     const ref = 'refs/heads/work';
     await isomorphicGit.writeRef({ ...repo(), ref, value: own, force: true });
 
-    expect((await operations.readLeftOut(project)).leftOut).toContain(slide);
+    expect(
+      await operations.gitCommit(
+        project,
+        'Save',
+        author.email,
+        author.name,
+        'save',
+      ),
+    ).toMatchObject({ leftOut: expect.arrayContaining([slide]) });
   });
 
   it('still does after a fetch brought a later commit', async () => {
@@ -2700,7 +2708,7 @@ describe('finishing a merge', () => {
     expect(readProjectFile('draft.md')).toBe('A draft');
   });
 
-  // Saving a course can commit too, and that commit would hold one side only.
+  // An ordinary commit would hold one side only.
   it('cannot be left out by an ordinary commit', async () => {
     await fs.createFile(project, slide, 'Both texts');
     await operations.gitStageFile(project, slide);

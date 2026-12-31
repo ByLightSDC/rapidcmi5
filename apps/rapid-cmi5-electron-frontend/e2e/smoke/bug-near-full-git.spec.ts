@@ -1,7 +1,7 @@
+import { commitSavedFiles, chooseMoreTool, openTutorial } from '../screens';
 import { expect, Page, test } from './support/test';
 import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
-import { chooseMoreTool, openTutorial } from '../screens';
 
 const slide = 'sandbox/intro/slide-1.md';
 
@@ -15,10 +15,8 @@ async function retryCommit(page: Page, target: 'blob' | 'index' = 'blob') {
   const text = randomBytes(20_000).toString('base64');
   await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`# Revision\n\n${text}\n`);
-  await save.click();
   const dialog = page.getByRole('dialog');
-  const submit = dialog.getByRole('button', { name: 'Save', exact: true });
-  await expect(dialog.getByRole('checkbox')).toBeChecked();
+  const submit = dialog.getByRole('button', { name: 'Try again', exact: true });
 
   // Git can retry a write internally after checking its parent directory.
   // Keep refusing the compressed slide or the index until the author sees the failure.
@@ -46,12 +44,14 @@ async function retryCommit(page: Page, target: 'blob' | 'index' = 'blob') {
     };
   }, target);
   try {
-    await submit.click();
+    await save.click();
     await expect(page.locator('html')).toHaveAttribute(
       'data-refused-git',
       target,
     );
-    await expect(dialog.getByText(/could not stage/i)).toBeVisible();
+    await expect(
+      dialog.getByText(/could not stage|change list could not be updated/i),
+    ).toBeVisible();
     if (before) {
       expect(before.index.length).toBeGreaterThan(32);
       const after = await readIndex(page);
@@ -63,7 +63,8 @@ async function retryCommit(page: Page, target: 'blob' | 'index' = 'blob') {
     await restore.dispose();
   }
   await submit.click();
-  await expect(page.getByText('Files Saved & Committed Locally')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await commitSavedFiles(page, 'Save the slide');
   await page.reload();
   return text;
 }

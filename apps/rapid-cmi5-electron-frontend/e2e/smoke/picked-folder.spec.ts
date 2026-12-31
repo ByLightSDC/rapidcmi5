@@ -1,3 +1,11 @@
+import {
+  askToDiscardCourseEdits,
+  chooseMoreTool,
+  projectMessage,
+  recentProject,
+  showTool,
+  toRecentProjects,
+} from '../screens';
 import { expect, Page, test } from './support/test';
 import { settleOpening } from '@rapid-cmi5/storage-contract';
 import {
@@ -7,13 +15,6 @@ import {
   readProjectFile,
   saveFiles,
 } from './support/project';
-import {
-  chooseMoreTool,
-  projectMessage,
-  recentProject,
-  showTool,
-  toRecentProjects,
-} from '../screens';
 
 // The private file system of the browser stands in for a folder on the disk of
 // the author. Its handles are real, and the faults are put on their prototypes.
@@ -32,7 +33,10 @@ async function typeText(page: Page, text: string) {
 }
 
 const closeDialog = (page: Page) =>
-  page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
 
 /** Refuses a call on every slide until the returned function is called. */
 async function refuse(
@@ -87,7 +91,7 @@ test('a save that the disk refuses keeps the file and the text', async ({
     await test.step(`${call} is refused`, async () => {
       const allow = await refuse(page, call, 'QuotaExceededError');
       const dialog = await saveFiles(page);
-      await expect(dialog.getByText(diskIsFull, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(diskIsFull)).toBeVisible();
       expect(await readProjectFile(page, slide)).toBe(before);
       await allow();
       await closeDialog(page);
@@ -107,7 +111,7 @@ test('the author grants a lost permission and saves the same text', async ({
 
   await test.step('a refusal while the permission stands is no reason to ask', async () => {
     const dialog = await saveFiles(page);
-    await expect(dialog.getByText(isRefused, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(isRefused)).toBeVisible();
     await expect(troubleNotice(page)).toBeHidden();
     await closeDialog(page);
   });
@@ -397,7 +401,7 @@ test('discard restores the lesson and saving its deletion keeps unlisted slides'
     ).toBeHidden();
   };
   await remove();
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  await askToDiscardCourseEdits(page);
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Discard' })

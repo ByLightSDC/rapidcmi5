@@ -376,12 +376,11 @@ describe('while a rename writes the course', () => {
     expect(saved('alpha')).toBe('Saved text of alpha');
   });
 
-  it('asks to save before publishing and says why that save must wait', async () => {
+  it('shows why the save before export must wait', async () => {
     publish();
-    expect(await screen.findByText('Save Changes First?')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
-
-    expect(await screen.findByText(saveRunningMessage)).toBeTruthy();
+    expect((await screen.findByRole('dialog')).textContent).toContain(
+      saveRunningMessage,
+    );
     expect(screen.queryByText('Export course')).toBeNull();
   });
 
@@ -392,7 +391,7 @@ describe('while a rename writes the course', () => {
     publish();
 
     expect(await screen.findByText('Export course')).toBeTruthy();
-    expect(screen.queryByText('Save Changes First?')).toBeNull();
+    expect(screen.queryByText('Save your changes?')).toBeNull();
   });
 });
 
@@ -437,7 +436,7 @@ describe('choosing another course while a rename moves the folder', () => {
 
     type(newer);
     await chooseBeta();
-    expect(await screen.findByText('Save Changes First?')).toBeTruthy();
+    expect(await screen.findByText('Save your changes?')).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     });

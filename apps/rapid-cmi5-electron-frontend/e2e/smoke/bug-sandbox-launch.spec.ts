@@ -1,10 +1,11 @@
-import { expect, Page, test } from './support/test';
 import {
+  saveCourse,
   chooseMoreTool,
   openTutorial,
   recentProjects,
   tutorialButton,
 } from '../screens';
+import { expect, Page, test } from './support/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -24,11 +25,8 @@ test('a saved sandbox slide reopens in a new tab', async ({ page }) => {
   await chooseMoreTool(page, 'Add Slide');
   await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill('# Saved itinerary\n');
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   const context = page.context();
   await page.close();
   const reopened = await context.newPage();

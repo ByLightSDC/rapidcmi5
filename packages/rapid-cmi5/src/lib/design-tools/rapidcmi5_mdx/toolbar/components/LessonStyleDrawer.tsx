@@ -23,7 +23,6 @@ export function LessonStyleDrawer() {
   useLexicalComposerContext(); // Ensures we are inside a Lexical editor context
   const drawerMode = useCellValue(drawerMode$);
   const changeViewMode = usePublisher(drawerMode$);
-
   const isOpen = useMemo(() => {
     return drawerMode === DRAWER_TYPE.STYLES;
   }, [drawerMode]);

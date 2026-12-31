@@ -69,7 +69,7 @@ let store: ReturnType<typeof createStore>;
 const editorCourse = () => store.getState().courseBuilder.courseData;
 const lesson = () => editorCourse().blocks[0].aus[0];
 
-/** Saves in the way the save form does, from the state the editor holds now. */
+/** Saves the course from the state the editor holds now. */
 const save = (inRepo = repo) =>
   renderCourseOperations(inRepo).syncCurrentCourseWithGit(editorCourse());
 

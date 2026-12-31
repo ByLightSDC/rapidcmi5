@@ -934,7 +934,7 @@ describe('text typed before a save that leaves it out', () => {
   const author = { name: 'Author', email: 'author@example.com' };
   const notes = `${folder}/notes.md`;
   let commit: string;
-  // The save form stores the slide before it opens, but not what is typed later.
+  // Save captures the slide before the next keystroke.
   const saveCourse = () => run(() => lessons.saveCourseFile());
 
   beforeEach(async () => {
@@ -1290,7 +1290,7 @@ describe('while the open course is read', () => {
       volume.readFileSync(courseFile),
     );
     type('typed text');
-    // The save dialog does both without a pause, before the page is drawn.
+    // Save does both before the page is drawn.
     const end = await start(async () => {
       await lessons.discardLessonChanges();
       await git.handleLoadCourse('second');
@@ -1672,7 +1672,7 @@ describe('text typed while another course opens', () => {
     await choose('third');
     // The list asks what to do with the text before it opens the next course.
     expect(modal().meta).toMatchObject({
-      title: 'Save Changes First?',
+      captured: true,
       notify: MessageType.changeCourse,
       coursePath: 'third',
     });

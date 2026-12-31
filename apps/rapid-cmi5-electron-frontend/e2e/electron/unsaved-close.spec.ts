@@ -1,15 +1,13 @@
+import { saveCourse } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import { _electron, expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  clickModalButton,
   createRepo,
   electronTestArgs,
   electronTestEnv,
   observeUnload,
-  openSaveModal,
   selectRecentRepo,
-  uncheckAutoCommit,
   waitForModalToClose,
 } from '../e2e-utils.';
 
@@ -92,9 +90,7 @@ for (const exit of [
       await expect(slide).toContainText('Before leaving and after staying');
 
       if (exit === 'save after stay') {
-        await openSaveModal(page);
-        await uncheckAutoCommit(page);
-        await clickModalButton(page, 'Save');
+        await saveCourse(page);
         await waitForModalToClose(page);
         await leave('close', 1);
         expect(await finished).toBe(0);

@@ -89,6 +89,7 @@ import {
   isDisplayDirty,
   courseRevision,
   openSlide,
+  isSavingCourse,
 } from '../store/courseBuilderReducer';
 import type { RootState } from '../store/store';
 import { newCourseId } from '../../shared/courseId';
@@ -173,7 +174,7 @@ interface IRC5Context {
   /** Says which part of the open slide a save leaves out, if there is one. */
   getUnsavedPartMessage: () => string | undefined;
   /** Names the fields that would lose their text with the open slide. */
-  getUnsavedFieldMessage: () => string | undefined;
+  getUnsavedFieldMessage: (flush?: boolean) => string | undefined;
   /**
    * Tells whether the author agreed to lose the text of the fields that would
    * lose it now.
@@ -718,7 +719,10 @@ export const RC5ContextProvider = (props: tProviderProps) => {
       : `The slide "${slide.slideTitle}" was left as it was, because it cannot be edited in rich text.`;
   };
 
-  const getUnsavedFieldMessage = () => {
+  const getUnsavedFieldMessage = (flush = false) => {
+    if (flush && editorRef.current?.isOpenSlideLoaded?.() !== false) {
+      editorRef.current?.flushPendingFields?.();
+    }
     const fields = [...new Set(editorRef.current?.getUnsavedFields?.())];
     if (fields.length === 0) return undefined;
     if (fields.includes(undefined)) {
@@ -927,15 +931,12 @@ export const RC5ContextProvider = (props: tProviderProps) => {
 
         break;
       case MessageType.saveCourse:
+        if (isSavingCourse(store.getState())) return;
         dispatch(
           setModal({
             type: saveCourseFileModalId,
             id: null,
             name: null,
-            meta: {
-              title: 'Save Course?',
-              message: '',
-            },
           }),
         );
     }

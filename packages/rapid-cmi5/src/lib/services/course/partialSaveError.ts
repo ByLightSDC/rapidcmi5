@@ -10,6 +10,7 @@ export class PartialSaveError extends Error {
   constructor(
     message: string,
     readonly progress: SaveProgress,
+    readonly failedSlide?: { title: string; path: string },
   ) {
     super(message);
   }

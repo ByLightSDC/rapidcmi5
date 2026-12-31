@@ -44,8 +44,6 @@ import { runPull } from '../course/exclusiveSave';
 import {
   commitFiles,
   forgetCommitted,
-  type LeftOut,
-  readLeftOut,
   stageInCopy,
   type CommitOutcome,
   type CommitPlace,
@@ -488,12 +486,6 @@ export class GitOperations {
       ? window.fsApi.isInMerge(getRepoPath(r))
       : (await readOpenMerge(this.pullProject(r))).length > 0;
 
-  /** The staged files that a commit of a save would leave out now. */
-  readLeftOut = async (r: RepoAccessObject): Promise<LeftOut> =>
-    this.gitFs.isElectron
-      ? window.fsApi.readLeftOut(getRepoPath(r))
-      : readLeftOut(this.commitProject(r));
-
   /**
    * Whether a changed file holds the marks that Git puts around a conflict, or
    * null when it could not be read.
@@ -919,8 +911,7 @@ export class GitOperations {
 
     const removeStatuses: FileStatus[] = [
       'deleted_unstaged',
-      // Another program can have staged the deletion, so the app stages it as
-      // well and a save commits it.
+      // Record the deletion even when another program staged it first.
       'deleted_staged',
       'added_then_deleted',
     ];

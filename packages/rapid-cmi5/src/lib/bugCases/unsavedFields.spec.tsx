@@ -377,7 +377,7 @@ async function readExportedFields(): Promise<string | undefined> {
   return zip?.file('unfinished-fields.json')?.async('string');
 }
 
-/** Saves the course without its dialog, and leaves nothing marked by the save. */
+/** Saves the course and leaves nothing marked by the save. */
 const save = () =>
   run(async () => {
     expect(lessons.saveSlide(true)).toBe(true);
@@ -409,9 +409,8 @@ describe.each([
 
   it('stays in its field when the author does not leave for another course', async () => {
     await chooseOtherCourse();
-    expect(dialogText()).toContain('Leave Without Saving?');
-    expect(dialogText()).toContain(`"${label}"`);
-    await clickButton('Stay');
+    expect(dialogText()).toContain('Save your changes?');
+    await clickButton('Cancel');
     await wait(100);
 
     expect(openCourse()).toBe('alpha');
@@ -429,7 +428,7 @@ describe.each([
 
   it('goes when the author leaves for another course without it', async () => {
     await chooseOtherCourse();
-    await clickButton('Leave without saving');
+    await clickButton("Don't save");
 
     await waitUntil(() => expect(openCourse()).toBe('beta'));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -448,8 +447,8 @@ describe.each([
 
   it('goes when the author leaves for a new course without it', async () => {
     await newCourse();
-    expect(dialogText()).toContain('Leave Without Saving?');
-    await clickButton('Leave without saving');
+    expect(dialogText()).toContain('Save your changes?');
+    await clickButton("Don't save");
     await createGamma();
 
     await waitUntil(() => expect(openCourse()).toBe('gamma'));
@@ -460,7 +459,7 @@ describe.each([
 
   it('stays when the author gives up the new course', async () => {
     await newCourse();
-    await clickButton('Leave without saving');
+    await clickButton("Don't save");
     await waitUntil(() => screen.getByRole('dialog'));
     await clickButton('Cancel');
 
@@ -475,23 +474,19 @@ describe.each([
       store.dispatch(app.updateDirtyDisplay({ reason: 'another edit' })),
     );
     await chooseOtherCourse();
-    expect(dialogText()).toContain('Save Changes First?');
+    expect(dialogText()).toContain('Save your changes?');
     await clickButton('Save');
-    await waitUntil(() =>
-      expect(screen.getByText(/^Files Saved/).textContent).toContain(
-        `"${label}"`,
-      ),
-    );
+    await waitUntil(() => expect(dialogText()).toContain(`"${label}"`));
     await wait(100);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).not.toBeNull();
     expect(openCourse()).toBe('alpha');
     isInField();
   }, 30_000);
 
   it('is named on the way to the project list, which stays closed', async () => {
     await clickLabel('Recent projects');
-    await waitUntil(() => screen.getByRole('dialog'));
-    expect(dialogText()).toContain(`"${label}"`);
+    await clickButton('Save');
+    await waitUntil(() => expect(dialogText()).toContain(`"${label}"`));
     expect(store.getState().courseBuilder.viewMode).toBe(
       app.ViewModeEnum.Designer,
     );
@@ -515,8 +510,9 @@ it('creates no course over the text of a field that the author was not asked abo
   await openSlide([tip, quote].join('\n\n'));
   await addParagraph('Author Name');
   await newCourse();
+  await clickButton('Save');
   expect(dialogText()).toContain('"Author Name"');
-  await clickButton('Leave without saving');
+  await clickButton("Don't save");
   await waitUntil(() => find('[name="courseName"]'));
   await addParagraph('Admonition Title');
   await createGamma();
@@ -776,7 +772,7 @@ describe.each([
 
   it('is only in its own course when another one is opened', async () => {
     await chooseOtherCourse();
-    expect(dialogText()).toContain('Save Changes First?');
+    expect(dialogText()).toContain('Save your changes?');
     const read = holdRead('beta/RC5.yaml');
     await clickButton('Save');
     await waitUntil(() => expect(read.isHeld()).toBe(true));
@@ -797,7 +793,7 @@ describe.each([
   it('goes into no course after a discard', async () => {
     await chooseOtherCourse();
     const read = holdRead('alpha/RC5.yaml');
-    await clickButton('Discard');
+    await clickButton("Don't save");
     await waitUntil(() => expect(read.isHeld()).toBe(true));
     await wait(1200);
     await read.release();
@@ -829,9 +825,18 @@ describe.each([
 
   it('stays after its saved file was reverted from another view', async () => {
     await clickLabel('Source Control');
-    expect(dialogText()).toContain('Save Changes First?');
-    await clickButton('Save');
-    await waitUntil(() => expect(dialogText()).toBe(''));
+    await waitUntil(() =>
+      expect(store.getState().courseBuilder.viewMode).toBe(
+        app.ViewModeEnum.GitEditor,
+      ),
+    );
+    await run(() =>
+      git.handleCommit({
+        authorName: 'Author',
+        authorEmail: 'author@example.com',
+        commitMessage: 'Save the slide',
+      }),
+    );
     const path = `alpha/${slideFile}`;
     await fsInstance.fs.promises.writeFile(`${root}/${path}`, 'Replaced');
     await run(() => git.handleRevertFile(path));
@@ -844,7 +849,7 @@ describe.each([
 
   it('is saved before the project list opens, and stays when the sandbox is made', async () => {
     await clickLabel('Recent projects');
-    expect(dialogText()).toContain('Save Changes First?');
+    expect(dialogText()).toContain('Save your changes?');
     await clickButton('Save');
     await waitUntil(() =>
       expect(store.getState().courseBuilder.viewMode).toBe(
@@ -908,7 +913,7 @@ async function endUploadInQuestion(leave: () => Promise<unknown>) {
   });
   const release = await startUpload();
   await leave();
-  expect(dialogText()).toContain('Save Changes First?');
+  expect(dialogText()).toContain('Save your changes?');
   await run(release);
   await wait(2500);
   await clickButton('Save');
@@ -929,13 +934,35 @@ it(
   30_000,
 );
 
-// The save stores the slide as it was when the question came. The slide then
-// closes with the link that the upload has added since.
-it.failing(
-  'keeps a download of which the upload ends in the question before another view',
-  () => endUploadInQuestion(() => clickLabel('Project Files')),
-  30_000,
-);
+it('keeps an upload that finishes while Project Files waits for the save', async () => {
+  await openSlide(download);
+  const name = await waitUntil(() => find('[name="files[0].name"]'));
+  await run(() => fireEvent.change(name, { target: { value: 'Paper' } }));
+  await wait(1200);
+  const release = await startUpload();
+  const read = holdRead('alpha/RC5.yaml');
+  try {
+    await clickLabel('Project Files');
+    await waitUntil(() => expect(read.isHeld()).toBe(true));
+    await run(release);
+    await wait(1500);
+  } finally {
+    release();
+    await read.release();
+  }
+  await waitUntil(() =>
+    expect(store.getState().courseBuilder.savingCourse).toBe(false),
+  );
+  expect(store.getState().courseBuilder.viewMode).toBe(
+    app.ViewModeEnum.Designer,
+  );
+  expect(app.hasUnsavedText()).toBe(true);
+  await clickButton('Close');
+  await save();
+  const text = await readFile(`alpha/${slideFile}`);
+  expect(text).toContain('Paper');
+  expect(text).toContain('guide.pdf');
+}, 30_000);
 
 it('keeps a passing score out of range when Markdown was chosen before a save', async () => {
   await openSlide(quiz);
@@ -953,8 +980,8 @@ it('keeps a passing score out of range when Markdown was chosen before a save', 
     ),
   );
   await chooseOtherCourse();
-  expect(dialogText()).toContain('Leave Without Saving?');
-  await clickButton('Stay');
+  expect(dialogText()).toContain('Save your changes?');
+  await clickButton('Cancel');
   expect(openCourse()).toBe('alpha');
   expect(await readExportedFields()).toContain('101');
 }, 30_000);

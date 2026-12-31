@@ -1,11 +1,12 @@
-import { expect, Page, test } from './support/test';
-import { randomBytes } from 'node:crypto';
 import {
+  waitForCourseSave,
   expandFileFolder,
   chooseMoreTool,
   openTutorial,
   showTool,
 } from '../screens';
+import { expect, Page, test } from './support/test';
+import { randomBytes } from 'node:crypto';
 
 async function launchSandbox(page: Page) {
   await openTutorial(page);
@@ -104,8 +105,7 @@ async function refuseSave(page: Page, space: 'near' | 'full') {
   await page.evaluate(fillStorage, space);
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await waitForCourseSave(page);
   const error = dialog.getByText(/no space left|storage is full/i);
   await expect(error).toBeVisible();
   await expect(dialog).toContainText(

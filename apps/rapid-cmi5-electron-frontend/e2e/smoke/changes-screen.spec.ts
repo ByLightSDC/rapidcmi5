@@ -1,5 +1,5 @@
+import { waitForCourseSave, openTutorial, showTool } from '../screens';
 import { expect, Locator, Page, test } from './support/test';
-import { openTutorial, showTool } from '../screens';
 import {
   courseDirectory,
   pasteImage,
@@ -163,9 +163,7 @@ test('opens a slide with the edit that the author saved on the way', async ({
   await typeAfter(page, 'Robin', ' and wagtail');
   await showTool(page, 'changes');
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Save Changes First?');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await waitForCourseSave(page);
   await expect(dialog).toBeHidden();
   await button(page, /Slide 1.*Added/).click();
   await button(page, 'Open slide').click();

@@ -19,6 +19,7 @@ import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
   dropFolderOperations,
+  isInside,
   movedPath,
   PendingMove,
   SaveProgress,
@@ -83,8 +84,7 @@ export type CourseBuilderState = {
   // The text of each slide that a save lists without having written it. It is
   // compared with the file again when the slide is staged.
   matchedSlides?: Record<string, string>;
-  // Files of a complete save that was not staged because a matched slide had
-  // changed. The next save stages them, also after its dialog was closed.
+  // The next save retries these paths even after the author closes the warning.
   filesLeftToStage?: string[];
   // The text of each slide that a complete save wrote and that is not staged
   // yet. The next save stages the slides that still have this text.
@@ -93,6 +93,8 @@ export type CourseBuilderState = {
   pendingMove?: PendingMove;
   // Whether the last save was refused as a whole, so the text is only in this tab
   isSaveRefused?: boolean;
+  savingCourse?: boolean;
+  lastSaveFailed?: boolean;
   // The folders of the lessons that are not in the course file yet
   newLessons?: string[];
   courseData: CourseData;
@@ -227,31 +229,71 @@ export const courseBuilderSlice = createSlice({
     ) => {
       state.matchedSlides = action.payload;
     },
-    /** Leaves out the matched slides, because the author decides about those. */
-    setFilesLeftToStage: (state, action: PayloadAction<string[]>) => {
+    /** Slides stay in savedSlides so the retry checks their text again. */
+    setFilesLeftToStage: (
+      state,
+      action: PayloadAction<{ files: string[]; leaveOutMatched?: boolean }>,
+    ) => {
       const { matchedSlides = {}, savedSlides = {} } = state;
-      state.filesLeftToStage = action.payload.filter(
-        (path) => matchedSlides[path] === undefined,
+      state.filesLeftToStage = action.payload.files.filter(
+        (path) =>
+          savedSlides[path] === undefined && matchedSlides[path] === undefined,
       );
-      for (const path of Object.keys(matchedSlides)) delete savedSlides[path];
+      if (action.payload.leaveOutMatched) {
+        for (const path of Object.keys(matchedSlides)) delete savedSlides[path];
+      }
     },
     /** Keeps the text of the slides among the files of a complete save. */
-    keepSavedSlides: (state, action: PayloadAction<string[]>) => {
-      const files = action.payload;
-      const saved = Object.entries(state.savedSlides ?? {}).filter(
-        ([path]) => !isListed(files, path),
-      );
-      const written = state.courseData.blocks
-        .flatMap(({ aus }) => aus)
-        .flatMap(({ slides }) => slides)
-        .filter(({ filepath }) => files.includes(filepath))
-        .map((slide) => [slide.filepath, slideText(slide)]);
-      state.savedSlides = Object.fromEntries([...saved, ...written]);
+    keepSavedSlides: (
+      state,
+      action: PayloadAction<{
+        changedFiles: string[];
+        steps: SaveStep[];
+        courseData: CourseData;
+      }>,
+    ) => {
+      const { changedFiles, steps, courseData } = action.payload;
+      // A slide may have moved after its write, and the live editor may already
+      // contain another edit. Follow only the operations confirmed on disk.
+      const saved = new Map(Object.entries(state.savedSlides ?? {}));
+      for (const step of steps) {
+        if (step.type === 'move') {
+          for (const [path, text] of [...saved]) {
+            const to = movedPath(step.move, path);
+            if (to !== undefined) {
+              saved.delete(path);
+              saved.set(to, text);
+            }
+          }
+        } else if (step.type === 'delete') {
+          for (const path of saved.keys())
+            if (isInside(step.path, path)) saved.delete(path);
+        } else if (step.content !== undefined)
+          saved.set(step.path, step.content);
+      }
+      // Earlier partial saves and matched slides can finish without a write.
+      for (const { aus } of courseData.blocks)
+        for (const { slides } of aus)
+          for (const slide of slides)
+            if (
+              changedFiles.includes(slide.filepath) &&
+              !saved.has(slide.filepath)
+            )
+              saved.set(slide.filepath, slideText(slide));
+      state.savedSlides = Object.fromEntries(saved);
     },
     /** Forgets the slides that are staged, or that the author decided about. */
     forgetSavedSlides: (state, action: PayloadAction<string[] | undefined>) => {
-      if (!action.payload) state.savedSlides = undefined;
-      for (const path of action.payload ?? []) delete state.savedSlides?.[path];
+      if (!action.payload) {
+        state.savedSlides = undefined;
+        state.filesLeftToStage = undefined;
+      } else {
+        const decided = action.payload;
+        state.filesLeftToStage = state.filesLeftToStage?.filter(
+          (path) => !decided.includes(path),
+        );
+        for (const path of decided) delete state.savedSlides?.[path];
+      }
     },
     /**
      * Shows a course that was read from disk. The pending work belonged to the
@@ -360,6 +402,12 @@ export const courseBuilderSlice = createSlice({
     /** Call this once the course file can hold every lesson of the editor. */
     clearNewLessons: (state) => {
       state.newLessons = [];
+    },
+    setLastSaveFailed: (state, action: PayloadAction<boolean>) => {
+      state.lastSaveFailed = action.payload;
+    },
+    setSavingCourse: (state, action: PayloadAction<boolean>) => {
+      state.savingCourse = action.payload;
     },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
@@ -887,6 +935,7 @@ function replaceCourse(
 ) {
   state.courseData = courseData;
   state.courseSource = source;
+  state.lastSaveFailed = undefined;
   state.closedMessage = undefined;
   state.unsafeToSaveMessage = undefined;
   state.newLessons = [];
@@ -1022,6 +1071,8 @@ export const {
   startCourseRead,
   endCourseRead,
   setOpeningSlide,
+  setLastSaveFailed,
+  setSavingCourse,
   resetCourseOperations,
   recordSaveProgress,
   moveRememberedPaths,
@@ -1076,7 +1127,16 @@ export const courseOperations = (state: RootState) =>
  */
 export const hasUnfinishedSave = (state: RootState) =>
   state.courseBuilder.unstagedSavedFiles.length > 0;
+export const lastSaveFailed = (state: RootState) =>
+  Boolean(state.courseBuilder.lastSaveFailed);
+export const isSavingCourse = (state: RootState) =>
+  Boolean(state.courseBuilder.savingCourse);
 /** Files that the next save has to stage with its own. */
+export const hasPendingStage = ({ courseBuilder }: RootState) =>
+  Boolean(
+    courseBuilder.filesLeftToStage?.length ||
+      Object.keys(courseBuilder.savedSlides ?? {}).length,
+  );
 export const filesLeftToStage = (state: RootState) =>
   state.courseBuilder.filesLeftToStage;
 /** Tells whether the changes of a refused save are only in this tab. */

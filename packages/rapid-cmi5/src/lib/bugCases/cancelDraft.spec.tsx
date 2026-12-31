@@ -774,7 +774,7 @@ describe('Discard while a scenario edit waits for its autosave', () => {
       if (isSlow) {
         const read = holdStorage('read', 'course/RC5.yaml');
         let isDiscarded = false;
-        // The Discard button of the save dialog calls this.
+        // The course menu calls this after confirmation.
         let discarded: Promise<void> = Promise.resolve();
         editor.act(() => {
           discarded = lessons.discardLessonChanges().then(() => {

@@ -561,29 +561,6 @@ const isUnnoted = (
   return !row || !isSameEntry(row.head, head);
 };
 
-/**
- * Lists the staged files that a commit of a save would leave out now. A save
- * can still stage some of them itself.
- */
-export async function readLeftOut(project: CommitProject): Promise<LeftOut> {
-  if (!project.isStagingNoted) return {};
-  const { branch, commit } = await readTip(project);
-  const own = withIndex(project, await readIndex(project)).project;
-  const tracked = await readTracked(own, commit);
-  const noted = await readStagedNote(project, branch);
-  const files = stagedChanges(project, tracked).filter((entry) =>
-    isUnnoted(noted, entry),
-  );
-  const added = files.filter(({ head }) => !head).map(({ file }) => file);
-  const disk = await readDisk(own, tracked, new Set(added));
-  const isGone = ({ file, head }: (typeof files)[number]) =>
-    !head && !disk.has(file);
-  return nameLeftOut(
-    [...files.filter((entry) => !isGone(entry)), ...changedModules(tracked)],
-    files.filter(isGone),
-  );
-}
-
 type Named = { file: string }[];
 
 function nameLeftOut(leftOut: Named, gone: Named): LeftOut {

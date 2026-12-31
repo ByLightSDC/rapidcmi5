@@ -34,6 +34,7 @@ import {
   clearEditedSlides,
   resetCourseOperations,
   restoreEditedSlides,
+  keepSavedSlides,
   setMatchedSlides,
   recordSaveProgress,
   moveRememberedPaths,
@@ -1127,7 +1128,7 @@ export const useCourseOperations = (
     assertCourseCanBeReplaced();
     if (isDisplayDirty(store.getState())) {
       throw new AuthorError(
-        'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Project Files.',
+        'Copy your file text, then return to the course and discard the changes to the open file. Save your slide changes or choose Discard unsaved changes in the course menu. Then paste the text back in Project Files.',
       );
     }
     // The author can go back to the designer before the new file is shown there.
@@ -1297,6 +1298,8 @@ export const useCourseOperations = (
       if (!isStillOpen()) return changedFiles;
       dispatch(clearNewLessons());
       dispatch(setMatchedSlides(matchedSlides));
+      if (current.savingCourse)
+        dispatch(keepSavedSlides({ changedFiles, steps, courseData }));
       if (keptSlides?.length)
         displayToaster({
           message: `The lesson is deleted. Its folder has slides that the course doesn't list, so they were kept: ${keptSlides.join(', ')}.`,

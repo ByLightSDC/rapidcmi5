@@ -1,12 +1,14 @@
-import { expect, type Page, test } from './support/test';
-import { createGitRemote } from '../git-remote';
 import {
+  saveCourse,
+  commitSavedFiles,
   chooseMoreTool,
   cloneProject,
   openRecent,
   openTutorial,
   showTool,
 } from '../screens';
+import { expect, type Page, test } from './support/test';
+import { createGitRemote } from '../git-remote';
 import { readProjectFile } from './support/project';
 
 const remoteUrl = 'https://git.example.org/course.git';
@@ -89,10 +91,8 @@ async function changeFirstSlide(page: Page) {
   await editor.getByText('The first text').click();
   await page.keyboard.press('End');
   await page.keyboard.type(' of the author');
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  await dialog.getByRole('checkbox', { name: 'Push' }).uncheck();
-  await dialog.getByRole('textbox', { name: /Message/ }).fill('Own change');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await saveCourse(page);
+  await commitSavedFiles(page, 'Own change');
   await expect(dialog).toBeHidden();
   expect(await readProjectFile(page, one)).toContain('of the author');
 }
@@ -199,9 +199,8 @@ test('text that cannot be saved during a review stays in the editor', async ({
   await page.keyboard.type(' and more');
   await page.getByRole('button', { name: 'Save Files', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toContainText('A pull is waiting for your decisions');
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   expect(await readProjectFile(page, one)).toBe(own);
 
   const slides = page.getByRole('treeitem');
@@ -326,13 +325,8 @@ for (const [name, expected] of Object.entries(outOfApply))
 async function addLine(page: Page, line: string) {
   await chooseMoreTool(page, 'Edit Markdown');
   await page.locator('.cm-content').first().fill(`# Slide\n\n${line}\n`);
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox').first()).toBeChecked();
-  const push = dialog.getByRole('checkbox', { name: 'Push' });
-  if (await push.isVisible()) await push.uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await commitSavedFiles(page, 'Add a line');
 }
 
 test('a tab closed during Apply leaves browser storage as it was', async ({

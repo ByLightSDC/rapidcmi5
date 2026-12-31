@@ -34,12 +34,7 @@ import { getGitDirectory } from '../services/git/gitMetadata';
 import { useAccountOfTypedUrl } from '../services/git/savedAccounts';
 import { forgetTypedAccounts } from '../services/git/typedAccounts';
 import { RC5ContextProvider } from '../state/course/RC5Context';
-import {
-  gitPullModalId,
-  gitPushModalId,
-  saveCourseFileBeforeModalId,
-  saveCourseFileModalId,
-} from '../state/dialogs/constants';
+import { gitPullModalId, gitPushModalId } from '../state/dialogs/constants';
 import RC5Modals from './RC5Modals';
 
 jest.mock('../state/session/usePublishActions', () => ({
@@ -156,7 +151,6 @@ async function pressInDialog(name: string) {
   fireEvent.click(button);
 }
 
-/** A save writes, stages and commits before it pushes. */
 const slow = { timeout: 5000 };
 
 const closed = () =>
@@ -188,7 +182,6 @@ describe('a dialog for the open project', () => {
   describe.each([
     ['Pull', gitPullModalId],
     ['Push', gitPushModalId],
-    ['Save', saveCourseFileModalId],
   ])('%s', (_name, type) => {
     it.each([course, 'https://bob@git.example.com/team/course.git'])(
       'fills in the sign-in of the server of %s',
@@ -229,8 +222,6 @@ describe('a dialog for the open project', () => {
   describe.each([
     ['Pull', gitPullModalId],
     ['Push', gitPushModalId],
-    ['Save', saveCourseFileModalId],
-    ['Save before another action', saveCourseFileBeforeModalId],
   ])('%s, while the settings of the project are being read', (_name, type) => {
     const showSlowly = async () => {
       await openProject(course);
@@ -309,7 +300,6 @@ describe('a dialog for the open project', () => {
     it.each([
       ['Pull', gitPullModalId],
       ['Push', gitPushModalId],
-      ['Save', saveCourseFileModalId],
     ])('fills it in for the next %s', async (_next, next) => {
       await send();
       await closed();
@@ -381,15 +371,8 @@ describe('a dialog for the open project', () => {
       slow,
     );
     await expectSignIn('ada', 'first');
-    if (type === saveCourseFileModalId) {
-      fireEvent.change(await field(/^Commit Message/), {
-        target: { value: 'Add a course' },
-      });
-      await leaveForm();
-    }
   };
 
-  /** The Save dialog takes over what was entered when the focus leaves it. */
   const leaveForm = async () => {
     await act(() => Promise.resolve());
     fireEvent.blur(await passwordField());
@@ -400,22 +383,15 @@ describe('a dialog for the open project', () => {
    * where the project goes now. The fields stay open during that time.
    */
   const sendWhileTyping = async (name: string) => {
-    const typed: [RegExp, string] =
-      name === 'Save'
-        ? [/^Commit Message/, 'Add a course and more']
-        : [/^User Name/, 'ada-again'];
-    const element = await field(typed[0]);
+    const element = await field(/^User Name/);
     let hasTyped = false;
     const { readFile } = fs.promises;
     const settings = jest
       .spyOn(fs.promises, 'readFile')
       .mockImplementation(async (path, ...rest) => {
-        // A save also reads the settings to stage and to commit.
-        const isSending =
-          name !== 'Save' || !!screen.queryByText('Pushing to Remote...');
-        if (!hasTyped && isSending && String(path).endsWith('/config')) {
+        if (!hasTyped && String(path).endsWith('/config')) {
           hasTyped = true;
-          fireEvent.change(element, { target: { value: typed[1] } });
+          fireEvent.change(element, { target: { value: 'ada-again' } });
         }
         return readFile(path, ...rest);
       });
@@ -423,27 +399,18 @@ describe('a dialog for the open project', () => {
     await screen.findByText(/Nothing was sent/, undefined, slow);
     settings.mockRestore();
     expect(hasTyped).toBe(true);
-    if (name === 'Save') expect(element).toHaveValue(typed[1]);
   };
 
-  /** The Save dialog takes over an edit 100 ms after the last one. */
   const autoSaved = () =>
     act(() => new Promise((resolve) => setTimeout(resolve, 300)));
 
-  /**
-   * Sends once more, after the form had time to save. A save goes without a
-   * sign-in, and the other dialogs do not send before one is entered.
-   */
   const expectNothingKept = async (name: string, transfer: jest.Mock) => {
     expect(transfer).not.toHaveBeenCalled();
     await expectSignIn('', '');
     await autoSaved();
     await expectSignIn('', '');
-    const next =
-      name === 'Save'
-        ? { username: '', password: '' }
-        : { username: 'other', password: 'other-too' };
-    if (next.username) await enterSignIn(next.username, next.password);
+    const next = { username: 'other', password: 'other-too' };
+    await enterSignIn(next.username, next.password);
     await pressInDialog(name);
     await waitFor(() => expect(transfer).toHaveBeenCalledTimes(1), slow);
     const { onAuth, url } = transfer.mock.calls[0][0];
@@ -454,7 +421,6 @@ describe('a dialog for the open project', () => {
   describe.each([
     ['Pull', gitPullModalId, mockFetch],
     ['Push', gitPushModalId, mockPush],
-    ['Save', saveCourseFileModalId, mockPush],
   ])('when the project goes elsewhere before a %s', (name, type, transfer) => {
     it('drops the sign-in also when the author types during the send', async () => {
       await showCourse(type);
@@ -550,43 +516,6 @@ describe('a dialog for the open project', () => {
     });
   });
 
-  it('sends the sign-in that is typed right before Save', async () => {
-    await showCourse(saveCourseFileModalId);
-    await enterSignIn('typed', 'typed-too');
-    await pressInDialog('Save');
-    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1), slow);
-    const { onAuth, url } = mockPush.mock.calls[0][0];
-    expect(url).toBe(course);
-    expect(onAuth()).toEqual({ username: 'typed', password: 'typed-too' });
-  });
-
-  describe('a Save that is refused after Enter in one of its fields', () => {
-    beforeEach(async () => {
-      await showCourse(saveCourseFileModalId);
-      const form = (await passwordField()).closest('form');
-      if (!form) throw new Error('The dialog has no form.');
-      await act(async () => {
-        fireEvent.submit(form);
-      });
-      await setRemote('https://other.example.com/team/course.git');
-      await pressInDialog('Save');
-      await screen.findByText(/Nothing was sent/, undefined, slow);
-    });
-
-    it('drops the sign-in', () => expectNothingKept('Save', mockPush));
-
-    it('sends the same sign-in when the author enters it again', async () => {
-      await expectSignIn('', '');
-      await autoSaved();
-      await enterSignIn('ada', 'first');
-      await leaveForm();
-      await pressInDialog('Save');
-      await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1), slow);
-      const { onAuth } = mockPush.mock.calls[0][0];
-      expect(onAuth()).toEqual({ username: 'ada', password: 'first' });
-    });
-  });
-
   const other = 'https://other.example.com/team/course.git';
   const proxy = 'https://proxy.example.com';
   const setProxy = (value: string) =>
@@ -595,7 +524,6 @@ describe('a dialog for the open project', () => {
   const actions: [string, string, jest.Mock][] = [
     ['Pull', gitPullModalId, mockFetch],
     ['Push', gitPushModalId, mockPush],
-    ['Save', saveCourseFileModalId, mockPush],
   ];
 
   /** Opens the dialog again while the Git settings are read in another way. */
@@ -625,13 +553,6 @@ describe('a dialog for the open project', () => {
   };
   const serverOf = (name: string) =>
     `https://${name === 'Pull' ? 'upstream' : 'write'}.example.com`;
-
-  const enterMessage = async () => {
-    fireEvent.change(await field(/^Commit Message/), {
-      target: { value: 'Add a course' },
-    });
-    await leaveForm();
-  };
 
   describe.each(actions)(
     'when a %s was opened before its server was known',
@@ -667,7 +588,6 @@ describe('a dialog for the open project', () => {
         await expectSignIn('', '');
         settings.mockRestore();
         await setRemote(other);
-        if (name === 'Save') await enterMessage();
 
         await typeAndSend('typed', 'typed-too');
         await isAskedFor('https://other.example.com');
@@ -687,7 +607,6 @@ describe('a dialog for the open project', () => {
         await expectSignIn('', '');
         settings.mockRestore();
         await setRemote(other);
-        if (name === 'Save') await enterMessage();
         await enterSignIn('typed', 'typed-too');
         await leaveForm();
         await sendWhileTyping(name);
@@ -705,7 +624,6 @@ describe('a dialog for the open project', () => {
         await act(() => jest.advanceTimersByTimeAsync(10_000));
         jest.useRealTimers();
         await expectSignIn('', '');
-        if (name === 'Save') await enterMessage();
         await enterSignIn('typed', 'typed-too');
         await leaveForm();
         await act(async () => release());
@@ -727,19 +645,6 @@ describe('a dialog for the open project', () => {
       expect(
         screen.getByText(`This project goes to ${serverOf(name)}.`),
       ).toBeVisible();
-      if (name === 'Save') {
-        await enterMessage();
-        const pushInfo = screen.getByRole('button', {
-          name: 'About Push to Remote',
-        });
-        fireEvent.focus(pushInfo);
-        const tooltip = await screen.findByRole('tooltip');
-        expect(tooltip).toHaveTextContent(
-          `This project goes to ${serverOf(name)}.`,
-        );
-        expect(tooltip).not.toHaveTextContent('git.example.com');
-      }
-
       await enterSignIn('typed', 'typed-too');
       await leaveForm();
       await pressInDialog(name);
@@ -761,12 +666,9 @@ describe('a dialog for the open project', () => {
       await setSeparateServers();
       await setProxy(proxy);
       let slowReads = 0;
-      // A save also reads the settings to stage and commit, which is not slowed
-      // down here, because only the lookups have a limit.
       await reopen(type, async () => {
         // The status is read again after the sign-in was sent.
         if (transfer.mock.calls.length > 0) return;
-        if (screen.queryByText(/^(Saving|Staging|Committing) .+\.\.\./)) return;
         slowReads++;
         await new Promise((resolve) => setTimeout(resolve, delay));
       });
@@ -776,7 +678,6 @@ describe('a dialog for the open project', () => {
         undefined,
         { timeout: 10_000 },
       );
-      if (name === 'Save') await enterMessage();
       await enterSignIn('typed', 'typed-too');
       await leaveForm();
       await pressInDialog(name);
@@ -809,24 +710,6 @@ describe('a dialog for the open project', () => {
     },
   );
 
-  it('saves on this computer while the server is not known', async () => {
-    await showCourse(saveCourseFileModalId);
-    const settings = await reopen(saveCourseFileModalId, () =>
-      Promise.reject(new Error('Locked')),
-    );
-    await expectSignIn('', '');
-    settings.mockRestore();
-    await enterMessage();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Push to Remote/ }));
-    await act(() => Promise.resolve());
-    fireEvent.blur(await field(/^Commit Message/));
-    await pressInDialog('Save');
-    await closed();
-    const [last] = await git.log({ fs, gitdir, depth: 1 });
-    expect(last.commit.message).toBe('Add a course\n');
-    expect(mockPush).not.toHaveBeenCalled();
-  });
-
   it.each([
     ['Pull', gitPullModalId, mockFetch],
     ['Push', gitPushModalId, mockPush],
@@ -849,7 +732,6 @@ describe('a dialog for the open project', () => {
       await setProxy(proxy);
       await reopen(type, () => Promise.resolve());
       await expectSignIn('', '');
-      if (name === 'Save') await enterMessage();
     };
     const typeAndSend = async () => {
       await enterSignIn('typed', 'typed-too');

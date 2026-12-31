@@ -1,10 +1,12 @@
-import { expect, Page, test } from './support/test';
 import {
+  saveCourse,
+  waitForCourseSave,
   chooseMoreTool,
   createProject as submitProject,
   openRecent,
   showTool,
 } from '../screens';
+import { expect, Page, test } from './support/test';
 import { failRichText } from './support/failedEditor';
 
 const saved = 'Saved itinerary';
@@ -27,11 +29,8 @@ function slide(page: Page, number: number) {
 }
 
 async function save(page: Page) {
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 
@@ -167,12 +166,7 @@ test('saving after a failed mount preserves the last good slide on disk', async 
   await button(page, 'Ok').click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await showTool(page, 'files');
-  // The save dialog has a known gap just after its option timer fires, where a click uses the old choice.
-  // The paused clock keeps that timer from firing, so leaving the checkbox passes the new choice on.
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
-  await page.getByRole('dialog').getByRole('checkbox').uncheck();
-  await button(page, 'Save').click();
-  await page.clock.resume();
+  await waitForCourseSave(page);
   await expect(page.getByRole('dialog')).toBeHidden();
   await showTool(page, 'design');
   await expect(editor(page)).toContainText(saved);

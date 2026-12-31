@@ -1,6 +1,11 @@
+import {
+  saveCourse,
+  commitSavedFiles,
+  chooseMoreTool,
+  toRecentProjects,
+} from '../screens';
 import { chooseBlockWidth } from './support/properties';
 import { expect, Page, test } from './support/test';
-import { chooseMoreTool, toRecentProjects } from '../screens';
 import {
   createFirstCourse,
   pasteImage,
@@ -151,14 +156,7 @@ test('slides are unchanged after a visit', async ({ page }) => {
   await expect(button(page, 'Save Files')).toBeDisabled();
 
   await typeAfter(page, 'Start');
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
-  await expect(
-    dialog.getByRole('textbox', { name: 'Commit Message' }),
-  ).toHaveValue(`File: ${slidePath(1)}, Operation: Edit`);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await saveCourse(page);
   expect(await readProjectFile(page, slidePath(1))).toBe('Start again');
   for (const { name, text, number } of visits) {
     expect
@@ -513,7 +511,7 @@ test('a picture that arrives after another slide is opened is saved there', asyn
   expect(await readProjectFile(page, visited)).toContain('lake.svg');
 });
 
-test('saving after deleting the character just typed commits and keeps the slide', async ({
+test('a separate commit keeps the slide after a typed character is deleted and saved', async ({
   page,
 }) => {
   await createFirstCourse(page);
@@ -527,14 +525,8 @@ test('saving after deleting the character just typed commits and keeps the slide
 
   const branch = '.rapid-git/refs/heads/main';
   const before = await readProjectFile(page, branch);
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox')).toBeChecked();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  const result = page.getByText(/^Files Saved/).or(dialog.getByRole('alert'));
-  await expect(result).toBeVisible({ timeout: 30_000 });
-  expect(await result.textContent()).toBe('Files Saved & Committed Locally');
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await commitSavedFiles(page, 'Keep the course changes');
   const after = await readProjectFile(page, branch);
   expect(after).toBeTruthy();
   expect(after).not.toBe(before);
@@ -664,7 +656,7 @@ test('a slide with a replaced text is unsaved until it is saved', async ({
       await toRecentProjects(page);
       const dialog = page.getByRole('dialog');
       await expect(
-        dialog.getByRole('heading', { name: 'Save Changes First?' }),
+        dialog.getByRole('heading', { name: 'Save your changes?' }),
       ).toBeVisible();
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await expect(dialog).toBeHidden();

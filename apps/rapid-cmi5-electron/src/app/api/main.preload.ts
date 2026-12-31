@@ -235,7 +235,6 @@ export const fsApi = {
   putBackReview: (dir: string) => invokeOwned('fs:putBackReview', dir),
   endReview: (dir: string) => invokeOwned('fs:endReview', dir),
   isInMerge: (dir: string) => invokeOwned('fs:isInMerge', dir),
-  readLeftOut: (dir: string) => invokeOwned('fs:readLeftOut', dir),
   findUnresolved: (dir: string) => invokeOwned('fs:findUnresolved', dir),
   completeMerge: (
     dir: string,

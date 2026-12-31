@@ -1,3 +1,4 @@
+import { saveCourse } from '../../screens';
 import { expect, failOnPageError, Locator, Page, test as base } from './test';
 import { load } from 'js-yaml';
 import { createFirstCourse, openProject, readProjectFile } from './project';
@@ -278,11 +279,8 @@ export async function undoUntil(check: () => Promise<void>, page: Page) {
 
 export async function saveFiles(page: Page) {
   await expect(button(page, 'Save Files')).toBeEnabled();
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
 }
 
 export async function save(page: Page) {

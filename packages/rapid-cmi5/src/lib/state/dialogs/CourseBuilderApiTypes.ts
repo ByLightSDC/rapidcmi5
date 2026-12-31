@@ -15,17 +15,6 @@ export type CreateLessonType = {
   existingAuFolders?: string[];
 };
 
-/**
- * UI type only
- * for saving changes
- */
-export type SuperSaveFormType = {
-  commit: CreateCommitType;
-  push: PushType;
-  shouldAutoCommit: boolean;
-  shouldAutoPush: boolean;
-};
-
 export type CreateCommitType = {
   branch?: string;
   authorName: string;

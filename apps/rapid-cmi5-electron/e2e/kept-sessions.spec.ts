@@ -202,8 +202,9 @@ test('AI Tools wraps long output and keeps the width the author chooses', async 
   await expect(slide).toContainText('A short route');
   await press(window, 'Save Files');
   const dialog = window.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    window.getByRole('button', { name: 'Saving', exact: true }),
+  ).toBeHidden();
   await expect(dialog).toBeHidden();
   const file = path.join(
     profile.projects,

@@ -341,3 +341,43 @@ export const slideNavigation = (page: Page, current: number, count: number) =>
     name: `Slide ${current} of ${count}`,
     exact: true,
   });
+
+/** Waits through writing and staging, including a save that reports a problem. */
+export async function waitForCourseSave(page: Page) {
+  await page
+    .getByRole('button', { name: 'Saving', exact: true })
+    .waitFor({ state: 'hidden' });
+}
+
+export async function saveCourse(page: Page) {
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  await waitForCourseSave(page);
+}
+
+export async function askToDiscardCourseEdits(page: Page) {
+  await page
+    .getByRole('button', { name: 'course options', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Discard unsaved changes' }).click();
+}
+
+/** Creates a version only after the test has saved the files. */
+export async function submitVersion(page: Page, message: string) {
+  await showTool(page, 'changes');
+  await page.getByRole('button', { name: 'Commit', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Commit Message' }).fill(message);
+  const email = dialog.getByRole('textbox', { name: 'Email' });
+  if ((await email.isVisible()) && !(await email.inputValue())) {
+    await email.fill('author@example.com');
+    await dialog.getByRole('textbox', { name: 'Author Name' }).fill('Author');
+  }
+  await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
+  return dialog;
+}
+
+export async function commitSavedFiles(page: Page, message: string) {
+  const dialog = await submitVersion(page, message);
+  await dialog.waitFor({ state: 'hidden' });
+  await showTool(page, 'design');
+}

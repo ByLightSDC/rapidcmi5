@@ -9,7 +9,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
 import { NotificationsProvider } from '@toolpad/core';
 import { commonAppReducer, lightTheme } from '@rapid-cmi5/ui';
@@ -24,7 +23,6 @@ import courseBuilder, {
 import repoManager from '../state/store/repoManagerReducer';
 import { fsType } from '../services/storage/repository';
 import { ViewModeEnum } from '../state/dialogs/CourseBuilderTypes';
-import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { BrowserStore } from '../services/storage/browserStore';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
@@ -32,7 +30,7 @@ import { projectsOn } from '../services/storage/test/browserProjects';
 import { getGitDirectory } from '../services/git/gitMetadata';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
-import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
+import { RC5ContextProvider } from '../state/course/RC5Context';
 import { useCourseData } from '../state/course/useCourseData';
 import RC5Modals from '../app/RC5Modals';
 import { SaveSlideButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/SaveSlideButton';
@@ -61,14 +59,10 @@ let store: ReturnType<typeof createStore>;
 let disk: ReturnType<typeof createFsFromVolume>;
 let remoteDisk: ReturnType<typeof createFsFromVolume>;
 let gitView: React.ContextType<typeof GitContext>;
-let lessons: React.ContextType<typeof RC5Context>;
-let prompts: ReturnType<typeof useRC5Prompts>;
 
 function Editor() {
   useCourseData();
   gitView = useContext(GitContext);
-  lessons = useContext(RC5Context);
-  prompts = useRC5Prompts();
   return null;
 }
 
@@ -204,10 +198,6 @@ async function fileAt(
 
 const head = () => git.resolveRef({ fs: disk, gitdir, ref: 'HEAD' });
 const committed = async () => fileAt(disk, gitdir, await head(), slide);
-const subject = async () =>
-  (
-    await git.readCommit({ fs: disk, gitdir, oid: await head() })
-  ).commit.message.trim();
 const written = () => disk.readFileSync(`${dir}/${slide}`, 'utf8');
 const pushed = async () =>
   fileAt(remoteDisk, remoteDir, await remoteHead(), slide);
@@ -305,132 +295,44 @@ async function createProject(withRemote: boolean, isDetached = false) {
   expect(store.getState().courseBuilder.courseData.courseTitle).toBe('alpha');
 }
 
-/** Lets the app work, one task at a time, until it has reached the state. */
-async function until(isReached: () => boolean) {
-  while (!isReached()) {
-    await act(() => new Promise<void>((next) => setTimeout(next)));
-  }
-}
-
-const openDialogs = () => document.querySelectorAll('[role="dialog"]').length;
-
-/** Another dialog is open while the app reads where the project goes. */
-const saveDialogOpened = () =>
-  until(
-    () =>
-      openDialogs() === 1 &&
-      document.querySelector('[name="commit.commitMessage"]') !== null,
-  );
-
-/** The dialog disables its buttons from the click on Save until the save ends. */
-async function saveEnded() {
-  const save = screen.queryByRole('button', { name: 'Save' });
-  if (!(save instanceof HTMLButtonElement)) return;
-  await until(() => !save.isConnected || !save.disabled);
-}
-
-/** A save that went through closes the dialog, and a refused one explains itself. */
-async function saveClosedDialog() {
-  await saveEnded();
-  expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
-  await until(() => openDialogs() === 0);
-}
-
-// The author types in the slide and opens the save dialog from the toolbar.
-async function openSaveDialog(text = draft) {
+async function save() {
   act(() => {
-    // A text that the slide already has is no edit.
-    if (text !== original) {
-      store.dispatch(saveSlideContent({ position: 0, content: text }));
-    }
+    store.dispatch(saveSlideContent({ position: 0, content: draft }));
     store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
   });
+  expect(gitView.readProjectFacts().unsaved).toMatchObject({ value: true });
   const button = await screen.findByRole('button', { name: 'Save Files' });
   await waitFor(() => expect(button).toHaveProperty('disabled', false));
   fireEvent.click(button);
-  await saveDialogOpened();
-  return screen.getByRole('dialog');
+  await waitFor(
+    () => expect(store.getState().courseBuilder.savingCourse).toBe(false),
+    { timeout: 5000 },
+  );
 }
 
-function option(
-  dialog: HTMLElement,
-  name: 'shouldAutoCommit' | 'shouldAutoPush',
-) {
-  const input = dialog.querySelector(`input[name="${name}"]`);
-  if (!(input instanceof HTMLInputElement)) {
-    throw new Error(`The save dialog has no ${name} option.`);
-  }
-  return input;
-}
-
-// Each user event runs in its own awaited act, as each event is a separate task
-// in a browser. React applies the updates of one event before the next starts,
-// but storage work that the event started can still be running.
-async function userEvent(event: () => void) {
-  await act(async () => event());
-}
-
-// Chromium moves the focus to a control on mouse down, before the click.
-async function click(element: HTMLElement) {
-  await userEvent(() => element.focus());
-  await userEvent(() => fireEvent.click(element));
-}
-
-// Every setTimeout and clearTimeout is faked, so the form's 100 ms delay ends
-// only when the test moves the clock. The other timer functions stay real.
-function holdFormTimers() {
-  jest.useFakeTimers({
-    doNotFake: [
-      'Date',
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'requestIdleCallback',
-      'cancelIdleCallback',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-    ],
+async function saveVersion() {
+  await save();
+  expect(screen.getByText('Saved')).toBeTruthy();
+  await act(async () => {
+    await gitView.handleCommit({
+      ...author,
+      commitMessage: 'Change introduction',
+    });
   });
 }
 
-// The helper makes the change, moves the faked clock by the given time and
-// then clicks Save.
-async function saveAfter(
-  dialog: HTMLElement,
-  change: () => Promise<void>,
-  elapsed: number,
-) {
-  holdFormTimers();
-  try {
-    await change();
-    await userEvent(() => jest.advanceTimersByTime(elapsed));
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-  } finally {
-    jest.useRealTimers();
-  }
-}
+const push = () =>
+  gitView.handlePushRepo({
+    repoUsername: 'author',
+    repoPassword: 'token',
+    force: false,
+    destination: new URL(remoteUrl).origin,
+  });
 
-async function outcome() {
-  await saveClosedDialog();
-  return screen.getByText(/^Files Saved/).textContent;
+async function share() {
+  await saveVersion();
+  await act(push);
 }
-
-/** Closes the notices one by one, as only the first of the queue is shown. */
-async function takeNotices() {
-  const notices: (string | null | undefined)[] = [];
-  for (;;) {
-    const notice = document.querySelector<HTMLElement>('.MuiSnackbar-root');
-    if (!notice) return notices;
-    notices.push(notice.querySelector('.MuiAlert-message')?.textContent);
-    await click(within(notice).getByRole('button', { name: 'Close' }));
-  }
-}
-
 const nativeFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
 afterEach(() => {
   cleanup();
@@ -439,151 +341,23 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, 'fetch');
 });
 
-// Clicking Save moves the focus out of the form, which stores a pending change
-// of the options or the message at once, also before the form's own delay.
-// Leaving the form by keyboard from an info button skips this, so Save reads
-// what the form shows. A browser spec covers that route.
-
-describe('without a remote', () => {
-  beforeEach(() => createProject(false));
-
-  it('asks before losing an edited commit message when cancelling Save', async () => {
-    const dialog = await openSaveDialog();
-    const field = within(dialog).getByRole('textbox', {
-      name: 'Commit Message',
-    });
-    const value = 'Save for review';
-    await userEvent(() => fireEvent.change(field, { target: { value } }));
-    await userEvent(() => fireEvent.keyDown(field, { key: 'Escape' }));
-    const question = await screen.findByRole('dialog', {
-      name: 'Drop your changes?',
-    });
-    await click(within(question).getByRole('button', { name: 'Keep editing' }));
-    expect(field).toHaveProperty('value', value);
-    await click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await click(
-      within(
-        await screen.findByRole('dialog', { name: 'Drop your changes?' }),
-      ).getByRole('button', { name: 'Drop changes' }),
-    );
-    await until(() => openDialogs() === 0);
-  });
-
-  it('uses the slide list when the edit arrives after the dialog opens', async () => {
-    const dialog = await openSaveDialog(original);
-    const field = within(dialog).getByRole('textbox', {
-      name: 'Commit Message',
-    });
-    expect(field).toHaveProperty('value', '');
-    act(() => {
-      store.dispatch(saveSlideContent({ position: 0, content: draft }));
-    });
-    const message = `File: ${slide}, Operation: Edit`;
-    await waitFor(() => expect(field).toHaveProperty('value', message));
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await outcome();
-    expect(await subject()).toBe(message);
-    expect(await committed()).toBe(draft);
-  });
-
-  it('commits staged work when there are no slide edits to list', async () => {
-    const path = 'notes.md';
-    disk.writeFileSync(`${dir}/${path}`, 'Course notes');
-    await git.add({ fs: disk, dir, gitdir, filepath: path });
-    const dialog = await openSaveDialog(original);
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await outcome();
-    expect(await subject()).toBe('Save course');
-    expect(await fileAt(disk, gitdir, await head(), path)).toBe('Course notes');
-  });
-
-  it('uses the message the author typed when there are no slide edits to list', async () => {
-    const dialog = await openSaveDialog(original);
-    const field = within(dialog).getByRole('textbox', {
-      name: 'Commit Message',
-    });
-    const value = 'Save for review';
-    await saveAfter(
-      dialog,
-      () => userEvent(() => fireEvent.change(field, { target: { value } })),
-      100,
-    );
-    await outcome();
-    expect(await subject()).toBe(value);
-  });
-
-  it('keeps the dialog open when the author clears the slide list', async () => {
+it.each([true, false])(
+  'only stages local files with a remote set to %s',
+  async (withRemote) => {
+    await createProject(withRemote);
     const before = await head();
-    const dialog = await openSaveDialog();
-    const field = within(dialog).getByRole('textbox', {
-      name: 'Commit Message',
-    });
-    expect(field).toHaveProperty('value', `File: ${slide}, Operation: Edit`);
-    await saveAfter(
-      dialog,
-      () => userEvent(() => fireEvent.change(field, { target: { value: '' } })),
-      100,
-    );
-    const missing = /requires a "message" parameter/;
-    await saveEnded();
-    within(dialog).getByText(missing);
+    const sent = packs;
+    await save();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Saved')).toBeTruthy();
+    expect(written()).toBe(draft);
+    expect(await isStaged()).toBe(true);
     expect(await head()).toBe(before);
-
-    await click(
-      within(within(dialog).getByRole('alert')).getByRole('button', {
-        name: 'Close',
-      }),
-    );
-    expect(within(dialog).queryByText(missing)).toBeNull();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveEnded();
-    within(dialog).getByText(missing);
-    expect(await head()).toBe(before);
-  });
-
-  it.each([99, 100])(
-    'saves without a commit when Commit Changes is cleared %i ms before Save',
-    async (elapsed) => {
-      const before = await head();
-      const dialog = await openSaveDialog();
-      await saveAfter(
-        dialog,
-        () => click(option(dialog, 'shouldAutoCommit')),
-        elapsed,
-      );
-      expect(await outcome()).toBe('Files Saved Locally');
-      expect(written()).toBe(draft);
-      expect(await isStaged()).toBe(true);
-      expect(await head()).toBe(before);
-    },
-  );
-
-  it.each([99, 100])(
-    'commits the last character typed %i ms before Save',
-    async (elapsed) => {
-      const dialog = await openSaveDialog();
-      const field = within(dialog).getByRole('textbox', {
-        name: 'Commit Message',
-      });
-      const type = (value: string) =>
-        userEvent(() => fireEvent.change(field, { target: { value } }));
-      await saveAfter(
-        dialog,
-        async () => {
-          await userEvent(() => field.focus());
-          await type('Rewrite the introductio');
-          await userEvent(() => jest.advanceTimersByTime(100));
-          await type('Rewrite the introduction');
-        },
-        elapsed,
-      );
-      expect(await outcome()).toBe('Files Saved & Committed Locally');
-      expect(await subject()).toBe('Rewrite the introduction');
-      expect(await committed()).toBe(draft);
-    },
-  );
-});
-
+    expect(await committed()).toBe(original);
+    expect(packs).toBe(sent);
+    if (withRemote) expect(await remoteHead()).toBe(before);
+  },
+);
 describe('without a branch', () => {
   beforeEach(() => createProject(false, true));
 
@@ -595,11 +369,8 @@ describe('without a branch', () => {
         ),
       );
     const before = await head();
-    expect(await git.currentBranch({ fs: disk, gitdir })).toBeUndefined();
-    const dialog = await openSaveDialog();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    await saveVersion();
 
-    expect(await outcome()).toBe('Files Saved & Committed Locally');
     expect(await committed()).toBe(draft);
     const { commit } = await git.readCommit({
       fs: disk,
@@ -615,33 +386,13 @@ describe('without a branch', () => {
 describe('with a remote', () => {
   beforeEach(() => createProject(true));
 
-  it.each([99, 100])(
-    'commits without pushing when Push to Remote is cleared %i ms before Save',
-    async (elapsed) => {
-      const before = await remoteHead();
-      const dialog = await openSaveDialog();
-      await saveAfter(
-        dialog,
-        () => click(option(dialog, 'shouldAutoPush')),
-        elapsed,
-      );
-      expect(await outcome()).toBe('Files Saved & Committed Locally');
-      expect(await committed()).toBe(draft);
-      expect(await remoteHead()).toBe(before);
-    },
-  );
-
-  it('pushes the edit when Commit and Push are both chosen', async () => {
-    const dialog = await openSaveDialog();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await outcome()).toBe('Files Saved, Committed & Pushed to Remote');
+  it('shares the edit only after an explicit commit and push', async () => {
+    await share();
     expect(await remoteHead()).toBe(await head());
     expect(await pushed()).toBe(draft);
   });
-
-  it('names the saved files before the steps skipped after a staging refusal', async () => {
+  it('distinguishes a staging refusal from a failed write', async () => {
     const before = await remoteHead();
-    const dialog = await openSaveDialog();
     const write = disk.promises.writeFile.bind(disk.promises);
     jest
       .spyOn(disk.promises, 'writeFile')
@@ -649,20 +400,17 @@ describe('with a remote', () => {
         if (args[0] === gitdir + '/index') throw new Error('Write denied');
         return write(...args);
       });
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveEnded();
-    const alert = within(dialog).getByRole('alert');
+
+    await save();
+    expect((await screen.findByRole('dialog')).textContent).toMatch(
+      /Your files are saved, but not staged in Git/i,
+    );
     expect(written()).toBe(draft);
     expect(await head()).toBe(before);
     expect(await remoteHead()).toBe(before);
-    expect(alert.textContent).toMatch(
-      /^Your files are saved, but not staged in Git.*Commit did not run.*Push did not run/i,
-    );
   });
-
-  it('keeps the save and tells the author that a refused commit stopped the push', async () => {
+  it('keeps the saved edit when a commit is refused', async () => {
     const before = await remoteHead();
-    const dialog = await openSaveDialog();
     const write = disk.promises.writeFile.bind(disk.promises);
     jest
       .spyOn(disk.promises, 'writeFile')
@@ -671,17 +419,13 @@ describe('with a remote', () => {
           throw new Error('Write denied');
         return write(...args);
       });
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveEnded();
-    const alert = within(dialog).getByRole('alert');
+
+    await expect(saveVersion()).rejects.toThrow();
+    expect(await isStaged()).toBe(true);
     expect(written()).toBe(draft);
     expect(await head()).toBe(before);
     expect(await remoteHead()).toBe(before);
-    expect(alert.textContent).toMatch(
-      /saved and staged.*confirm the commit.*push did not run/i,
-    );
   });
-
   it('names the completed work when the remote refuses a push', async () => {
     const before = await remoteHead();
     Object.defineProperty(globalThis, 'fetch', {
@@ -692,20 +436,17 @@ describe('with a remote', () => {
         statusText: 'Forbidden',
       }),
     });
-    const dialog = await openSaveDialog();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveEnded();
-    const alert = within(dialog).getByRole('alert');
+
+    await saveVersion();
+    await act(async () => {
+      await expect(push()).rejects.toThrow(/authorization has failed/i);
+    });
     expect(await committed()).toBe(draft);
     expect(await remoteHead()).toBe(before);
-    expect(alert.textContent).toMatch(
-      /saved and committed locally.*authorization has failed/i,
-    );
   });
 
   it('reports delivery when only the local tracking write fails', async () => {
     const before = await remoteHead();
-    const dialog = await openSaveDialog();
     const write = disk.promises.writeFile.bind(disk.promises);
     jest
       .spyOn(disk.promises, 'writeFile')
@@ -714,9 +455,10 @@ describe('with a remote', () => {
           throw new Error('Write denied');
         return write(...args);
       });
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveClosedDialog();
-    screen.getByText(/Pushed.*couldn't check/i);
+
+    await share();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await screen.findByText(/Pushed.*couldn't check/i);
     expect(await pushed()).toBe(draft);
     expect(
       await git.resolveRef({
@@ -733,10 +475,7 @@ describe('with a remote', () => {
   });
 
   it('keeps the times of the save and push when status is checked again', async () => {
-    const dialog = await openSaveDialog();
-    expect(gitView.readProjectFacts().unsaved).toMatchObject({ value: true });
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await outcome();
+    await share();
     const facts = gitView.readProjectFacts();
     expect(facts).toMatchObject({
       saved: {
@@ -767,9 +506,7 @@ describe('with a remote', () => {
         url: 'https://git.example.org/review.git',
       });
       await git.setConfig({ ...project, path, value: 'review' });
-      const dialog = await openSaveDialog();
-      await click(within(dialog).getByRole('button', { name: 'Save' }));
-      expect(await outcome()).toBe('Files Saved, Committed & Pushed to Remote');
+      await share();
       // The simulated network answers only for the address of origin.
       expect(await remoteHead()).toBe(await head());
       expect(gitView.unpushedCommits).toBe(0);
@@ -794,12 +531,7 @@ describe('with a remote', () => {
     expect(gitView.unpushedCommits).toBeNull();
     expect(gitView.canPush).toBe(true);
 
-    const dialog = await openSaveDialog();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await outcome();
-    expect(await takeNotices()).toEqual([
-      'Files Saved, Committed & Pushed to Remote',
-    ]);
+    await share();
     expect(await remoteHead()).toBe(await head());
     const { pushed: proof } = gitView.readProjectFacts();
     expect(proof).toMatchObject({ kind: 'known', value: true });
@@ -816,15 +548,13 @@ describe('with a remote', () => {
         throw new TypeError('Failed to fetch');
       },
     });
-    const dialog = await openSaveDialog();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveEnded();
-    const alert = within(dialog).getByRole('alert');
+
+    await saveVersion();
+    await act(async () => {
+      await expect(push()).rejects.toThrow(/couldn't confirm.*push/i);
+    });
     expect(await committed()).toBe(draft);
     expect(await remoteHead()).toBe(before);
-    expect(alert.textContent).toMatch(
-      /saved and committed locally.*couldn't confirm.*push/i,
-    );
   });
 
   it('pushes again after the connection was cut behind an accepted push', async () => {
@@ -836,14 +566,12 @@ describe('with a remote', () => {
         return reply;
       },
     });
-    const dialog = await openSaveDialog();
-    await click(within(dialog).getByRole('button', { name: 'Save' }));
-    await saveEnded();
-    const alert = within(dialog).getByRole('alert');
+
+    await saveVersion();
+    await act(async () => {
+      await expect(push()).rejects.toThrow(/couldn't confirm.*push/i);
+    });
     expect(await pushed()).toBe(draft);
-    expect(alert.textContent).toMatch(
-      /saved and committed locally.*couldn't confirm the push/i,
-    );
     expect(gitView.unpushedCommits).toBe(1);
     expect(gitView.canPush).toBe(true);
 
@@ -872,55 +600,10 @@ describe('with a remote', () => {
         return reply;
       },
     });
-    act(() => {
-      store.dispatch(saveSlideContent({ position: 0, content: draft }));
-      store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
-      lessons.addEditor({ current: null, getUnsavedFields: () => [undefined] });
-    });
-    act(() => prompts.promptNavAway(ViewModeEnum.GitEditor));
-    await saveDialogOpened();
-    await click(screen.getByRole('button', { name: 'Save' }));
-    await saveClosedDialog();
+    await share();
     expect(gitView.isStatusStale).toBe(true);
     expect(await pushed()).toBe(draft);
-    expect(await takeNotices()).toEqual([
-      "Files Saved, Committed & Pushed to Remote. Couldn't check the Git status. Read Status Again in Source Control. A field on the slide has a change that is not saved.",
-    ]);
-
-    await act(() =>
-      gitView.handlePushRepo({
-        repoUsername: 'author',
-        repoPassword: 'token',
-        force: false,
-        destination: new URL(remoteUrl).origin,
-      }),
-    );
-    expect(await takeNotices()).toEqual([
-      "Pushed to the remote. Couldn't check the Git status. Read Status Again in Source Control.",
-    ]);
-  });
-
-  describe('when only Push to Remote is chosen', () => {
-    let message: string | null;
-    beforeEach(async () => {
-      const before = await head();
-      const dialog = await openSaveDialog();
-      await saveAfter(
-        dialog,
-        () => click(option(dialog, 'shouldAutoCommit')),
-        100,
-      );
-      message = await outcome();
-      expect(await isStaged()).toBe(true);
-      expect(await head()).toBe(before);
-      expect(await pushed()).toBe(original);
-    });
-
-    it('says that the edits stayed local', () => {
-      expect(message).toBe(
-        'Files Saved Locally. Only earlier commits were pushed. These edits are not committed',
-      );
-    });
+    expect(gitView.readProjectFacts().pushed).toMatchObject({ value: true });
   });
 });
 

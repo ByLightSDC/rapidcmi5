@@ -416,7 +416,7 @@ const readCommitted = async (filepath: string) => {
   );
 };
 
-describe('saving with a commit on desktop', () => {
+describe('desktop commits limited to files staged by the editor', () => {
   const save = () =>
     git.handleCommit({ ...author, commitMessage: 'Save' }, 'save');
   const draft = ['draft.txt', 0, 0, 3];

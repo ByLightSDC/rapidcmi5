@@ -85,11 +85,6 @@ export const useGitOperations = (
     remoteRepoUrl: '',
   });
 
-  const readLeftOut = useCallback(
-    async () => gitOperator.readLeftOut(getRepoAccess(repoAccessObject)),
-    [gitOperator, repoAccessObject],
-  );
-
   const revertFile = async (filepath: string) => {
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
     await gitOperator.revertFileToHEAD(r, filepath);
@@ -331,7 +326,6 @@ export const useGitOperations = (
     gitCommitReset,
     setConfig,
     currentGitConfig,
-    readLeftOut,
     stageFile,
     unStageFile,
     unstageFiles,

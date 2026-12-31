@@ -2051,7 +2051,15 @@ describe('pulling on desktop', () => {
       fs.writeFileSync(path.join(dir, slide), 'Both texts');
       runGit('add', slide);
 
-      expect(await handler.readLeftOut(project)).toEqual({ leftOut: [slide] });
+      expect(
+        await handler.gitCommit(
+          project,
+          'Save',
+          author.name,
+          author.email,
+          'save',
+        ),
+      ).toMatchObject({ leftOut: [slide] });
     });
 
     it('is finished when its own note cannot be removed', async () => {

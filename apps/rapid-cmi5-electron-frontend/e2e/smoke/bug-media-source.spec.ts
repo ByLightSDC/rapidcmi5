@@ -1,4 +1,4 @@
-import { chooseMoreTool } from '../screens';
+import { saveCourse, chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import {
   createFirstCourse,
@@ -23,11 +23,8 @@ async function editAndSave(page: Page, word: string, added: string) {
   await page.keyboard.type(added);
   await page.clock.fastForward(1_500);
   await expect(button(page, 'Save Files')).toBeEnabled();
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(button(page, 'Save Files')).toBeDisabled();
   const saved = await readProjectFile(page, slidePath);
   if (saved === null) throw new Error(`${slidePath} is missing.`);

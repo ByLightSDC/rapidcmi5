@@ -219,7 +219,7 @@ async function openProject(
   return settleOpening(window, expect);
 }
 
-/** Edits the open slide and saves it through the Save Files dialog. */
+/** Edits the open slide and saves it before any requested commit. */
 async function save(window: Page, scenario: Scenario) {
   await expect(
     window.getByRole('treeitem', { name: /^Opening / }),
@@ -232,26 +232,25 @@ async function save(window: Page, scenario: Scenario) {
     .first()
     .fill(new TextDecoder().decode(scenario.written[fixturePaths.firstSlide]));
   await window.getByRole('button', { name: 'Save Files', exact: true }).click();
-  // The dialog hands its fields to the save 100 ms after a change, so the
-  // window's clock stops while the box is set and then moves past that pause.
-  // It starts a minute ahead, so that it is never in the past, and the time
-  // the window reads stays fixed.
-  await window.clock.pauseAt(Date.parse(saveTime) + 60_000);
-  await window
-    .getByRole('dialog')
-    .getByRole('checkbox')
-    .setChecked(scenario.commits);
-  await window.clock.runFor(400);
-  await window.clock.resume();
-  await window
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Save', exact: true })
-    .click();
+  if (!scenario.commits) return;
+  const saved = window.getByText('Saved', { exact: true });
+  await expect(saved.or(window.getByRole('dialog')).first()).toBeVisible();
+  if (!(await saved.isVisible())) return;
+  await window.getByRole('button', { name: /^Changes/ }).click();
+  await window.getByRole('button', { name: 'Commit', exact: true }).click();
+  const dialog = window.getByRole('dialog');
+  await dialog
+    .getByRole('textbox', { name: 'Commit Message' })
+    .fill('Save the slide');
+  await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
 }
 
 /** What the window told the author once the save settled. */
-async function receipt(window: Page): Promise<SaveReceipt> {
-  const saved = window.getByText(/^Files Saved/);
+async function receipt(window: Page, scenario: Scenario): Promise<SaveReceipt> {
+  const saved = window.getByText(
+    scenario.commits ? 'Changes committed' : 'Saved',
+    { exact: true },
+  );
   const failed = window
     .getByRole('dialog')
     .getByRole('alert')
@@ -314,12 +313,16 @@ async function runScenario(
       unique: uniquePart,
       ignored: ownerRecord,
     });
-    await save(window, scenario);
+    try {
+      await save(window, scenario);
+    } catch (error) {
+      if (injection?.how !== 'kill' || !window.isClosed()) throw error;
+    }
     let saved: SaveReceipt | null = null;
     if (injection?.how === 'kill') {
       await exited;
     } else {
-      saved = await receipt(window);
+      saved = await receipt(window, scenario);
       await closeWithoutSaving(app);
     }
     const signal = await exited;

@@ -92,9 +92,11 @@ test('Export saves appearance before building and retries a failed write with th
   await createFirstCourse(page);
   await richText(page).press('Control+End');
   await page.keyboard.type('Clouds above the shore');
-  await expect(await saveFiles(page)).toBeHidden();
   await publishFromOutline(page);
   await fileName(page).fill('Tides');
+  expect(await readProjectFile(page, slidePath(1))).toContain(
+    'Clouds above the shore',
+  );
   await openAppearance(page);
   await choice(page, 'Content Width', 'S').click();
   await choice(page, 'Block Padding', 'M').click();
@@ -142,7 +144,7 @@ test('Export saves appearance before building and retries a failed write with th
   ).toContain('Clouds above the shore');
 });
 
-test('Cancel leaves appearance for Save Files while the slide stays in Preview', async ({
+test('Cancel leaves appearance for Save while the slide stays in Preview', async ({
   page,
 }) => {
   await createFirstCourse(page);

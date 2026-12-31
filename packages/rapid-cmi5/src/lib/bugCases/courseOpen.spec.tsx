@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext } from 'react';
 import { Provider } from 'react-redux';
 import { ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
@@ -10,7 +10,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { commonAppReducer, lightTheme } from '@rapid-cmi5/ui';
+import { commonAppReducer, lightTheme, setModal } from '@rapid-cmi5/ui';
 import { createFsFromVolume, Volume } from 'memfs';
 
 import courseBuilder, {
@@ -29,10 +29,10 @@ import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { courseLoadingMessage } from '../services/course/messages';
-import { SaveCourseForm } from '../design-tools/course-builder/modals/courses/SaveCourseForm';
-import { RC5Context, RC5ContextProvider } from '../state/course/RC5Context';
+import { CourseSave } from '../app/CourseSave';
+import { RC5ContextProvider } from '../state/course/RC5Context';
 import { useCourseData } from '../state/course/useCourseData';
-import { saveCourseFileModalId } from '../state/dialogs/constants';
+import { discardCourseModalId } from '../state/dialogs/constants';
 
 const repo = { repoName: 'training', fileSystemType: fsType.inBrowser };
 const root = '/inBrowser/training/';
@@ -370,32 +370,18 @@ describe('a save fails during startup', () => {
 
 describe('discarding a draft', () => {
   async function discard(denied?: string) {
-    function Dialog() {
-      const [open, setOpen] = useState(true);
-      const close = () => setOpen(false);
-      return open ? (
-        <ThemeProvider theme={lightTheme}>
-          <SaveCourseForm
-            defaultData={{
-              commit: {
-                authorName: '',
-                authorEmail: '',
-                commitMessage: 'Save',
-              },
-              push: { repoUsername: '', repoPassword: '', force: false },
-              shouldAutoCommit: false,
-              shouldAutoPush: false,
-            }}
-            modalObj={{ type: saveCourseFileModalId, id: null, name: null }}
-            handleCloseModal={close}
-            handleModalAction={close}
-          />
-        </ThemeProvider>
-      ) : null;
-    }
-    mount(<Dialog />);
+    mount(
+      <ThemeProvider theme={lightTheme}>
+        <CourseSave />
+      </ThemeProvider>,
+    );
     await ready('alpha');
     edit();
+    act(() => {
+      store.dispatch(
+        setModal({ type: discardCourseModalId, id: null, name: null }),
+      );
+    });
     const { promises } = disk;
     const read = promises.readFile.bind(promises);
     let refused = false;

@@ -1,6 +1,6 @@
+import { waitForCourseSave, chooseMoreTool } from '../screens';
 import { chooseBlockWidth } from './support/properties';
 
-import { chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { openProject, readProjectFile } from './support/project';
 import { block, field, openBlock, openSettings, stored } from './support/quiz';
@@ -184,8 +184,7 @@ for (const way of ['Save Files', 'a switch to Markdown'] as const) {
         await saveButton(page).click();
         await page.clock.resume();
         const dialog = page.getByRole('dialog');
-        await dialog.getByRole('checkbox').uncheck();
-        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        await waitForCourseSave(page);
         await expect(dialog).toBeHidden();
         return (await readProjectFile(page, slidePath(1))) ?? '';
       }
@@ -422,8 +421,7 @@ for (const destination of [
       case 'Ctrl+S': {
         await page.keyboard.press('ControlOrMeta+s');
         const dialog = page.getByRole('dialog');
-        await dialog.getByRole('checkbox').uncheck({ timeout: 5000 });
-        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        await waitForCourseSave(page);
         await expect(dialog).toBeHidden();
         break;
       }

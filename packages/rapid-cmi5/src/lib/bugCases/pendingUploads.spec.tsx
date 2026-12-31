@@ -684,28 +684,16 @@ describe('in a slide of a saved course', () => {
     return { started, release };
   }
 
-  /** Saves without a commit in the save dialog. */
-  async function confirmSave() {
-    const option = '[role="dialog"] input[name="shouldAutoCommit"]';
-    // Another dialog is open while the app reads where the project goes.
-    await waitUntil(() =>
-      expect(document.querySelector(option)).not.toBeNull(),
+  const saved = () =>
+    waitUntil(() =>
+      expect(document.querySelector('[aria-label="Saving"]')).toBeNull(),
     );
-    const commit = find(option, HTMLInputElement);
-    if (commit.checked) await click(commit);
-    await clickInDialog('Save');
-    await waitUntil(() => expect(dialog()).toBeNull());
-  }
 
-  /** Saves for as long as the editor offers it to the author. */
   async function saveWhileOffered() {
     for (let saves = 0; saves < 3; saves++) {
-      if (!dialog()) {
-        if (saveButton().disabled) return;
-        await click(saveButton());
-        await waitUntil(() => expect(dialog()).not.toBeNull());
-      }
-      await confirmSave();
+      await saved();
+      if (saveButton().disabled) return;
+      await click(saveButton());
     }
     throw new Error('The editor still offers to save after three saves');
   }
@@ -717,7 +705,7 @@ describe('in a slide of a saved course', () => {
     return JSON.parse(block[1]).files;
   }
 
-  describe.each(['while the save dialog is open', 'after the save'])(
+  describe.each(['during the save', 'after the save'])(
     'a download that is still uploading at Save Files and ends %s',
     (end) => {
       let downloads: DownloadFileData[];
@@ -739,7 +727,7 @@ describe('in a slide of a saved course', () => {
           await chooseGuide();
           await waitUntil(() => expect(upload.started).toHaveLength(1));
           await click(saveButton());
-          if (end === 'after the save' && dialog()) await confirmSave();
+          if (end === 'after the save') await saved();
 
           await run(() => upload.release());
           // The form puts the file into the slide a second after the upload,

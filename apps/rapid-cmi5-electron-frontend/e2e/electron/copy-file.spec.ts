@@ -1,3 +1,4 @@
+import { saveCourse, courseInFolder, showTool } from '../screens';
 import { firstEditor } from '../../../rapid-cmi5-electron/e2e/first-editor';
 import {
   test as base,
@@ -17,15 +18,11 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import {
-  clickModalButton,
   createRepo,
   electronTestArgs,
   electronTestEnv,
-  openSaveModal,
   selectRecentRepo,
-  uncheckAutoCommit,
 } from '../e2e-utils.';
-import { courseInFolder, showTool } from '../screens';
 
 const project = 'e2e-copy';
 
@@ -239,9 +236,7 @@ test('the copy of a course is listed at once and saved in its own folder', async
   await editor.click();
   await window.keyboard.press('ControlOrMeta+End');
   await window.keyboard.type(' and new text');
-  await openSaveModal(window);
-  await uncheckAutoCommit(window);
-  await clickModalButton(window, 'Save');
+  await saveCourse(window);
 
   await expect
     .poll(() => read('target/field/map/start.md'))

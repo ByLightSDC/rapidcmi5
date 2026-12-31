@@ -1,11 +1,12 @@
-import { expect, Page, test } from './support/test';
 import {
+  saveCourse,
   chooseMoreTool,
   startNewCourse,
   openCourseOptions,
   createProject as submitProject,
   openRecent,
 } from '../screens';
+import { expect, Page, test } from './support/test';
 
 /** Makes the project with this course, which is then open. */
 async function createProject(page: Page, course: string) {
@@ -55,11 +56,8 @@ async function saveFirstCourse(page: Page) {
   await page
     .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(editor(page)).toContainText('Map reading');
 }
 

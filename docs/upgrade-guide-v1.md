@@ -53,9 +53,8 @@ A lesson that you rename now keeps its id, so its learners keep their credit. Th
 
 ### Saving and Git
 
-- A save on the desktop or in a picked folder commits only what the editor saved, renamed, moved or deleted. Other staged
-  files stay staged, and the Save window names them. To take one in, tick it in **Source Control**.
-- **Files that were staged before you upgraded stay out of your first save commit.** They are named.
+- **Save** and Ctrl+S write your course files at once. Saving never commits or shares your work.
+- Review the files in **Changes** before you commit. Files staged before the upgrade can still be staged.
 - Every commit takes what is staged and shown. A file edited after it was staged is shown as changed.
 - A pull where both sides changed the same thing waits in **Changes** until you decide.
 - A course with unsaved text is not read again or replaced until you save or discard it.

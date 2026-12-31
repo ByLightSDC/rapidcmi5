@@ -1,20 +1,17 @@
-import { test, expect, Page } from './support/test';
 import {
+  saveCourse,
   chooseMoreTool,
   createProject,
   enableDeveloperTools,
   openRecent,
   showTool,
 } from '../screens';
+import { test, expect, Page } from './support/test';
 import {
-  clickModalButton,
   createCourse,
   createLesson,
   navigateToCodeEditor,
-  openSaveModal,
   selectFirstTreeNodeInDesigner,
-  uncheckAutoCommit,
-  waitForModalToClose,
 } from '../e2e-utils.';
 
 // The folder of the author stands in the private file system of the browser. It
@@ -55,9 +52,8 @@ async function writeAndSave(page: Page, text: string) {
     .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
   await expect(saveButton(page)).toBeEnabled();
-  await saveButton(page).click();
+  await saveCourse(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -105,7 +101,7 @@ test('the first course of a new local project is saved to its folder', async ({
   });
 });
 
-test('opening Git right after an edit of the first course asks to save it', async ({
+test('opening Git right after an edit of the first course saves it', async ({
   page,
 }) => {
   const text = 'Text typed just before Git';
@@ -126,11 +122,7 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   await expect(saveButton(page)).toBeEnabled();
 
   await showTool(page, 'git');
-  await expect(
-    dialog.getByRole('heading', { name: 'Save Changes First?' }),
-  ).toBeVisible();
   await page.clock.resume();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('git-editor')).toBeVisible();
   expect(await slideOnDisk(page)).toContain(text);
@@ -145,26 +137,17 @@ test('opening Git right after an edit of the first course asks to save it', asyn
   await expect(dialog).toBeHidden();
 });
 
-test('a save of a new slide can be cancelled and then made without a commit', async ({
-  page,
-}) => {
+test('a save of a new slide finishes without a commit', async ({ page }) => {
   await createFirstCourse(page);
   await createCourse(page, 'test-course', 'https://test-course', 'test');
   await addSlide(page);
 
-  await openSaveModal(page);
-  await clickModalButton(page, 'Cancel');
-  await waitForModalToClose(page);
-  await expect(saveButton(page)).toBeEnabled();
-
-  await openSaveModal(page);
-  await uncheckAutoCommit(page);
-  await clickModalButton(page, 'Save');
-  await waitForModalToClose(page);
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(saveButton(page)).toBeDisabled();
 });
 
-test('opening the files with a new slide asks to save it, and can be cancelled', async ({
+test('opening the files with a new slide saves it automatically', async ({
   page,
 }) => {
   const dialog = page.getByRole('dialog');
@@ -172,16 +155,7 @@ test('opening the files with a new slide asks to save it, and can be cancelled',
   await addSlide(page);
 
   await navigateToCodeEditor(page);
-  await expect(dialog).toBeVisible();
-  await clickModalButton(page, 'Cancel');
-  await waitForModalToClose(page);
-  await expect(page.getByTestId('file-drawer')).toBeHidden();
-
-  await navigateToCodeEditor(page);
-  await expect(dialog).toBeVisible();
-  await uncheckAutoCommit(page);
-  await clickModalButton(page, 'Save');
-  await waitForModalToClose(page);
+  await expect(dialog).toBeHidden();
   await expect(page.getByTestId('file-drawer')).toBeVisible();
 });
 

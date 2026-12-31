@@ -42,8 +42,6 @@ import {
   markOtherText,
   markOtherTextOf,
   forgetCommitted,
-  type LeftOut,
-  readLeftOut,
   readReview,
   stageInCopy,
   type Reviewed,
@@ -1438,11 +1436,6 @@ export class ElectronFsHandler {
   async isInMerge(p: string): Promise<boolean> {
     const project = this.pullProject(await this.getGitProjectPath(p));
     return (await readOpenMerge(project)).length > 0;
-  }
-
-  /** The staged files that a commit of a save would leave out now. */
-  async readLeftOut(p: string): Promise<LeftOut> {
-    return readLeftOut(this.commitProject(await this.getGitProjectPath(p)));
   }
 
   /** The files that have to be fixed and staged before a merge is finished. */

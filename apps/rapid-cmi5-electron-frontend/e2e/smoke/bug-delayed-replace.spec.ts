@@ -1,4 +1,4 @@
-import { chooseMoreTool } from '../screens';
+import { saveCourse, chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse, readProjectFile } from './support/project';
 
@@ -11,11 +11,8 @@ function editor(page: Page) {
 }
 
 async function save(page: Page) {
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 

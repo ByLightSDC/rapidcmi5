@@ -71,10 +71,6 @@ jest.mock('../../../state/session/usePublishActions', () => ({
 }));
 jest.mock('../../course-builder/modals/git/SelectGitDialogs', () => () => null);
 jest.mock(
-  '../../course-builder/modals/courses/SaveCourseForm',
-  () => () => null,
-);
-jest.mock(
   '../../course-builder/selectors/CourseSelector',
   () =>
     ({ onSelect }: { onSelect: (coursePath: string) => void }) => (
@@ -582,20 +578,14 @@ describe('a project with a field whose text its block refuses', () => {
     unsavedFields = [];
     await (await acquireWriter('browser-store')).release();
   });
-  const refusal =
-    /^The field "Author Name" has a change that is not saved\. .*lost when you leave\.$/;
-
   it('asks each time before a lost project is left', async () => {
     await run(() => fs.acquireStore('browser-store'));
     await run(() => writerLease('browser-store')?.lose());
     for (let asked = 0; asked < 2; asked += 1) {
       await clickText('Go to Repo Selector');
-      expect(modal().meta).toMatchObject({
-        title: 'Leave Without Saving?',
-        message: expect.stringMatching(refusal),
-      });
+      expect(screen.getByText('Save your changes?')).toBeTruthy();
       expect(editor().viewMode).toBe(ViewModeEnum.Designer);
-      await clickText('Stay');
+      await clickText('Cancel');
     }
     unsavedFields = [];
     await clickText('Go to Repo Selector');
@@ -610,7 +600,7 @@ describe('a project with a field whose text its block refuses', () => {
       await clickText(way);
       expect(modal()).toMatchObject({
         type: saveCourseFileModalId,
-        meta: { title: 'Save Changes First?' },
+        meta: { notify: 'navigate' },
       });
       expect(editor().viewMode).toBe(ViewModeEnum.Designer);
     },
@@ -666,7 +656,7 @@ describe('a slide that is left within a second of typing', () => {
     expect(editor().dirtyDisplay).toBe(0);
     await leave();
 
-    expect(modal().meta?.title).toBe('Save Changes First?');
+    expect(modal().meta?.notify).toBeTruthy();
     expect(slides()[0].content).toBe('typed text');
     expect(selected()).toBe('alpha');
   });

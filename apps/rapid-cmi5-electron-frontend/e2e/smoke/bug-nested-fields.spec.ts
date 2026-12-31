@@ -1,11 +1,16 @@
 import { openBlockActions } from './support/properties';
+import {
+  saveCourse,
+  chooseMoreTool,
+  recentProjects,
+  toRecentProjects,
+} from '../screens';
 import { expect, Locator, Page, test } from './support/test';
 import {
   createFirstCourse,
   openProject,
   readProjectFile,
 } from './support/project';
-import { chooseMoreTool, recentProjects, toRecentProjects } from '../screens';
 
 // Each case edits a field inside a block on the first slide of a new course
 // in a picked folder, so the saved slide can be read back from that folder.
@@ -64,11 +69,8 @@ async function readSource(page: Page) {
 
 async function save(page: Page) {
   await expect(button(page, 'Save Files')).toBeEnabled();
-  await button(page, 'Save Files').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await saveCourse(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(button(page, 'Save Files')).toBeDisabled();
 }
 
@@ -173,7 +175,7 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await edit();
     await openAndCloseBlockTypeMenu(page);
     await toRecentProjects(page);
-    const warning = page.getByText('Save Changes First?');
+    const warning = page.getByText('Save your changes?');
     await expect(warning.or(recentProjects(page))).toBeVisible();
     return warning.isVisible();
   }

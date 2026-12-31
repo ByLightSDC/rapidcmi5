@@ -1,5 +1,5 @@
+import { waitForCourseSave, openSettingsItem, openTutorial } from '../screens';
 import { test, expect, Page } from './support/test';
-import { openSettingsItem, openTutorial } from '../screens';
 
 // A fresh browser context starts from an empty sandbox. The page clock only
 // moves by hand once the sandbox is open, so Clear Data is confirmed 800 ms
@@ -66,11 +66,7 @@ test('Clear Data keeps an edit that is not saved yet', async ({ page }) => {
 
   await saveButton(page).click();
   const dialog = page.getByRole('dialog');
-  await expect(
-    dialog.getByRole('heading', { name: 'Save Course?' }),
-  ).toBeVisible();
-  await dialog.getByRole('checkbox').uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await waitForCourseSave(page);
   await page.clock.runFor(400);
   await expect(dialog).toBeHidden();
 

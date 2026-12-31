@@ -176,7 +176,7 @@ const expectRefusal = async (action: () => Promise<unknown>, text: string) => {
 
 const save = () => lessonActions.saveCourseFile();
 
-/** Discards in the way that the save form does. */
+/** Discards as the course menu does. */
 const discard = () =>
   act(async () => {
     await lessonActions.discardLessonChanges();
@@ -855,7 +855,7 @@ describe('saving a file in Project Files', () => {
     typeText('slide edit');
     await expectRefusal(
       () => project.handleUpdateFile(path, 'file edit'),
-      'Copy your file text, then choose Discard when returning to the Visual Designer. Save or discard your slide changes before pasting the text back into Project Files.',
+      'Copy your file text, then return to the course and discard the changes to the open file. Save your slide changes or choose Discard unsaved changes in the course menu. Then paste the text back in Project Files.',
     );
     expect(shownTexts()[1]).toBe('slide edit');
     await edit('voyages/other/start.md', 'outside');
