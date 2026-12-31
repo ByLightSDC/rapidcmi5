@@ -326,7 +326,7 @@ function removeRow(fieldName: string) {
   const deletes = () =>
     Array.from(
       row?.querySelectorAll(
-        '[aria-label="Delete Item From Array"], [aria-label^="Remove option"]',
+        '[aria-label="Remove Answers"], [aria-label^="Remove option"]',
       ) ?? [],
     );
   while (row && deletes().length !== 1) row = row.parentElement;
@@ -351,7 +351,7 @@ const edits = {
   },
   // The selected button identifies the new mode before autosave runs.
   scenario: {
-    remove: () => clickLabel('Select Team Exercise'),
+    remove: () => clickLabel('Select Team'),
     removed: () => find('#scenario-type-team-selected'),
   },
 };
@@ -478,7 +478,7 @@ async function openFormsSlide(anotherCourse = false) {
   await waitUntil(() => {
     find(`[name="${option(2)}"]`);
     find('[name="files[1].name"]');
-    find('[aria-label="Select Team Exercise"]');
+    find('[aria-label="Select Team"]');
   });
 }
 

@@ -16,6 +16,7 @@ import {
   defaultQuestion,
   defaultQuizContent,
   FormCrudType,
+  showActivityErrors,
   lightTheme,
 } from '@rapid-cmi5/ui';
 import {
@@ -186,6 +187,7 @@ describe('QuizForm correct option rule', () => {
   it('shows an error for a graded question with no correct option', async () => {
     await renderQuiz({ questions: [optionsQuestion(false)] });
 
+    await act(async () => showActivityErrors());
     expect(screen.getByText(noCorrectOption)).toBeTruthy();
   });
 
@@ -213,6 +215,7 @@ describe('QuizForm correct option rule', () => {
     });
 
     expect(optionField(1, 'correct')).toBeTruthy();
+    await act(async () => showActivityErrors());
     expect(screen.getByText(noCorrectOption)).toBeTruthy();
   });
 
@@ -227,27 +230,31 @@ describe('QuizForm correct option rule', () => {
     expect(screen.queryByText(noCorrectOption)).toBeNull();
 
     await clickSecondOption();
+    expect(screen.queryByText(noCorrectOption)).toBeNull();
+    fireEvent.blur(optionField(1, 'correct'));
     expect(screen.getByText(noCorrectOption)).toBeTruthy();
   });
 
   it('still marks an option that has no text', async () => {
     await renderQuiz({ questions: [optionsQuestion(false, {}, '')] });
 
+    fireEvent.blur(optionField(1, 'text'));
     expect(optionField(1, 'text').getAttribute('aria-invalid')).toBe('true');
   });
 });
 
 describe('QuizForm malformed option list', () => {
   it.each([
-    ['an empty string', '', 'You must specify at least one'],
-    ['null', null, 'You must specify at least one'],
-    ['text', 'One', 'You must specify at least one'],
-    ['a number', 5, 'You must specify at least one'],
+    ['an empty string', '', 'Add an option'],
+    ['null', null, 'Add an option'],
+    ['text', 'One', 'Add an option'],
+    ['a number', 5, 'Add an option'],
   ])(
     'opens a question whose options are %s and shows an error',
     async (_name, options, error) => {
       await renderQuiz({ questions: [optionsQuestion(true, { options })] });
 
+      await act(async () => showActivityErrors());
       expect(screen.getByText(/^Options \*/)).toBeTruthy();
       expect(screen.getByText(error)).toBeTruthy();
     },
@@ -265,6 +272,7 @@ describe('QuizForm malformed option list', () => {
       ],
     });
 
+    await act(async () => showActivityErrors());
     expect(optionField(0, 'text').getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Field is required')).toBeTruthy();
   });
@@ -278,13 +286,14 @@ describe('QuizForm malformed option list', () => {
       ],
     });
 
+    await act(async () => showActivityErrors());
     expect(optionField(0, 'text').getAttribute('aria-invalid')).toBe('true');
     expect(optionField(1, 'text').getAttribute('aria-invalid')).toBe('false');
   });
 });
 
 describe('QuizForm question list', () => {
-  const noQuestions = 'You must specify at least one';
+  const noQuestions = 'Add a question to get started.';
   const addQuestion = () =>
     screen.getByRole<HTMLButtonElement>('button', { name: 'Add question' });
 
@@ -295,6 +304,16 @@ describe('QuizForm question list', () => {
     await renderQuiz({ questions });
 
     expect(screen.getByText(noQuestions)).toBeTruthy();
+  });
+
+  it('shows an empty quiz as a hint until the author submits it', async () => {
+    await renderQuiz({ questions: [] });
+    expect(screen.queryByText('You must specify at least one')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId('form'));
+    });
+    expect(screen.getByRole('alert').textContent).toContain('Add a question');
   });
 
   it('stops asking once a question is added', async () => {
@@ -311,6 +330,7 @@ describe('QuizForm question list', () => {
 
   it('can add a question while another one has an error', async () => {
     await renderQuiz({ questions: [defaultQuestion] });
+    await act(async () => showActivityErrors());
     expect(screen.getByText('Field is required')).toBeTruthy();
 
     expect(addQuestion().disabled).toBe(false);
@@ -436,9 +456,10 @@ describe.each<[QuizVarations, string]>([
   });
 
   it.each([{ passingScore: 101 }, { moveOnCriteria: 'sometimes' }])(
-    'are open from the start when the slide holds %j',
+    'open when a save checks a slide that holds %j',
     async (refused) => {
       await openStored(refused);
+      await act(async () => showActivityErrors());
 
       expect(isOpen()).toBe(true);
       expect(reachable()).toContain('passingScore');

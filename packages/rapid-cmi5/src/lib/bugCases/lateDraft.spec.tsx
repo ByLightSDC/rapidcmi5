@@ -293,17 +293,15 @@ const scenario = (name: string) =>
   ].join('\n');
 
 const classIdField = () =>
-  screen.queryByRole<HTMLInputElement>('textbox', { name: /Class Id/ });
+  screen.queryByRole<HTMLInputElement>('textbox', { name: /Class ID/ });
 
 /** Waits until the editor shows the scenario form of the open slide. */
 const scenarioForm = () =>
-  waitUntil(() =>
-    screen.getByRole('button', { name: 'Select Class Deployment' }),
-  );
+  waitUntil(() => screen.getByRole('button', { name: 'Select Class' }));
 
 /** Chooses a class deployment in the open scenario form and types its id. */
 const editScenario = async (classId: string) => {
-  await click(screen.getByRole('button', { name: 'Select Class Deployment' }));
+  await click(screen.getByRole('button', { name: 'Select Class' }));
   const field = classIdField();
   expect(field).not.toBeNull();
   editor.act(() => {
@@ -379,10 +377,10 @@ const fileNames = (lesson: string, slide: string): unknown[] => {
 /** The class ids that the one scenario form on screen shows. */
 const shownClassIds = () => {
   const ids = screen
-    .queryAllByRole<HTMLInputElement>('textbox', { name: /Class Id/ })
+    .queryAllByRole<HTMLInputElement>('textbox', { name: /Class ID/ })
     .map(({ value }) => value);
   const choices = screen.queryAllByRole('button', {
-    name: 'Select Class Deployment',
+    name: 'Select Class',
   });
   expect(ids.length + choices.length).toBe(1);
   return ids;
@@ -417,9 +415,7 @@ const removeSecondFile = async () => {
   });
   let row = field?.parentElement;
   const deletes = () =>
-    Array.from(
-      row?.querySelectorAll('[aria-label="Delete Item From Array"]') ?? [],
-    );
+    Array.from(row?.querySelectorAll('[aria-label="Remove Answers"]') ?? []);
   while (row && deletes().length !== 1) row = row.parentElement;
   expect(deletes()).toHaveLength(1);
   await click(deletes()[0]);

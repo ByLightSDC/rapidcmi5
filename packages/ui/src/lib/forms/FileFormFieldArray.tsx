@@ -3,7 +3,7 @@ import Grid from '@mui/material/Grid2';
 import { Stack } from '@mui/material';
 
 import { useEffect, useState } from 'react';
-import { UseFormReturn } from 'react-hook-form';
+import { UseFormReturn, useWatch } from 'react-hook-form';
 import { Download } from 'lucide-react';
 
 import download from 'js-file-download';
@@ -44,6 +44,7 @@ export function FileFormFieldArray({
 }: tFormFieldArrayProps) {
   const { control, getValues, setValue } = formMethods;
   const { errors } = formState;
+  const files = useWatch({ control, name: arrayFieldName });
 
   const displayToaster = useToaster();
   const [isDownloading, setIsDownloading] = useState(false);
@@ -82,7 +83,14 @@ export function FileFormFieldArray({
         <Grid size={12}>
           <FileUpload
             buttonTitle="Choose file"
+            allowDrop={crudType === FormCrudType.edit}
+            sxProps={{
+              borderStyle: 'dashed',
+              borderColor: 'divider',
+              width: '100%',
+            }}
             noFileSelectedMessage=""
+            enabled={crudType !== FormCrudType.view}
             fileTypes={'*'}
             onFileSelected={async (file) => {
               let path = file.name;
@@ -117,41 +125,41 @@ export function FileFormFieldArray({
       <Grid size={12}>
         <FormFieldArray
           allowAdd={false}
+          showItemNumber={false}
+          deleteTooltip={(index) => {
+            const name = files?.[index]?.name;
+            return typeof name === 'string' && name.trim()
+              ? `Remove ${name}`
+              : `Remove file ${index + 1}`;
+          }}
           noneFoundMessage={
             crudType === FormCrudType.edit
               ? 'Choose a file for learners to download.'
               : 'No files to download.'
           }
           arrayFieldName={arrayFieldName}
-          arrayRenderItem={(props: tFormFieldRendererProps) => {
-            return (
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                gap={{ xs: 1, sm: 0 }}
-                sx={{
-                  width: '100%',
-                  alignItems: { xs: 'flex-start', sm: 'center' },
-                }}
-              >
-                <FormControlTextField
-                  control={control}
-                  name={`${props.indexedArrayField}.name`}
-                  label="File name"
-                  readOnly={crudType === FormCrudType.view}
-                />
-                <ToolbarButton
-                  label="Download"
-                  Icon={Download}
-                  size="small"
-                  name={'download button ' + props.rowIndex}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    triggerDownload(props.indexedArrayField);
-                  }}
-                />
-              </Stack>
-            );
-          }}
+          arrayRenderItem={(props: tFormFieldRendererProps) => (
+            <Stack sx={{ minWidth: 0, flex: '1 1 50%' }}>
+              <FormControlTextField
+                control={control}
+                name={`${props.indexedArrayField}.name`}
+                label="File name"
+                readOnly={crudType === FormCrudType.view}
+              />
+            </Stack>
+          )}
+          arrayRenderAction={(props) => (
+            <ToolbarButton
+              label="Download"
+              Icon={Download}
+              size="small"
+              name={'download button ' + props.rowIndex}
+              onClick={(event) => {
+                event.stopPropagation();
+                triggerDownload(props.indexedArrayField);
+              }}
+            />
+          )}
           defaultValues={''}
           errors={errors}
           formMethods={formMethods}

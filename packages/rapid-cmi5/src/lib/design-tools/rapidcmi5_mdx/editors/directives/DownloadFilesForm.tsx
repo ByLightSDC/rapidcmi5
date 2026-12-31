@@ -1,4 +1,4 @@
-import { Typography } from '@mui/material';
+import { Download } from 'lucide-react';
 import { Box, SxProps } from '@mui/system';
 import {
   DownloadFilesContent,
@@ -7,6 +7,9 @@ import {
   OuterStyle,
 } from '@rapid-cmi5/cmi5-build-common';
 import {
+  ActivityBody,
+  ActivityCard,
+  ActivityHeader,
   FormCrudType,
   FormStateType,
   FileFormFieldArray,
@@ -56,7 +59,6 @@ export const DownloadFilesForm = ({
   const auDir = useSelector(currentAuPath);
 
   const { getLocalFileBlob, getLocalFileBlobUrl } = useLessonAssets();
-  const isDebugId = false;
 
   /**
    * fileDownloadHandler
@@ -89,21 +91,32 @@ export const DownloadFilesForm = ({
     formState: FormStateType,
   ): JSX.Element => {
     return (
-      <FileFormFieldArray
-        arrayFieldName="files"
-        crudType={crudType}
-        formMethods={formMethods}
-        formState={formState}
-        downloadHandler={fileDownloadHandler}
-        testId={testId}
-        uploadHandler={fileUploadHandler}
-      />
+      <ActivityCard>
+        <ActivityHeader
+          label="Download file settings"
+          kind="Download file"
+          Icon={Download}
+          tools={contextMenu}
+        >
+          {deleteButton}
+        </ActivityHeader>
+        <ActivityBody>
+          <FileFormFieldArray
+            arrayFieldName="files"
+            crudType={crudType}
+            formMethods={formMethods}
+            formState={formState}
+            downloadHandler={fileDownloadHandler}
+            testId={testId}
+            uploadHandler={fileUploadHandler}
+          />
+        </ActivityBody>
+      </ActivityCard>
     );
   };
 
   return (
     <>
-      {isDebugId && <Typography variant="caption">{testId}</Typography>}
       {auDir && crudType === FormCrudType.preview && (
         <Box>
           {defaultFormData.files.map((fileData: DownloadFileData) => {
@@ -121,23 +134,18 @@ export const DownloadFilesForm = ({
       {crudType !== FormCrudType.preview && (
         <FormControlUIProvider>
           <MiniForm
-            className="paper-activity"
-            contextMenu={contextMenu}
+            activity
             outerSx={outerSx}
             outerStyle={outerStyle}
             autoSaveDebounceTime={1000}
             dataCache={defaultFormData}
-            titleEndChildren={deleteButton}
             doAction={onSaveAction}
-            formTitle="Download file"
-            formWidth={null}
-            formSxProps={{ width: '100%', flexGrow: 1, ...innerSx, margin: 0 }}
+            formSxProps={innerSx}
             getFormFields={getFormFields}
             loadingButtonText="Saving"
             shouldAutoSave={crudType === FormCrudType.edit}
             shouldCheckIsDirty={true}
             shouldDisplaySave={false}
-            showPaper={false}
             submitButtonText="Save"
             validationSchema={validationSchema}
           />

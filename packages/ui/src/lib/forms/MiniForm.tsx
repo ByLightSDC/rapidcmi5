@@ -167,7 +167,9 @@ export function MiniForm({
 
   const { control, handleSubmit, reset, getValues, trigger, formState } =
     methods;
-  const { isValid, isDirty } = formState;
+  const { isValid, isDirty, touchedFields, errors, isSubmitted } = formState;
+  const [checked, setChecked] = useState(false);
+  const showAllErrors = !activity || checked || isSubmitted;
 
   //#region handlers
   /**
@@ -186,7 +188,20 @@ export function MiniForm({
    * @type {JSX.Element}
    */
   const children = getFormFields(methods, {
-    errors: formState.errors,
+    showAllErrors,
+    errors: showAllErrors
+      ? errors
+      : Object.fromEntries(
+          Object.entries(errors).filter(([name]) => {
+            if (touchedFields[name]) return true;
+            const stored = initialData?.[name];
+            return (
+              stored === getValues(name) &&
+              (typeof stored === 'number' ||
+                (typeof stored === 'string' && stored.trim() !== ''))
+            );
+          }),
+        ),
     isValid: formState.isValid,
   });
 
@@ -251,7 +266,11 @@ export function MiniForm({
     const markSaved = () => {
       dataBeforeSave.current = before;
       // Callers may mutate the snapshot, so reset from the current inputs.
-      reset(getValues(), { keepValues: true, keepErrors: true });
+      reset(getValues(), {
+        keepValues: true,
+        keepErrors: true,
+        keepTouched: activity,
+      });
     };
     setSubmitError('');
     let save: Promise<void> | void;
@@ -280,7 +299,7 @@ export function MiniForm({
       () => finish(markSaved),
       (error: unknown) => finish(() => reportSubmitError(error)),
     );
-  }, [getValues, reset, reportSubmitError]);
+  }, [activity, getValues, reset, reportSubmitError]);
 
   /**
    * Cancels the scheduled auto save
@@ -303,6 +322,12 @@ export function MiniForm({
         // A blur just before the editor's click may have started the save.
         await Promise.all(inFlight.current);
       },
+      showErrors: activity
+        ? () => {
+            setChecked(true);
+            trigger().catch(reportSubmitError);
+          }
+        : undefined,
       cancel: cancelPendingAutoSave,
     });
     return () => {
@@ -311,7 +336,14 @@ export function MiniForm({
       cancelPendingAutoSave();
       unregister();
     };
-  }, [shouldAutoSave, autoSave, cancelPendingAutoSave]);
+  }, [
+    shouldAutoSave,
+    autoSave,
+    cancelPendingAutoSave,
+    activity,
+    trigger,
+    reportSubmitError,
+  ]);
 
   /**
    * Saves the pending edit at once for a capture of the block's field and
@@ -463,7 +495,7 @@ export function MiniForm({
    */
   const takeInitialData = useCallback(() => {
     if (initialData && !hasEdits.current) {
-      reset(initialData);
+      reset(initialData, { keepTouched: activity });
       // The block refused a value that the new data replaces, so that value
       // must not keep the slide unsaved.
       if (hasPublished.current && field?.pendingDraft()) {
@@ -476,7 +508,7 @@ export function MiniForm({
         trigger();
       }
     }
-  }, [crudType, field, getValues, initialData, reset, trigger]);
+  }, [activity, crudType, field, getValues, initialData, reset, trigger]);
 
   /**
    * Takes later data before the browser can handle another key. A reset

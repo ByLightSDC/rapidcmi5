@@ -10,16 +10,21 @@ import {
 } from '@mui/material';
 import { Clock, ListChecks, Monitor, Server, Users } from 'lucide-react';
 import { controlSizes, ToolButton } from '@rapid-cmi5/ui';
-import { RC5ActivityTypeEnum, OuterStyle } from '@rapid-cmi5/cmi5-build-common';
+import { OuterStyle } from '@rapid-cmi5/cmi5-build-common';
+
+import {
+  labAudience,
+  ScenarioDeploymentType,
+} from '../../../../features/scenarios/components/forms/scenarioDeploymentType';
 
 function ScenarioMock({
-  activity,
+  deployment,
   scenarioName,
   innerSx,
   outerSx,
   outerStyle,
 }: {
-  activity: RC5ActivityTypeEnum;
+  deployment?: ScenarioDeploymentType;
   scenarioName?: string;
   innerSx?: SxProps;
   outerSx?: SxProps;
@@ -27,7 +32,7 @@ function ScenarioMock({
 }) {
   const [currentTab, setCurrentTab] = useState(0);
 
-  const team = activity === RC5ActivityTypeEnum.consoles;
+  const team = deployment === ScenarioDeploymentType.Team;
   const Icon = team ? Users : Server;
   return (
     <Box id="scenario-activity" sx={outerSx} {...outerStyle}>
@@ -49,7 +54,7 @@ function ScenarioMock({
           >
             <Icon size={controlSizes.smallIcon} />
             <Typography variant="body2">
-              {team ? 'Team Exercise' : 'Scenario'}
+              {deployment ? `Lab · ${labAudience[deployment]}` : 'Lab'}
             </Typography>
           </Stack>
           <Stack direction="row" alignItems="center" gap={1}>
@@ -58,7 +63,7 @@ function ScenarioMock({
               fontSize="var(--rc-prose-h2)"
               sx={{ overflowWrap: 'anywhere' }}
             >
-              {scenarioName || 'Scenario Name'}
+              {scenarioName || 'Lab name'}
             </Typography>
             <ToolButton
               label="toggle-clock"
@@ -72,7 +77,7 @@ function ScenarioMock({
         <Box px={{ xs: 2, sm: 3 }} py={2}>
           <Tabs
             className="lab-tabs"
-            aria-label="Scenario Tabs"
+            aria-label="Lab tabs"
             variant="scrollable"
             value={currentTab}
             onChange={(_, next: number) => setCurrentTab(next)}
@@ -85,13 +90,13 @@ function ScenarioMock({
             <Tab
               icon={<ListChecks size={controlSizes.smallIcon} />}
               iconPosition="start"
-              label="AutoGraders"
+              label="Autograders"
             />
           </Tabs>
           <Alert severity="info">
             {currentTab === 0
-              ? 'During a lesson, consoles associated with this scenario can be accessed here'
-              : 'During a lesson, autograder tasks appear here'}
+              ? 'During a lesson, the lab consoles appear here.'
+              : 'During a lesson, autograder tasks appear here.'}
           </Alert>
         </Box>
       </Box>

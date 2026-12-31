@@ -2,11 +2,7 @@ import {
   QuestionGrading,
   QuestionResponse,
 } from '@rapid-cmi5/cmi5-build-common';
-import {
-  ENUM_GROUP,
-  REQUIRED_ENTRY,
-  SPECIFY_AT_LEAST_ONE_ERROR,
-} from '@rapid-cmi5/ui';
+import { ENUM_GROUP, REQUIRED_ENTRY } from '@rapid-cmi5/ui';
 import * as yup from 'yup';
 import {
   hasManyCorrectOptions,
@@ -17,6 +13,9 @@ import {
   readTrueFalse,
   StoredQuestion,
 } from './quizQuestionRules';
+
+export const NO_QUESTIONS = 'Add a question';
+const NO_OPTIONS = 'Add an option';
 
 const ANSWER_ERRORS = [
   NO_CORRECT_OPTION_ERROR,
@@ -40,8 +39,8 @@ export const questionSchema = yup
             text: REQUIRED_ENTRY,
           }),
         )
-        .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
-        .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
+        .typeError(NO_OPTIONS)
+        .min(1, NO_OPTIONS),
     }),
   })
   .test('has-correct-option', (value, context) => {
@@ -83,16 +82,55 @@ export const getQuestionProblems = (
   ) {
     problems['typeAttributes.correctAnswer'] = NO_CORRECT_ANSWER_ERROR;
   }
+  if (
+    (question.type === QuestionResponse.MultipleChoice ||
+      question.type === QuestionResponse.SelectAll) &&
+    !question.typeAttributes?.options?.length
+  ) {
+    problems['typeAttributes.options'] = NO_OPTIONS;
+  }
   return problems;
 };
 
-/**
- * Returns the messages of a graded question about its right answer, for a list
- * of problems outside the form.
- */
-export const getAnswerProblems = (question: StoredQuestion): string[] =>
-  question.typeAttributes?.grading === QuestionGrading.None
-    ? []
-    : Object.values(getQuestionProblems(question)).filter((message) =>
+/** Course checks also cover fields the author has not visited yet. */
+export const getAnswerProblems = (
+  question: StoredQuestion,
+  isCtf = false,
+): string[] => {
+  const problems = getQuestionProblems(question);
+  const messages: string[] = [];
+  if (problems['question']) messages.push('Enter the question');
+  const answer = question.typeAttributes?.correctAnswer;
+  if (
+    isCtf &&
+    question.type === QuestionResponse.FreeResponse &&
+    (answer == null || (typeof answer === 'string' && !answer.trim()))
+  ) {
+    messages.push('Enter an accepted flag');
+  }
+  const options = question.typeAttributes?.options;
+  const choice =
+    question.type === QuestionResponse.MultipleChoice ||
+    question.type === QuestionResponse.SelectAll;
+  if (choice && problems['typeAttributes.options'] === NO_OPTIONS) {
+    messages.push(NO_OPTIONS);
+  } else if (choice && Array.isArray(options)) {
+    options.forEach((option, index) => {
+      if (
+        !option?.text ||
+        typeof option.text !== 'string' ||
+        !option.text.trim()
+      ) {
+        messages.push(`Enter text for option ${index + 1}`);
+      }
+    });
+  }
+  if (question.typeAttributes?.grading !== QuestionGrading.None) {
+    messages.push(
+      ...Object.values(problems).filter((message) =>
         ANSWER_ERRORS.includes(message),
-      );
+      ),
+    );
+  }
+  return messages;
+};

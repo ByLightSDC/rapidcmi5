@@ -193,16 +193,16 @@ export const GIT_URL_GROUP = (isRequired = true) => {
 };
 
 /* UUID Fields */
-export const UUID_GROUP = yup
-  .string()
-  .required(UUID_BASE.requiredError)
-  .uuid(UUID_BASE.regexError)
-  .strict(true);
+export const requiredUuid = (message: string) =>
+  yup.string().required(message).uuid(UUID_BASE.regexError).strict(true);
+export const UUID_GROUP = requiredUuid(UUID_BASE.requiredError);
 
 /* Meta Label */
 export const META_LABEL_GROUP = yup
   .string()
+  .label('Entry')
   .matches(
     metaDataLabelRegex,
-    'Entry must start and end with a letter or number, and may only contain letters, numbers, hyphens (-), underscores (_), and periods (.)',
+    ({ label }) =>
+      `${label} must start and end with a letter or number, and may only contain letters, numbers, hyphens (-), underscores (_), and periods (.)`,
   );

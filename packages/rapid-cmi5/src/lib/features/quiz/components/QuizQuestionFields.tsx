@@ -201,8 +201,9 @@ interface QuestionSettingsProps {
 }
 
 interface QuizQuestionFieldsProps extends QuestionSettingsProps {
-  fresh: boolean;
+  visitedPrompt: boolean;
   onPromptBlur: () => void;
+  showAllErrors: boolean;
   deleteButton: React.ReactNode;
   focusOn: (...names: string[]) => void;
 }
@@ -237,17 +238,13 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
   };
 
   const help =
-    type === QuestionResponse.MultipleChoice
-      ? 'Mark one correct answer.'
-      : type === QuestionResponse.SelectAll
-        ? 'Mark every correct answer.'
-        : type === QuestionResponse.TrueFalse
-          ? 'Mark the correct answer.'
-          : isMatching
-            ? 'Enter each option and its match.'
-            : type === QuestionResponse.Number
-              ? 'Enter the correct number.'
-              : undefined;
+    type === QuestionResponse.TrueFalse
+      ? 'Mark the correct answer.'
+      : isMatching
+        ? 'Enter each option and its match.'
+        : type === QuestionResponse.Number
+          ? 'Enter the correct number.'
+          : undefined;
   return (
     <Stack gap={2}>
       {(!isCtf || props.deleteButton) && (
@@ -298,7 +295,7 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
           disabled={readOnly}
           onBlur={props.onPromptBlur}
           message={problems['question']}
-          deferMessage={props.fresh}
+          deferMessage={!props.visitedPrompt && !props.showAllErrors}
           onChange={(value) =>
             editQuestion((stored) => ({ ...stored, question: value }), false)
           }
@@ -372,13 +369,20 @@ function QuestionOptions({
   name,
   question: { type, typeAttributes },
   problems,
+  showAllErrors,
   readOnly,
   editQuestion,
   focusOn,
 }: QuizQuestionFieldsProps & { problems: Record<string, string> }) {
   const list = `${name}.typeAttributes.options`;
   const options = listOf(typeAttributes?.options);
-  const [freshOption, setFreshOption] = useState<number>();
+  const [visited, setVisited] = useState<number[]>([]);
+  const [leftMark, setLeftMark] = useState(false);
+  const showListError =
+    showAllErrors || (options.length > 0 && (leftMark || visited.length > 0));
+  const listError = showListError
+    ? problems['typeAttributes.options']
+    : undefined;
   const isSingle = type === QuestionResponse.MultipleChoice;
   const textProblem = (index: number) =>
     problems[`typeAttributes.options[${index}].text`] ??
@@ -413,7 +417,17 @@ function QuestionOptions({
     );
 
   return (
-    <CardList title="Options *" error={problems['typeAttributes.options']}>
+    <CardList title="Options *" error={listError}>
+      {!listError &&
+        (!options.length || typeAttributes?.grading !== 'none') && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {!options.length
+              ? 'Add an option to get started.'
+              : isSingle
+                ? 'Mark one correct answer.'
+                : 'Mark every correct answer.'}
+          </Typography>
+        )}
       {options.map((option, index) => (
         <ActivityAnswer key={index} correct={Boolean(option?.correct)}>
           <Checkbox
@@ -421,6 +435,7 @@ function QuestionOptions({
             inputProps={{ 'aria-label': `Option ${index + 1} is correct` }}
             checked={Boolean(option?.correct)}
             disabled={readOnly}
+            onBlur={() => setLeftMark(true)}
             onChange={(_event, correct) => markOption(index, correct)}
             {...(isSingle && {
               icon: <Circle size={controlSizes.icon} />,
@@ -435,8 +450,16 @@ function QuestionOptions({
             value={toText(option?.text)}
             required
             disabled={readOnly}
-            onBlur={() => setFreshOption(undefined)}
-            message={freshOption === index ? undefined : textProblem(index)}
+            onBlur={() =>
+              setVisited((rows) =>
+                rows.includes(index) ? rows : [...rows, index],
+              )
+            }
+            message={
+              showAllErrors || visited.includes(index)
+                ? textProblem(index)
+                : undefined
+            }
             onChange={(value) =>
               editOptions(
                 (stored) =>
@@ -465,6 +488,12 @@ function QuestionOptions({
               label={`Remove option ${index + 1}`}
               name={`remove-option-${index + 1}`}
               onClick={() => {
+                setVisited((rows) =>
+                  rows
+                    .filter((row) => row !== index)
+                    .map((row) => (row > index ? row - 1 : row)),
+                );
+                if (options.length === 1) setLeftMark(false);
                 editOptions(
                   (stored) => stored.filter((_entry, place) => place !== index),
                   true,
@@ -486,7 +515,6 @@ function QuestionOptions({
           entries="options"
           disabled={options.some((_option, index) => textProblem(index))}
           onClick={() => {
-            setFreshOption(options.length);
             editOptions(
               (stored) => [...stored, { text: '', correct: false }],
               true,

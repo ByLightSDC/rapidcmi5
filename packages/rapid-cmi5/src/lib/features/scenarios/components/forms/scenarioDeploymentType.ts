@@ -16,6 +16,12 @@ export enum ScenarioDeploymentType {
   Team = 'team',
 }
 
+export const labAudience = {
+  [ScenarioDeploymentType.Individual]: 'One person',
+  [ScenarioDeploymentType.Class]: 'Class',
+  [ScenarioDeploymentType.Team]: 'Team',
+};
+
 export const teamDirectiveName = 'consoles' as const;
 export const scenarioDirectiveName = 'scenario' as const;
 

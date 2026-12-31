@@ -274,6 +274,35 @@ const rowNames = () =>
 
 describe('a file chosen in the Download Files form', () => {
   const savedPath = './Assets/Downloads/guide-1.pdf';
+
+  it('keeps file actions in settings and the file chooser on the card', async () => {
+    const h = app.createElement;
+    const close = await openPage(
+      h(app.DownloadFilesForm, {
+        crudType: app.FormCrudType.edit,
+        defaultFormData: { files: [worksheet] },
+        contextMenu: h('button', { type: 'button' }, 'Block properties'),
+      }),
+    );
+    try {
+      await waitUntil(() => expect(rowNames()).toEqual([worksheet.name]));
+      const settings = find(
+        '[aria-label="Download file settings"]',
+        HTMLButtonElement,
+      );
+      expect(settings.getAttribute('aria-expanded')).toBe('false');
+      expect(
+        find('input[type=file]', HTMLInputElement).closest('[hidden]'),
+      ).toBeNull();
+      await click(settings);
+      expect(settings.getAttribute('aria-expanded')).toBe('true');
+      expect(find('form', HTMLFormElement).textContent).toContain(
+        'Block properties',
+      );
+    } finally {
+      await close();
+    }
+  });
   const guideRow = {
     name: 'guide.pdf',
     path: 'guide-1.pdf',

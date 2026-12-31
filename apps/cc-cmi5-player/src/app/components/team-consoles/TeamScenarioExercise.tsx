@@ -99,7 +99,7 @@ function TeamCard({
   return (
     <LabCard
       Icon={Users}
-      overline="Team Exercise"
+      overline="Lab · Team"
       header={header}
       sx={sx}
       testId="team-scenario"

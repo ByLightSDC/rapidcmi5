@@ -161,7 +161,7 @@ async function readScenario(page: Page) {
 
 /** Goes back to a class deployment and reads what the slide then holds. */
 async function readAsClass(page: Page) {
-  await page.getByRole('button', { name: 'Select Class Deployment' }).click();
+  await page.getByRole('button', { name: 'Select Class' }).click();
   await expect(page.getByTestId('field-defaultClassId')).toHaveValue('');
 
   await page.clock.runFor(1_500);
@@ -179,7 +179,7 @@ const withoutClass = {
 
 test('a class that a team exercise removed stays removed', async ({ page }) => {
   await openClassScenario(page);
-  await page.getByRole('button', { name: 'Select Team Exercise' }).click();
+  await page.getByRole('button', { name: 'Select Team' }).click();
   await expect(page.getByTestId('field-defaultClassId')).toBeHidden();
   // The timers are paused, so only leaving the form can save the change.
   await page.getByTestId('field-name').click();
@@ -208,7 +208,7 @@ test('a class stays removed when a letter is typed during the save', async ({
       }, delay);
     Object.assign(window, { setTimeout: waitAndType });
   });
-  await page.getByRole('button', { name: 'Select Team Exercise' }).click();
+  await page.getByRole('button', { name: 'Select Team' }).click();
   const name = page.getByTestId('field-name');
   await name.click();
   await name.press('End');
@@ -252,7 +252,7 @@ test('every letter typed right after a save is kept', async ({ page }) => {
       [letter, tasks] as const,
     );
     // Each change of the type gives the form the data that was just saved.
-    const type = tasks % 2 ? 'Class Deployment' : 'Team Exercise';
+    const type = tasks % 2 ? 'Class' : 'Team';
     await page.getByRole('button', { name: `Select ${type}` }).click();
     await expect(page.locator('html')).toHaveAttribute('data-typed', letter);
   }
@@ -270,7 +270,7 @@ test('Lab connections opens the slide with its unsaved class setting intact', as
   await expect(
     page
       .getByRole('group', { name: 'Deployment type' })
-      .getByRole('button', { name: 'Class Deployment' }),
+      .getByRole('button', { name: 'Class' }),
   ).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
   const settings = await openSettingsSection(page, 'Lab connections');
   await expect(settings.getByText('Range', { exact: true })).toBeVisible();

@@ -20,9 +20,8 @@ import {
  *
  * One SCENARIO entry in the Block Library. The form offers three deployment
  * types; each maps onto markdown that already exists:
- *   Individual Training -> :::scenario { "promptClass": false }
- *   Class Deployment    -> :::scenario { "promptClass": true }
- *   Team Exercise       -> :::consoles
+ *   One person and Class use :::scenario with promptClass false and true respectively.
+ *   Team uses :::consoles.
  *
  * Only one scenario is allowed per lesson (Basic Auth and SSO can't be mixed),
  * so SCENARIO is disabled while the lesson has one of either kind.
@@ -143,7 +142,7 @@ test.describe('Scenario activity form', () => {
       const scenarioButton = await getInsertScenarioButton(window);
 
       await expect(scenarioButton).toBeEnabled();
-      // Team Exercise is now a deployment type inside the Scenario form
+      // Authors choose Team inside the lab form.
       await expect(
         window
           .locator('#block-library')
@@ -168,14 +167,13 @@ test.describe('Scenario activity form', () => {
         await expect(card).toHaveAttribute('data-selected', 'false');
       }
       await expect(
-        window.getByRole('heading', { name: /Settings$/ }),
+        window.getByRole('heading', { name: /settings$/i }),
       ).toHaveCount(0);
 
-      // 2. Team Exercise -> :::consoles
       await selectScenarioType(window, 'team');
       await showSettings(window);
       await expect(
-        window.getByRole('heading', { name: 'Team Exercise Settings' }),
+        window.getByRole('heading', { name: 'Team settings' }),
       ).toBeVisible();
       let markdown = await readSlideMarkdown(window);
       expect(markdown).toContain(':::consoles');
@@ -188,14 +186,13 @@ test.describe('Scenario activity form', () => {
         'true',
       );
 
-      // 3. Class Deployment -> :::scenario with promptClass true + Class Id
       await selectScenarioType(window, 'class');
       await showSettings(window);
       await expect(
-        window.getByRole('heading', { name: 'Class Deployment Settings' }),
+        window.getByRole('heading', { name: 'Class settings' }),
       ).toBeVisible();
       await expect(
-        getScenarioForm(window).getByRole('textbox', { name: /Class Id/ }),
+        getScenarioForm(window).getByRole('textbox', { name: /Class ID/ }),
       ).toBeVisible();
       markdown = await readSlideMarkdown(window);
       expect(markdown).toContain(':::scenario');
@@ -206,14 +203,13 @@ test.describe('Scenario activity form', () => {
         'true',
       );
 
-      // 4. Individual Training -> :::scenario with promptClass false
       await selectScenarioType(window, 'individual');
       await showSettings(window);
       await expect(
-        window.getByRole('heading', { name: 'Individual Training Settings' }),
+        window.getByRole('heading', { name: 'One person settings' }),
       ).toBeVisible();
       await expect(
-        getScenarioForm(window).getByRole('textbox', { name: /Class Id/ }),
+        getScenarioForm(window).getByRole('textbox', { name: /Class ID/ }),
       ).toHaveCount(0);
       markdown = await readSlideMarkdown(window);
       expect(markdown).toContain(':::scenario');

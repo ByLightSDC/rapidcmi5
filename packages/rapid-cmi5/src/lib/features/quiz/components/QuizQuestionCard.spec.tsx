@@ -563,6 +563,9 @@ describe('the options of a question', () => {
     ).toBeNull();
 
     await mark('checkbox', 'Option 2 is correct');
+    fireEvent.blur(
+      screen.getByRole('checkbox', { name: 'Option 2 is correct' }),
+    );
     expect(
       screen.getByText('Mark at least one option as correct'),
     ).toBeTruthy();
@@ -572,6 +575,7 @@ describe('the options of a question', () => {
     await openQuestions(
       question('A', 'multipleChoice', { options: options(true, true) }),
     );
+    fireEvent.blur(field('questions[0].typeAttributes.options[0].text'));
     expect(screen.getByText('Mark only one option as correct')).toBeTruthy();
     await type('title', 'New');
     expect(await marks()).toEqual([true, true]);
@@ -613,7 +617,8 @@ describe('the options of a question', () => {
     expect(focused()).toBe(text(0));
     await press('Remove option 1');
     expect(focused()).toBe('add-option');
-    expect(screen.getByText('You must specify at least one')).toBeTruthy();
+    expect(screen.queryByText('You must specify at least one')).toBeNull();
+    expect(screen.getByText('Add an option to get started.')).toBeTruthy();
   });
 
   it('fills an empty entry only when its question is edited', async () => {
@@ -1371,4 +1376,87 @@ it('shows a single flag in place and restores the strip for two flags', async ()
   expect(await savedQuestions()).toEqual(
     JSON.stringify([{ ...abc[0], question: 'A new flag' }]),
   );
+});
+
+it.each([RC5ActivityTypeEnum.quiz, RC5ActivityTypeEnum.ctf] as const)(
+  'gives a hint before checking an empty %s',
+  async (kind) => {
+    await open(quiz([]), FormCrudType.edit, kind);
+    expect(screen.queryByText('You must specify at least one')).toBeNull();
+    expect(screen.getByText(/Add a question (to|and)/)).toBeTruthy();
+  },
+);
+
+it('waits for the author to leave an option before asking for a mark', async () => {
+  await openQuestions(question('A'));
+  await choose('Question type', 'Multiple choice');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Add an option to get started.')).toBeTruthy();
+  await press('Add option');
+  const name = 'questions[0].typeAttributes.options[0].text';
+  await type(name, 'North');
+  expect(screen.queryByRole('alert')).toBeNull();
+  await act(async () => field(name).blur());
+  expect(screen.getByRole('alert').textContent).toContain(
+    'Mark at least one option',
+  );
+});
+
+it('shows the default flag title once and preserves it through question edits', async () => {
+  await open(
+    { ...quiz(abc), title: 'Capture The Flag' },
+    FormCrudType.edit,
+    RC5ActivityTypeEnum.ctf,
+  );
+  expect(screen.getByText('Capture the flag')).toBeTruthy();
+  expect(field('title').value).toBe('');
+  await press('Add question');
+  await savedQuestions();
+  expect(onSave.mock.lastCall?.[1].title).toBe('Capture The Flag');
+  await type('title', 'Find the flag');
+  expect(field('title').value).toBe('Find the flag');
+});
+
+it('keeps an empty prompt warning with its question after navigation', async () => {
+  await openQuestions({ ...abc[0], question: '' }, abc[1]);
+  const input = field('questions[0].question');
+  await act(async () => input.focus());
+  await press('Next question');
+  expect(screen.queryByText('Field is required')).toBeNull();
+  await press('Previous question');
+  expect(screen.getByText('Field is required')).toBeTruthy();
+});
+it('keeps an author typed flag title on blur even when it matches the default', async () => {
+  await open(
+    { ...quiz(abc), title: 'Capture The Flag' },
+    FormCrudType.edit,
+    RC5ActivityTypeEnum.ctf,
+  );
+  await type('title', 'Capture the Flag');
+  await act(async () => fireEvent.blur(field('title')));
+  expect(field('title').value).toBe('Capture the Flag');
+});
+
+it('shows a stored flag title that differs from the default only in case', async () => {
+  await open(
+    { ...quiz(abc), title: 'Capture the flag' },
+    FormCrudType.edit,
+    RC5ActivityTypeEnum.ctf,
+  );
+  expect(field('title').value).toBe('Capture the flag');
+});
+
+it('can erase the untouched default title with Backspace', async () => {
+  await open(
+    { ...quiz(abc), title: 'Capture The Flag' },
+    FormCrudType.edit,
+    RC5ActivityTypeEnum.ctf,
+  );
+  expect(field('title').value).toBe('');
+  await act(async () =>
+    fireEvent.keyDown(field('title'), { key: 'Backspace' }),
+  );
+  await press('Add question');
+  await savedQuestions();
+  expect(onSave.mock.lastCall?.[1].title).toBe('');
 });

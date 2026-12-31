@@ -1,11 +1,15 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen } from '@testing-library/react';
-import { defaultCourseData } from '@rapid-cmi5/ui';
+import { act, render, renderHook, screen } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import { NotificationsProvider } from '@toolpad/core';
+import { ScenarioActivityForm } from '../../../../features/scenarios/components/forms/ScenarioActivityForm';
+import { MoveOnCriteriaEnum } from '@rapid-cmi5/cmi5-build-common';
+import { FormCrudType, lightTheme, defaultCourseData } from '@rapid-cmi5/ui';
 import { Provider } from 'react-redux';
 import courseBuilder, {
   openCourse,
 } from '../../../../state/store/courseBuilderReducer';
-import { SaveSlideButton } from './SaveSlideButton';
+import { SaveSlideButton, useSaveSlide } from './SaveSlideButton';
 
 jest.mock('../../../../state/session/GitContext', () => ({
   GitContext: jest.requireActual('react').createContext({ isGitLoaded: true }),
@@ -43,4 +47,44 @@ it.each([
 
   const button = screen.getByRole('button', { name: 'Save Files' });
   expect(button).toHaveProperty('disabled', disabled);
+});
+
+it('checks an unchanged activity on Ctrl+S without starting a save', async () => {
+  const store = configureStore({ reducer: { courseBuilder } });
+  store.dispatch(
+    openCourse({
+      courseData: { ...defaultCourseData, courseId: 'course' },
+      source,
+    }),
+  );
+  const { result } = renderHook(() => useSaveSlide(), {
+    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+  });
+  await act(async () => {
+    render(
+      <ThemeProvider theme={lightTheme}>
+        <NotificationsProvider>
+          <ScenarioActivityForm
+            crudType={FormCrudType.edit}
+            defaultFormData={{
+              uuid: '',
+              name: '',
+              promptClass: true,
+              moveOnCriteria: MoveOnCriteriaEnum.Completed,
+            }}
+            directiveName="scenario"
+            onSave={jest.fn()}
+          />
+        </NotificationsProvider>
+      </ThemeProvider>,
+    );
+  });
+  expect(result.current.canSave).toBe(false);
+  expect(screen.queryByText('Enter a class ID')).toBeNull();
+  await act(async () => {
+    result.current.saveOnKey(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true }),
+    );
+  });
+  expect(await screen.findByText('Enter a class ID')).toBeTruthy();
 });

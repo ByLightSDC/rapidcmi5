@@ -11,15 +11,12 @@ import {
   FormCrudType,
   FormStateType,
   PanelTitle,
-  META_LABEL_GROUP,
   MiniForm,
   NAME_GROUP_OPT,
-  UUID_GROUP,
 } from '@rapid-cmi5/ui';
 import {
   ToggleButtonGroup,
   ToggleButton,
-  Tooltip,
   MenuItem,
   SxProps,
   Typography,
@@ -42,45 +39,29 @@ import { ScenarioSelectorField } from './ScenarioSelectorField';
 import {
   getActivityForDeploymentType,
   getScenarioDeploymentType,
+  labAudience,
   ScenarioDeploymentType,
   teamDirectiveName,
 } from './scenarioDeploymentType';
-import { NO_CLASS_ID_ERROR } from '../../labProblems';
+import { classId, labUuid } from '../../../activityValidation';
 
-const scenarioTypeOptions: {
-  type: ScenarioDeploymentType;
-  title: string;
-  description: string;
-  deployedBy: string;
-  signIn: string;
-  label: string;
-}[] = [
+const scenarioTypeOptions = [
   {
     type: ScenarioDeploymentType.Individual,
-    title: 'Individual Training',
-    description:
-      'Each student gets their own copy of the scenario, deployed automatically when they launch the lesson.',
-    deployedBy: 'Automatic, at launch',
+    description: 'Each student gets a separate lab when they start the lesson.',
     signIn: 'Basic Auth',
-    label: 'Individual',
   },
   {
     type: ScenarioDeploymentType.Class,
-    title: 'Class Deployment',
     description:
-      'Before class, the instructor deploys the scenario from Classes. Students enter the class ID at launch.',
-    deployedBy: 'Instructor, from Classes',
+      'The instructor starts the lab from Classes. Students enter the class ID at launch.',
     signIn: 'Basic Auth',
-    label: 'Class',
   },
   {
     type: ScenarioDeploymentType.Team,
-    title: 'Team Exercise',
     description:
-      'The instructor deploys the scenario from Manage Ranges. Team members share access to its consoles.',
-    deployedBy: 'Instructor, from Manage Ranges',
+      'The instructor starts the lab from Manage Ranges. The team shares the consoles.',
     signIn: 'SSO',
-    label: 'Team',
   },
 ];
 
@@ -135,7 +116,9 @@ function ScenarioActivityFields({
     <ActivityCard>
       <ActivityHeader
         Icon={FlaskConical}
-        kind={selectedOption ? `Lab · ${selectedOption.label}` : 'Lab'}
+        kind={
+          selectedOption ? `Lab · ${labAudience[selectedOption.type]}` : 'Lab'
+        }
         label="Lab settings"
         tools={tools}
         hasError={Boolean(errors?.moveOnCriteria)}
@@ -145,9 +128,12 @@ function ScenarioActivityFields({
         </Typography>
         {selectedOption && (
           <>
-            <PanelTitle compact title={`${selectedOption.title} Settings`} />
+            <PanelTitle
+              compact
+              title={`${labAudience[selectedOption.type]} settings`}
+            />
             <Typography variant="body2" color="text.secondary">
-              {selectedOption.description} Sign-in uses {selectedOption.signIn}.
+              Sign-in uses {selectedOption.signIn}.
             </Typography>
             <FormControlSelectField
               control={control}
@@ -180,30 +166,27 @@ function ScenarioActivityFields({
           disabled={isReadOnly}
           sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}
         >
-          {scenarioTypeOptions.map(
-            ({ type, title, label, description, deployedBy, signIn }) => {
-              const selected = scenarioType === type;
-              return (
-                <Tooltip
-                  key={type}
-                  title={`${description} ${deployedBy}. Sign-in uses ${signIn}.`}
-                  describeChild
-                >
-                  <ToggleButton
-                    value={type}
-                    id={`scenario-type-${type}-${selected ? 'selected' : 'select'}`}
-                    data-testid={`scenario-type-${type}`}
-                    data-selected={selected}
-                    aria-label={selected ? title : `Select ${title}`}
-                    onClick={selected ? undefined : () => onSelectType(type)}
-                  >
-                    {label}
-                  </ToggleButton>
-                </Tooltip>
-              );
-            },
-          )}
+          {scenarioTypeOptions.map(({ type }) => {
+            const selected = scenarioType === type;
+            const label = labAudience[type];
+            return (
+              <ToggleButton
+                key={type}
+                value={type}
+                id={`scenario-type-${type}-${selected ? 'selected' : 'select'}`}
+                data-testid={`scenario-type-${type}`}
+                data-selected={selected}
+                aria-label={selected ? label : `Select ${label}`}
+                onClick={selected ? undefined : () => onSelectType(type)}
+              >
+                {label}
+              </ToggleButton>
+            );
+          })}
         </ToggleButtonGroup>
+        <Typography variant="body2" color="text.secondary">
+          {selectedOption?.description ?? 'Choose who will use this lab.'}
+        </Typography>
         {selectedOption && (
           <>
             <ScenarioSelectorField
@@ -222,7 +205,7 @@ function ScenarioActivityFields({
                 error={Boolean(errors?.defaultClassId)}
                 helperText={errors?.defaultClassId?.message}
                 name="defaultClassId"
-                label="Class Id"
+                label="Class ID"
                 required
                 readOnly={isReadOnly}
               />
@@ -270,11 +253,11 @@ export const ScenarioActivityForm = ({
   );
 
   const validationSchema = yup.object().shape({
-    uuid: UUID_GROUP,
+    uuid: labUuid,
     name: NAME_GROUP_OPT,
     defaultClassId: yup.string().when('promptClass', {
       is: true,
-      then: () => META_LABEL_GROUP.required(NO_CLASS_ID_ERROR),
+      then: () => classId,
       otherwise: (schema) => schema.nullable().optional(),
     }),
   });

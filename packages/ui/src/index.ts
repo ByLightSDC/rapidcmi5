@@ -73,6 +73,7 @@ export {
   cancelPendingAutoSaves,
   captureFields,
   flushPendingAutoSaves,
+  showActivityErrors,
   flushPendingFields,
   getFieldDrafts,
   getOpenFieldNames,

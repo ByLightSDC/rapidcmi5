@@ -96,9 +96,9 @@ const forms = [
     'More block actions',
     'Move On Criteria',
     'Toggle LRS details',
-    'Select Individual Training',
-    'Class Deployment',
-    'Select Team Exercise',
+    'Select One person',
+    'Class',
+    'Select Team',
     'name',
     'uuid',
     'defaultClassId',
@@ -251,6 +251,21 @@ for (const { kind, content, name } of [
         timeout: 2500,
       })
       .toBeGreaterThan(110);
+    if (kind === 'download') {
+      const center = (name: string) =>
+        page
+          .getByRole('button', { name, exact: true })
+          .first()
+          .evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.top + rect.height / 2;
+          });
+      expect(
+        Math.abs(
+          (await center('Download')) - (await center('Remove Worksheet')),
+        ),
+      ).toBeLessThan(1);
+    }
     await field.fill('Updated');
     await expect(field).toHaveValue('Updated');
   });

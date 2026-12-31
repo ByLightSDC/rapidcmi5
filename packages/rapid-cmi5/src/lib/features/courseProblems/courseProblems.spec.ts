@@ -20,7 +20,7 @@ const question = (type: string, typeAttributes: object) => ({
 const options = (...marks: unknown[]) => ({
   options: marks.map((correct) => ({ text: 'One', correct })),
 });
-const lab = { uuid: 'lab', name: 'Lab' };
+const lab = { uuid: '123e4567-e89b-42d3-a456-426614174000', name: 'Lab' };
 
 const courseOf = (contents: unknown[], rule: Partial<CourseAU> = {}) => {
   const course = {
@@ -255,4 +255,112 @@ describe('the setup of a saved team exercise', () => {
       await findCourseProblems(courseOf([team], { teamSSOEnabled: true })),
     ).toEqual([]);
   });
+});
+
+it('finds empty questions, prompts and choices in a saved course before export', async () => {
+  const report = await findCourseProblems(
+    courseOf([
+      block('quiz', { questions: [] }),
+      block('ctf', { questions: [] }),
+      block('quiz', {
+        questions: [
+          question('multipleChoice', options()),
+          question('selectAll', { options: [{ text: '', correct: true }] }),
+        ],
+      }),
+      block('ctf', {
+        questions: [
+          {
+            ...question('freeResponse', { correctAnswer: 'yes' }),
+            question: '',
+          },
+        ],
+      }),
+    ]),
+  );
+  expect(report).toEqual([
+    'Lesson "Basics", slide "Slide 1", quiz: Add a question.',
+    'Lesson "Basics", slide "Slide 2", CTF: Add a question.',
+    'Lesson "Basics", slide "Slide 3", question 1: Add an option.',
+    'Lesson "Basics", slide "Slide 3", question 2: Enter text for option 1.',
+    'Lesson "Basics", slide "Slide 4", CTF question 1: Enter the question.',
+  ]);
+});
+
+it('reports a missing scenario UUID alongside a missing class ID', async () => {
+  const report = await findCourseProblems(
+    courseOf([block('scenario', { name: '', uuid: '', promptClass: true })]),
+  );
+  expect(report).toEqual([
+    'Lesson "Basics", slide "Slide 1", lab: Enter a lab UUID.',
+    'Lesson "Basics", slide "Slide 1", lab: Enter a class ID.',
+  ]);
+});
+
+it('leaves an optional lab without a service alone', async () => {
+  expect(
+    await findCourseProblems(
+      courseOf([
+        block('scenario', {
+          name: '',
+          uuid: '',
+          moveOnCriteria: 'not-applicable',
+        }),
+      ]),
+    ),
+  ).toEqual([]);
+});
+
+it('checks stored lab and class ID formats and both passing score limits', async () => {
+  const report = await findCourseProblems(
+    courseOf([
+      block('scenario', {
+        uuid: 'not-a-uuid',
+        promptClass: true,
+        defaultClassId: 'my class!',
+      }),
+      block('quiz', {
+        passingScore: 101,
+        questions: [question('freeResponse', {})],
+      }),
+      block('ctf', {
+        passingScore: -1,
+        questions: [question('freeResponse', { correctAnswer: 'ok' })],
+      }),
+    ]),
+  );
+  expect(report).toEqual([
+    'Lesson "Basics", slide "Slide 1", lab: Must be a valid UUID.',
+    expect.stringContaining(
+      'lab: Class ID must start and end with a letter or number',
+    ),
+    'Lesson "Basics", slide "Slide 2", quiz: Passing %: There is a maximum value of 100.',
+    'Lesson "Basics", slide "Slide 3", CTF: Passing %: There is a minimum value of 0.',
+  ]);
+});
+
+it('reports a blank accepted flag and keeps a zero answer', async () => {
+  const report = await findCourseProblems(
+    courseOf([
+      block('ctf', {
+        questions: [undefined, '   ', 0].map((correctAnswer) =>
+          question('freeResponse', { correctAnswer }),
+        ),
+      }),
+    ]),
+  );
+  expect(report).toEqual([
+    'Lesson "Basics", slide "Slide 1", CTF question 1: Enter an accepted flag.',
+    'Lesson "Basics", slide "Slide 1", CTF question 2: Enter an accepted flag.',
+  ]);
+});
+
+it('keeps checking questions when a saved score is not a scalar value', async () => {
+  const report = await findCourseProblems(
+    courseOf([block('quiz', { passingScore: { toString: 1 }, questions: [] })]),
+  );
+  expect(report).toEqual([
+    'Lesson "Basics", slide "Slide 1": Could not read the quiz.',
+    'Lesson "Basics", slide "Slide 1", quiz: Add a question.',
+  ]);
 });

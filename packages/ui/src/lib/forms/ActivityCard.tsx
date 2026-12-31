@@ -146,6 +146,7 @@ export function ActivityHeader({
           {tools && (
             <Stack
               direction="row"
+              flexWrap="wrap"
               justifyContent="flex-end"
               alignItems="center"
               gap={1}
@@ -167,6 +168,7 @@ export function ActivityText({
   value,
   onChange,
   onBlur,
+  onClearDefault,
   inputRef,
   disabled,
   required,
@@ -181,6 +183,7 @@ export function ActivityText({
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  onClearDefault?: () => void;
   inputRef?: React.Ref<HTMLInputElement>;
   disabled?: boolean;
   required?: boolean;
@@ -209,7 +212,9 @@ export function ActivityText({
       helperText={deferMessage && message ? ' ' : message}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
-      onKeyDown={(event) => {
+      onKeyDownCapture={(event) => {
+        if (event.key === 'Backspace' || event.key === 'Delete')
+          onClearDefault?.();
         if (variant === 'title' && event.key === 'Enter')
           event.preventDefault();
       }}
@@ -257,28 +262,45 @@ export function ActivityText({
 }
 
 export function ActivityTitle({
+  defaultTitle,
   control,
   readOnly,
 }: {
   control: Control;
   readOnly: boolean;
+  /** The exact title that a new activity is stored with. */
+  defaultTitle?: string;
 }) {
+  const [typedTitle, setTypedTitle] = useState<string>();
   return (
     <Controller
       name="title"
       control={control}
-      render={({ field }) => (
-        <ActivityText
-          name={field.name}
-          onChange={(value) => field.onChange(value.replace(/[\r\n]/g, ''))}
-          onBlur={field.onBlur}
-          inputRef={field.ref}
-          value={field.value ?? ''}
-          disabled={readOnly}
-          label="Title"
-          variant="title"
-        />
-      )}
+      render={({ field }) => {
+        const showPlaceholder =
+          defaultTitle &&
+          typedTitle !== field.value &&
+          field.value === defaultTitle;
+        return (
+          <ActivityText
+            name={field.name}
+            onChange={(value) => {
+              const title = value.replace(/[\r\n]/g, '');
+              setTypedTitle(title);
+              field.onChange(title);
+            }}
+            onBlur={field.onBlur}
+            onClearDefault={
+              showPlaceholder ? () => field.onChange('') : undefined
+            }
+            inputRef={field.ref}
+            value={showPlaceholder ? '' : (field.value ?? '')}
+            disabled={readOnly}
+            label="Title"
+            variant="title"
+          />
+        );
+      }}
     />
   );
 }

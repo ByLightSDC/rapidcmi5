@@ -73,10 +73,11 @@ const PlainEditor = ({ value, onChange }: TextEditorProps) => (
   />
 );
 
-function open(
+function open({
   isTestMode = false,
   codeRunnerUrl = 'https://runner.example.com',
-) {
+  title = content.title,
+} = {}) {
   const scores: ActivityScore['scoreData'][] = [];
   const progress: boolean[] = [];
   render(
@@ -90,7 +91,7 @@ function open(
             submitScore: ({ scoreData }: ActivityScore) =>
               scores.push(scoreData),
           }}
-          content={content}
+          content={{ ...content, title }}
         />
       </TextEditorContext.Provider>
     </ApiProviders>,
@@ -107,7 +108,7 @@ const notRun = 'Your code could not be run';
 
 describe('CodeRunner', () => {
   it('explains that preview cannot run code without a configured service', () => {
-    open(true, '');
+    open({ isTestMode: true, codeRunnerUrl: '' });
     expect(
       screen.queryByText(/Code runs on the configured service/),
     ).toBeNull();
@@ -119,7 +120,7 @@ describe('CodeRunner', () => {
 
   it('explains where code runs and what preview records', async () => {
     answers = [{ status: 200, body: result }];
-    open(true);
+    open({ isTestMode: true });
     expect(
       screen.getByText(/Code runs on the configured service/),
     ).toBeTruthy();
@@ -209,4 +210,15 @@ describe('CodeRunner', () => {
     expect(screen.queryByText(notRun)).toBeNull();
     expect(scores).toEqual([{ isSuccess: false, message }]);
   });
+});
+
+it('keeps the language without repeating the default runner title', () => {
+  open({ title: 'Code Runner' });
+  expect(screen.getByText('Code Runner · nodejs')).toBeTruthy();
+  expect(screen.queryByText('Code Runner')).toBeNull();
+});
+
+it('shows a custom runner title', () => {
+  open();
+  expect(screen.getByText('Double a number')).toBeTruthy();
 });

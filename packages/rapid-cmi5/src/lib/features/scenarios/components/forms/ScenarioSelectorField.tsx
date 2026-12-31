@@ -2,7 +2,7 @@
   Reusable fields that are used for both the indvidual and team scenario forms
 */
 import { Search } from 'lucide-react';
-import { Box, Stack, Typography } from '@mui/material';
+import { Box, FormHelperText, Stack, Typography } from '@mui/material';
 import { ToolbarButton, debugLogError, useRangeClient } from '@rapid-cmi5/ui';
 import { useState } from 'react';
 import { Control, FieldErrors, UseFormReturn } from 'react-hook-form';
@@ -46,7 +46,7 @@ export const ScenarioSelectorField = ({
     return (
       <Stack gap={1}>
         <Typography variant="body2" color="text.secondary">
-          Enter the scenario name and UUID from RangeOS.
+          Enter the lab name and UUID from RangeOS.
         </Typography>
         <ManualScenarioForm
           readOnly={readOnly}
@@ -71,10 +71,16 @@ export const ScenarioSelectorField = ({
         onClose={() => setIsScenarioModalOpen(false)}
         open={isScenarioModalOpen}
       />
-      <ScenarioStatusCard
-        scenarioUUID={scenarioUuid}
-        scenarioName={scenarioName}
-      />
+      {typeof errors.uuid?.message === 'string' ? (
+        <FormHelperText role="alert" error>
+          {errors.uuid.message}
+        </FormHelperText>
+      ) : (
+        <ScenarioStatusCard
+          scenarioUUID={scenarioUuid}
+          scenarioName={scenarioName}
+        />
+      )}
     </Box>
   );
 };

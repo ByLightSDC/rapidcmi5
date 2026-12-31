@@ -80,3 +80,25 @@ it('names the action and explains what the learner can download', async () => {
     'Download',
   );
 });
+
+it('names the file to remove after a rename and falls back to its position', async () => {
+  render(<Files name="files" />);
+  await upload('second.pdf');
+  const first = screen.getAllByRole('textbox')[0];
+  fireEvent.change(first, { target: { value: 'guide.pdf' } });
+  expect(screen.getByRole('button', { name: 'Remove guide.pdf' })).toBeTruthy();
+  fireEvent.change(first, { target: { value: '' } });
+  expect(screen.getByRole('button', { name: 'Remove file 1' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove second.pdf' }));
+  expect(shownNames()).toEqual(['']);
+});
+
+it('adds a dropped file to the same list as a chosen file', async () => {
+  render(<Files name="files" />);
+  await act(async () => {
+    fireEvent.drop(screen.getByRole('button', { name: 'Choose file' }), {
+      dataTransfer: { files: [new File(['content'], 'notes.pdf')] },
+    });
+  });
+  expect(shownNames()).toEqual(['first.pdf', 'notes.pdf']);
+});

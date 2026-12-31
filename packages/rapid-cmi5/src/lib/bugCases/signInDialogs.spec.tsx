@@ -1,9 +1,13 @@
 import '@testing-library/jest-dom';
 import { ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
-import { RC5ActivityTypeEnum } from '@rapid-cmi5/cmi5-build-common';
+import {
+  MoveOnCriteriaEnum,
+  RC5ActivityTypeEnum,
+} from '@rapid-cmi5/cmi5-build-common';
 import {
   ApiProviders,
+  FormCrudType,
   commonAppReducer,
   commonAppTransReducer,
   lightTheme,
@@ -21,6 +25,7 @@ import { ComponentProps } from 'react';
 import { Provider } from 'react-redux';
 import SelectGitDialogs from '../design-tools/course-builder/modals/git/SelectGitDialogs';
 import { QuizBankSearchForm } from '../features/quizBank/components/SearchQuizBankModal';
+import { ScenarioActivityForm } from '../features/scenarios/components/forms/ScenarioActivityForm';
 import { ScenarioSelectionModal } from '../features/scenarios/components/modals/ScenarioSelectionModal';
 import { RapidCmi5OptsProvider } from '../state/session/RapidCmi5OptsContext';
 import { testInPlayerModalId } from '../state/dialogs/constants';
@@ -335,3 +340,19 @@ test.each(['page', 'search'])(
     await waitFor(() => expect(selected).toEqual(['First']));
   },
 );
+
+it('shows a stored invalid lab UUID beside the connected picker', async () => {
+  mount(
+    <ScenarioActivityForm
+      directiveName="scenario"
+      crudType={FormCrudType.edit}
+      defaultFormData={{
+        name: 'Field exercise',
+        uuid: 'not-a-uuid',
+        moveOnCriteria: MoveOnCriteriaEnum.Completed,
+      }}
+      onSave={jest.fn()}
+    />,
+  );
+  expect(await screen.findByText('Must be a valid UUID')).toBeVisible();
+});
