@@ -37,12 +37,11 @@ type UseLessonStylesReturn = {
   innerActivitySx: SxProps;
   activityTheme: Theme;
   outerSx: SxProps;
-  outerStyle: OuterStyle;
+  outerStyle?: OuterStyle;
   defaultBackgroundColor: string;
   gutterRef: RefObject<HTMLDivElement>;
   gutterRight: string;
   setBlockAppearanceOpen: Dispatch<SetStateAction<boolean>>;
-  setContentWidth: Dispatch<SetStateAction<ContentWidthEnum | undefined>>;
 };
 
 export const useLessonStyles = (
@@ -58,26 +57,13 @@ export const useLessonStyles = (
   const activityAlign =
     lessonTheme?.defaultActivityAlignment || DefaultAlignmentEnum.Center;
   const [blockAppearanceOpen, setBlockAppearanceOpen] = useState(false);
-  const [contentWidth, setContentWidth] = useState<
-    ContentWidthEnum | undefined
-  >(undefined);
   // useMemo doesnt work with signals, mirror signal with state
   const [maxSlideWidth, setMaxSlideWidth] = useState<number | null>(null);
   const isReadOnly = useCellValue(readOnly$);
   /* Lesson Theme */
   const resolvedThemeCSS = resolveLessonThemeCSS(lessonTheme);
-  const lessonContentWidthSetting = resolvedThemeCSS?.maxWidth;
-
-  /**
-   * Determine inner content width
-   */
-  const blockMaxWidth = useMemo(() => {
-    setContentWidth(overrideContentWidthStr);
-    if (overrideContentWidthStr) {
-      return resolveBlockMaxWidth(overrideContentWidthStr);
-    }
-    return lessonContentWidthSetting;
-  }, [overrideContentWidthStr, lessonContentWidthSetting]);
+  // The lesson already sizes the whole block. Only an explicit width sizes the card inside it.
+  const blockMaxWidth = resolveBlockMaxWidth(overrideContentWidthStr);
 
   const { gutterRef, gutterRight } = useGutterRight(
     resolvedThemeCSS,
@@ -87,12 +73,6 @@ export const useLessonStyles = (
   const blockPadding = resolveBlockPadding(resolvedThemeCSS);
 
   const halfBlockPadding = parseInt(blockPadding, 10) / 2.0;
-
-  // Inner box: fills all available width (lesson content width applies to text
-  // inside via lesson theme CSS, not to this container). Page background color
-  // creates the visual separation from the outer colored band.
-  // When a block-level contentWidth is explicitly set, apply it here so the content
-  // is narrowed while the outer color band still spans full width.
 
   const widthOverrideSx: SxProps = blockMaxWidth
     ? {
@@ -113,29 +93,25 @@ export const useLessonStyles = (
     : {};
 
   const innerSx: SxProps = {
-    backgroundColor: muiTheme.palette.background.default,
+    backgroundColor: bgColor || muiTheme.palette.background.default,
     boxShadow: DIRECTIVE_INNER_BOX_SHADOW,
     ...widthOverrideSx,
   };
 
-  // Only an explicitly supplied fill may extend past the edges of the card.
   const outerSx: SxProps = {
-    ...(bgColor && {
-      boxShadow: `0 0 0 100vmax ${bgColor}`,
-      backgroundColor: bgColor,
-      clipPath: 'inset(0 -100vmax 0)',
-    }),
     paddingTop: halfBlockPadding,
     paddingBottom: halfBlockPadding,
   };
 
-  const outerStyle: OuterStyle = {
-    'data-block-override': contentWidth !== undefined ? 'true' : {},
-    style:
-      contentWidth !== undefined
-        ? ({ '--block-max-width': blockMaxWidth ?? 'none' } as CSSProperties)
-        : {},
-  };
+  const outerStyle: OuterStyle | undefined =
+    overrideContentWidthStr === undefined
+      ? undefined
+      : {
+          'data-block-override': 'true',
+          style: {
+            '--block-max-width': blockMaxWidth ?? 'none',
+          } as CSSProperties,
+        };
 
   const borderColor = useMemo(() => {
     if (muiTheme.palette.mode === 'dark') {
@@ -200,11 +176,10 @@ export const useLessonStyles = (
     innerActivitySx,
     activityTheme,
     outerSx: outerSx,
-    outerStyle: outerStyle,
+    outerStyle,
     defaultBackgroundColor: muiTheme.palette.background.default,
     gutterRef,
     gutterRight,
     setBlockAppearanceOpen,
-    setContentWidth,
   };
 };

@@ -1,3 +1,4 @@
+import { reachGrip } from './support/properties';
 import { chooseMoreTool } from '../screens';
 import { load } from 'js-yaml';
 import { expect, Page } from './support/test';
@@ -114,10 +115,16 @@ async function writeSource(page: Page, text: string) {
 
 /** Drags a block with the handle that the editor shows beside it. */
 async function drag(page: Page, from: string, to: string) {
-  await paragraph(page, from).hover();
-  const handle = page.locator('.rc5-drag-handle');
+  // Drag the animation by its badge. Its paragraph has a separate grip.
+  await editor(page)
+    .first()
+    .locator(':scope > *')
+    .filter({ has: page.getByText(from, { exact: true }) })
+    .getByTitle(/^Animation:/)
+    .hover();
+  const handle = button(page, 'Anim block actions');
   await expect(handle).toBeVisible();
-  await handle.hover();
+  await reachGrip(page, handle);
   await page.mouse.down();
   const box = await paragraph(page, to).boundingBox();
   if (!box) throw new Error(`${to} is not on the page.`);

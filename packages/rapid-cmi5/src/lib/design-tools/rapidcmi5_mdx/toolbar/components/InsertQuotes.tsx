@@ -1,14 +1,12 @@
 import {
-  rootEditor$,
   $createDirectiveNode,
   DirectiveNode,
   syntaxExtensions$,
 } from '@mdxeditor/editor';
 
 import { $getSelection, $isRangeSelection } from 'lexical';
-import type { LexicalEditor } from 'lexical';
 
-import { useCellValue, useCellValues } from '@mdxeditor/gurx';
+import { useCellValues } from '@mdxeditor/gurx';
 
 import { ContainerDirective } from 'mdast-util-directive';
 
@@ -19,7 +17,7 @@ import {
   QuotePreset,
   useToaster,
 } from '@rapid-cmi5/ui';
-import { useRef, useState } from 'react';
+import { useLayoutDialog } from './useLayoutDialog';
 
 import quoteAuthorPlaceholder from './assets/quoteAuthorPlaceholder.png';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
@@ -31,11 +29,10 @@ const PLACEHOLDER_AVATAR_FILENAME = 'quoteAuthorPlaceholder.png';
 
 /** Gives the action that asks for a layout and inserts quotes, and its form. */
 export const useInsertQuotes = () => {
-  const editor = useCellValue(rootEditor$) as LexicalEditor | null;
+  const { target, selectLayout, close } = useLayoutDialog();
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const selectionHelper = useSelectionHelper();
-  const [isConfiguring, setIsConfiguring] = useState(false);
-  const makeRoom = useRef<() => void>();
+
   const displayToaster = useToaster();
   const { getAsset, uploadAsset } = useLessonAssets();
 
@@ -44,8 +41,9 @@ export const useInsertQuotes = () => {
    * If it is NOT empty, nothing is inserted
    */
   const insertAtSelection = (preset: string, avatar?: string) => {
-    if (!editor) return;
-    makeRoom.current?.();
+    if (!target) return;
+    const { editor, makeRoom } = target;
+    makeRoom?.();
 
     // Re-focus the editor so Lexical restores its last known selection,
     // then run the insert inside that callback.
@@ -86,10 +84,6 @@ export const useInsertQuotes = () => {
     });
   };
 
-  const handleCancel = () => {
-    setIsConfiguring(false);
-  };
-
   /**
    * Saves changes by inserting new node and removing original.
    */
@@ -120,7 +114,7 @@ export const useInsertQuotes = () => {
         });
       }
       insertAtSelection(preset.id, finalAvatar);
-      setIsConfiguring(false);
+      close();
     } catch (error) {
       console.error('Failed to insert quotes', error);
       displayToaster({
@@ -130,27 +124,8 @@ export const useInsertQuotes = () => {
     }
   };
 
-  /**
-   * Set flag for configuring layout
-   * @returns
-   */
-  const selectLayout = (beforeInsert?: () => void) => {
-    if (!editor) return;
-    makeRoom.current = beforeInsert;
-
-    editor.update(() => {
-      const selection = $getSelection();
-      if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
-        setIsConfiguring(false);
-        return;
-      }
-    });
-
-    setIsConfiguring(true);
-  };
-
-  const form = isConfiguring && (
-    <QuotesSettings handleCancel={handleCancel} handleSubmit={handleSelect} />
+  const form = target && (
+    <QuotesSettings handleCancel={close} handleSubmit={handleSelect} />
   );
 
   return { selectLayout, form };

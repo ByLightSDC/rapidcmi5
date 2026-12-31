@@ -196,7 +196,9 @@ export function useInsertEntries(): {
   const entries: InsertEntry[] = [
     {
       id: 'divider',
-      refusal: tabRefusal,
+      refusal:
+        tabRefusal ??
+        (container ? 'Choose a line outside this block.' : undefined),
       group: 'Basic',
       name: 'Divider',
       description: 'Separate two parts of the slide.',
@@ -281,7 +283,8 @@ export function useInsertEntries(): {
     },
     {
       id: 'columns',
-      refusal: tabRefusal,
+      refusal:
+        container === 'grid' ? 'Choose a line outside the column.' : tabRefusal,
       group: 'Layout',
       name: 'Columns',
       description: 'Compare two or three ideas side by side.',

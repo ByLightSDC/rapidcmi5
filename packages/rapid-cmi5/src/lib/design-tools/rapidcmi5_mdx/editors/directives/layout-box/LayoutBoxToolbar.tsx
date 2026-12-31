@@ -13,13 +13,11 @@ import { tooltipStyle } from '../../../styles/styles';
 import { Tooltip } from '@mui/material';
 import IconButton from '@mui/material/IconButton';
 import SettingsIconButton from '../../components/SettingsIconButton';
-import DeleteIconButton from '../../components/DeleteIconButton';
 
 interface AlignmentToolbarProps {
   handleJustificationChange: (justification: string) => void;
   handleAlignmentChange: (alignment: string) => void;
   handleClearLayout: () => void;
-  onDelete: () => void;
   onOpenStyleDialog?: () => void;
 }
 
@@ -35,7 +33,6 @@ export function LayoutBoxToolbar({
   handleJustificationChange,
   handleAlignmentChange,
   handleClearLayout,
-  onDelete,
   onOpenStyleDialog,
 }: AlignmentToolbarProps): JSX.Element {
   const [readOnly] = useCellValues(readOnly$);
@@ -104,13 +101,6 @@ export function LayoutBoxToolbar({
           <EditorIcon as={Ban} small />
         </Tooltip>
       </IconButton>
-
-      <DeleteIconButton
-        tooltipText="Delete Layout Box"
-        onDelete={() => {
-          onDelete();
-        }}
-      />
     </BlockTools>
   );
 }

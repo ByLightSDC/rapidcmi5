@@ -1,39 +1,72 @@
 import { OPEN_INSERT_AFTER } from '../../editors/insertAfter';
-import { EditorIcon, editorInPlayback$, commentPreview$ } from '@rapid-cmi5/ui';
+import { controlSizes, BlockPropertiesContext } from '@rapid-cmi5/ui';
 import { GripVertical, Plus } from 'lucide-react';
 import './styles/draggable-block.css';
 
-import React, { useEffect, useRef } from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { $getNodeByKey } from 'lexical';
+import {
+  $getNodeByKey,
+  $getSelection,
+  $isNodeSelection,
+  $isRangeSelection,
+  type LexicalEditor,
+  type LexicalNode,
+  $getRoot,
+  getNearestEditorFromDOMNode,
+} from 'lexical';
+import { BlockActions, type MenuTarget } from './BlockActions';
+import { blockUpdate, changeBlock } from './blockCommands';
+import { describeBlock } from '../properties/blockInfo';
 import {
   findKeyForDOMElement,
   findScrollableParent,
   getTopLevelBlock,
   scrollContainer,
 } from './methods';
-import { HANDLE_WIDTH, SCROLL_ZONE, SCROLL_SPEED } from './constants';
-import {
-  useCellValues,
-  readOnly$,
-  markdownProcessingError$,
-  viewMode$,
-} from '@mdxeditor/editor';
+import { SCROLL_ZONE, SCROLL_SPEED } from './constants';
 
-/**
- * Floating drag and drop handle component rendered as a composer child over the MDX editor.
- *
- * Responsibilities:
- * - Tracks mouse position to show/hide a grab handle beside the hovered top-level block.
- * - On pointer-down, creates a semi-transparent ghost clone that follows the cursor.
- * - Renders a blue drop-indicator line above or below the target block while dragging.
- * - On pointer-up, commits the reorder by calling `insertBefore` / `insertAfter` on the
- *   corresponding Lexical nodes.
- * - Auto-scrolls the nearest scrollable ancestor when the cursor nears the viewport edge.
- *
- */
+function selectedBlock(field: LexicalEditor) {
+  const key = field.getEditorState().read(() => {
+    const selection = $getSelection();
+    const top = (node: LexicalNode) => {
+      while (node.getParent() && node.getParent() !== $getRoot())
+        node = node.getParentOrThrow();
+      return node.getParent() === $getRoot() ? node.getKey() : undefined;
+    };
+    if ($isNodeSelection(selection)) {
+      const nodes = selection.getNodes();
+      if (nodes.length === 1) return top(nodes[0]);
+    } else if ($isRangeSelection(selection)) {
+      const start = top(selection.anchor.getNode());
+      if (start && start === top(selection.focus.getNode())) return start;
+    }
+    return undefined;
+  });
+  return key ? field.getElementByKey(key) : null;
+}
+
+/** A single pair of controls follows the block under the pointer or keyboard cursor. */
 export function DraggableBlockHandle() {
   const [editor] = useLexicalComposerContext();
+  const pane = useContext(BlockPropertiesContext);
+  const grip = useRef<HTMLButtonElement>(null);
+  const owner = useRef(editor);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const marked = useRef<HTMLElement | null>(null);
+  const mark = useCallback((block: HTMLElement | null) => {
+    marked.current?.removeAttribute('data-rc-grip-target');
+    marked.current = block;
+    block?.setAttribute('data-rc-grip-target', '');
+  }, []);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const didDrag = useRef(false);
   const handleRef = useRef<HTMLDivElement>(null);
   const dropLineRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLElement | null>(null);
@@ -44,17 +77,6 @@ export function DraggableBlockHandle() {
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollContainerRef = useRef<HTMLElement | Window | null>(null);
   const scrollRafRef = useRef<number | null>(null);
-  const lastClientYRef = useRef(0);
-  const [playing, readOnly, comments, error, mode] = useCellValues(
-    editorInPlayback$,
-    readOnly$,
-    commentPreview$,
-    markdownProcessingError$,
-    viewMode$,
-  );
-  const hidden =
-    playing || readOnly || comments || Boolean(error) || mode !== 'rich-text';
-
   /** Cancels any in-progress auto-scroll RAF loop. */
   const stopAutoScroll = () => {
     if (scrollRafRef.current !== null) {
@@ -91,6 +113,7 @@ export function DraggableBlockHandle() {
    */
   const cleanupDrag = () => {
     stopAutoScroll();
+    mark(null);
     isDraggingRef.current = false;
 
     if (hoveredBlockRef.current) {
@@ -113,39 +136,62 @@ export function DraggableBlockHandle() {
   /**
    * Keeps the insert and drag buttons beside the first line of the block.
    */
-  const positionHandle = (blockEl: HTMLElement) => {
-    const handle = handleRef.current;
-    if (!handle) return;
-    if (!blockEl.isConnected) {
-      handle.style.display = 'none';
-      return;
-    }
+  const positionHandle = useCallback(
+    (blockEl: HTMLElement) => {
+      const handle = handleRef.current;
+      if (!handle) return;
+      if (!blockEl.isConnected) {
+        handle.style.display = 'none';
+        return;
+      }
 
-    // Use the form bounds to position the handle for an activity.
-    const activityTarget = blockEl.querySelector('.no-paper-form form.form');
-    const rect =
-      activityTarget !== null
-        ? activityTarget.getBoundingClientRect()
-        : blockEl.getBoundingClientRect();
-    // The fixed controls escape the slide's clipping when its first line scrolls away.
-    const viewport = blockEl.closest('.mdxeditor-diff-source-wrapper');
-    const isAbove =
-      !!viewport && rect.top < viewport.getBoundingClientRect().top;
-    if (isAbove && !handle.querySelector(':focus-visible')) {
-      handle.style.display = 'none';
-      return;
-    }
-    const leftOffset = activityTarget ? 32 : 6;
+      // Use the form bounds to position the handle for an activity.
+      const activityTarget = blockEl.querySelector('.no-paper-form form.form');
+      const rect =
+        activityTarget !== null
+          ? activityTarget.getBoundingClientRect()
+          : blockEl.getBoundingClientRect();
+      // The fixed controls escape the slide's clipping when its first line scrolls away.
+      const viewport = blockEl.closest('.mdxeditor-diff-source-wrapper');
+      const isAbove =
+        !!viewport && rect.top < viewport.getBoundingClientRect().top;
+      if (isAbove && !handle.querySelector(':focus-visible')) {
+        handle.style.display = 'none';
+        return;
+      }
+      // Keep nested grips in the slide gutter so they do not cover neighbouring controls.
+      const root = editor.getRootElement();
+      const outer = root && getTopLevelBlock(root, blockEl);
+      const edge = outer?.getBoundingClientRect().left ?? rect.left;
+      const leftOffset = 6;
 
-    handle.style.display = 'flex';
-    // A button that the keyboard is on is only invisible, or the page would lose the focus.
-    handle.style.opacity = isAbove ? '0' : '';
-    handle.style.pointerEvents = isAbove ? 'none' : '';
-    handle.style.top = `${rect.top}px`;
-    handle.style.left = `${rect.left - handle.offsetWidth - leftOffset}px`;
-  };
+      handle.style.display = 'flex';
+      // A button that the keyboard is on is only invisible, or the page would lose the focus.
+      handle.style.opacity = isAbove ? '0' : '';
+      handle.style.pointerEvents = isAbove ? 'none' : '';
+      const left = Math.min(edge, rect.left) - handle.offsetWidth - leftOffset;
+      const narrow = left < 0;
+      handle.toggleAttribute('data-narrow', narrow);
+      handle.style.top = `${narrow ? Math.max(viewport?.getBoundingClientRect().top ?? 0, rect.top - handle.offsetHeight) : rect.top}px`;
+      // Nested tools share this row with the outer block's settings on phones.
+      const reserve =
+        outer !== blockEl && rect.width >= 2 * handle.offsetWidth
+          ? handle.offsetWidth
+          : 0;
+      handle.style.left = `${narrow ? Math.max(0, rect.right - handle.offsetWidth - reserve) : left}px`;
+    },
+    [editor],
+  );
 
-  // Global mouse tracking for showing the handle
+  useEffect(
+    () => () => {
+      mark(null);
+      ghostRef.current?.remove();
+      if (scrollRafRef.current !== null)
+        cancelAnimationFrame(scrollRafRef.current);
+    },
+    [mark],
+  );
   useEffect(() => {
     /** Clears any pending hide timer so the handle stays visible. */
     const cancelHide = () => {
@@ -171,8 +217,40 @@ export function DraggableBlockHandle() {
       }, 250);
     };
 
+    if (menu) return;
+    const show = (element: Element | null) => {
+      const root = editor.getRootElement();
+      if (!root || !element || !root.contains(element)) return false;
+      // Only fields that accept blocks can own a drag or a move.
+      const body = element.closest('[data-rc-block-field]');
+      const field = body ? getNearestEditorFromDOMNode(body) : editor;
+      if (!field?.isEditable()) return false;
+      const fieldRoot = field.getRootElement();
+      const block = fieldRoot && getTopLevelBlock(fieldRoot, element);
+      if (!block) return false;
+      if (block === hoveredBlockRef.current && owner.current === field) {
+        cancelHide();
+        positionHandle(block);
+        return true;
+      }
+      const key = findKeyForDOMElement(field, block);
+      if (!key) return false;
+      const name = field.getEditorState().read(() => {
+        const node = $getNodeByKey(key);
+        return node && describeBlock(node).name;
+      });
+      if (!name || !grip.current) return false;
+      cancelHide();
+      if (marked.current) mark(block);
+      owner.current = field;
+      hoveredBlockRef.current = block;
+      hoveredKeyRef.current = key;
+      grip.current.setAttribute('aria-label', name + ' block actions');
+      positionHandle(block);
+      return true;
+    };
     const onMouseMove = (e: MouseEvent) => {
-      if (isDraggingRef.current) return;
+      if (isDraggingRef.current || down.current) return;
 
       const editorRoot = editor.getRootElement();
       if (!editorRoot) return;
@@ -183,15 +261,32 @@ export function DraggableBlockHandle() {
         return;
       }
 
-      const blockEl = getTopLevelBlock(editorRoot, e.target as Element);
-      if (blockEl) {
-        cancelHide();
-        hoveredBlockRef.current = blockEl;
-        hoveredKeyRef.current = findKeyForDOMElement(editor, blockEl);
-        positionHandle(blockEl);
-      } else {
-        hideHandle();
+      // Keep the gutter reachable across padding and neighbouring columns.
+      // Moving away from the grip or above the row exposes the container again.
+      const current = hoveredBlockRef.current;
+      if (current?.isConnected && handle && handle.style.display !== 'none') {
+        const block = current.getBoundingClientRect();
+        const buttons = handle.getBoundingClientRect();
+        const left = buttons.right <= block.left;
+        const towardGrip = left
+          ? e.movementX <= 0 &&
+            e.clientX >= buttons.left &&
+            e.clientX <= block.left
+          : e.movementY <= 0 &&
+            e.clientY >= buttons.top &&
+            e.clientY <= block.top &&
+            e.clientX >= block.left &&
+            e.clientX <= buttons.right;
+        if (
+          towardGrip &&
+          e.clientY >= Math.min(block.top, buttons.top) &&
+          e.clientY <= Math.max(block.bottom, buttons.bottom)
+        ) {
+          cancelHide();
+          return;
+        }
       }
+      if (!show(e.target instanceof Element ? e.target : null)) hideHandle();
     };
 
     const onScroll = () => {
@@ -201,29 +296,94 @@ export function DraggableBlockHandle() {
     };
 
     const onSelection = () => {
-      const root = editor.getRootElement();
-      const node = document.getSelection()?.anchorNode;
-      if (!root || !node || isDraggingRef.current) return;
-      const block = getTopLevelBlock(
-        root,
-        node instanceof Element ? node : node.parentElement,
-      );
-      if (!block) return;
-      cancelHide();
-      hoveredBlockRef.current = block;
-      hoveredKeyRef.current = findKeyForDOMElement(editor, block);
-      positionHandle(block);
+      const active = document.activeElement;
+      if (!active || isDraggingRef.current || down.current) return;
+      // A delayed selection event must not replace a menu the pointer has reached.
+      if (
+        hoveredBlockRef.current?.matches(':hover') ||
+        handleRef.current?.matches(':hover')
+      )
+        return;
+      const field = getNearestEditorFromDOMNode(active);
+      if (field && active === field.getRootElement())
+        show(selectedBlock(field));
     };
+    const touch = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' && event.target instanceof Element)
+        show(event.target);
+    };
+    const keys = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !(event.target instanceof HTMLElement)
+      )
+        return;
+      const target = event.target;
+      if (!editor.getRootElement()?.contains(target)) return;
+      const field = getNearestEditorFromDOMNode(target);
+      if (!field?.isEditable()) return;
+      const content =
+        target === field.getRootElement() &&
+        (field === editor || target.hasAttribute('data-rc-block-field'));
+      if (event.altKey && event.shiftKey && event.code === 'KeyB') {
+        // A form or code editor belongs to its enclosing decorator. Its own cursor
+        // does not give the surrounding Lexical editor a new selection.
+        const block = content ? selectedBlock(field) : target;
+        if (!show(block)) return;
+        const current = hoveredBlockRef.current;
+        if (!current) return;
+        const viewport = current.closest('.mdxeditor-diff-source-wrapper');
+        const bounds = viewport?.getBoundingClientRect();
+        const top = current.getBoundingClientRect().top;
+        if (viewport && bounds && (top < bounds.top || top >= bounds.bottom)) {
+          // Leave a line above the grip so fractional scroll offsets cannot clip it.
+          viewport.scrollBy({
+            top: top - bounds.top - controlSizes.compact,
+            behavior: 'instant',
+          });
+          positionHandle(current);
+        }
+        // A late selection change can otherwise take focus back from the grip.
+        if (content) field.blur();
+        grip.current?.focus({ preventScroll: true });
+        event.preventDefault();
+        event.stopPropagation();
+      } else if (event.key === 'Delete' && content) {
+        const key = field.getEditorState().read(() => {
+          const selection = $getSelection();
+          if (!$isNodeSelection(selection) || selection.getNodes().length !== 1)
+            return;
+          const [node] = selection.getNodes();
+          return node.getParent() === $getRoot() ? node.getKey() : undefined;
+        });
+        if (!key) return;
+        event.preventDefault();
+        event.stopPropagation();
+        changeBlock(field, key, 'delete', pane?.removers?.get(key));
+      }
+    };
+    // Motion over an embedded document never bubbles to the slide.
+    const enterFrame = (event: PointerEvent) => {
+      if (!isDraggingRef.current && event.target instanceof HTMLIFrameElement)
+        show(event.target);
+    };
+    document.addEventListener('pointerover', enterFrame, true);
+    document.addEventListener('keydown', keys, true);
+    document.addEventListener('pointerdown', touch, true);
     document.addEventListener('selectionchange', onSelection);
     document.addEventListener('mousemove', onMouseMove);
     window.addEventListener('scroll', onScroll, true);
     return () => {
       cancelHide();
+      document.removeEventListener('pointerover', enterFrame, true);
+      document.removeEventListener('keydown', keys, true);
+      document.removeEventListener('pointerdown', touch, true);
       document.removeEventListener('selectionchange', onSelection);
       document.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [editor, hidden]);
+  }, [editor, mark, menu, pane?.removers, positionHandle]);
 
   /**
    * Initiates a drag operation when the handle is pressed.
@@ -233,26 +393,33 @@ export function DraggableBlockHandle() {
    * - Marks the source block with `rc5-dragging-block` to visually indicate it is being moved.
    * - Resolves the nearest scrollable ancestor once so `onPointerMove` can auto-scroll it.
    */
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    didDrag.current = false;
+    down.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const beginDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
     const blockEl = hoveredBlockRef.current;
     const key = hoveredKeyRef.current;
     if (!blockEl || !key) return;
 
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    didDrag.current = true;
 
     draggedKeyRef.current = key;
     isDraggingRef.current = true;
-    lastClientYRef.current = e.clientY;
 
-    // Resolve scrollable container once at drag start
-    const editorRoot = editor.getRootElement();
+    // Keep scrolling in the field where the drag started.
+    const editorRoot = owner.current.getRootElement();
     scrollContainerRef.current = editorRoot
       ? findScrollableParent(editorRoot)
       : window;
 
-    // Ghost that follows cursor
-    const ghost = blockEl.cloneNode(true) as HTMLElement;
+    const ghost = blockEl.cloneNode(true);
+    if (!(ghost instanceof HTMLElement)) return;
+    ghost.inert = true;
     const rect = blockEl.getBoundingClientRect();
     ghost.style.cssText = `
     position: fixed;
@@ -268,7 +435,7 @@ export function DraggableBlockHandle() {
     ghostRef.current = ghost;
 
     blockEl.classList.add('rc5-dragging-block');
-    if (handleRef.current) handleRef.current.style.display = 'none';
+    if (handleRef.current) handleRef.current.style.opacity = '0';
   };
 
   /**
@@ -282,7 +449,7 @@ export function DraggableBlockHandle() {
    * @param clientY - Current cursor Y in viewport coordinates.
    */
   const updateDropLine = (clientX: number, clientY: number) => {
-    const editorRoot = editor.getRootElement();
+    const editorRoot = owner.current.getRootElement();
     if (!editorRoot) return;
 
     const ghost = ghostRef.current;
@@ -297,7 +464,7 @@ export function DraggableBlockHandle() {
       return;
     }
 
-    const targetKey = findKeyForDOMElement(editor, blockEl);
+    const targetKey = findKeyForDOMElement(owner.current, blockEl);
     if (targetKey && targetKey === draggedKeyRef.current) {
       dropLine.style.display = 'none';
       return;
@@ -318,10 +485,14 @@ export function DraggableBlockHandle() {
    * - Updates the drop-indicator line position.
    * - Triggers auto-scroll when the cursor enters the `SCROLL_ZONE` near the viewport edges.
    */
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (
+      !isDraggingRef.current &&
+      down.current &&
+      Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 5
+    )
+      beginDrag(e);
     if (!isDraggingRef.current) return;
-
-    lastClientYRef.current = e.clientY;
 
     const ghost = ghostRef.current;
     if (ghost) {
@@ -346,14 +517,15 @@ export function DraggableBlockHandle() {
    * Commits the reorder on drop.
    *
    * Detects the block under the cursor (hiding the ghost first to avoid hit-test
-   * interference), then calls `editor.update()` to move the dragged Lexical node
+   * interference), then calls `owner.current.update()` to move the dragged Lexical node
    * before or after the target node depending on which half of the target was hit.
    * Always calls `cleanupDrag` regardless of whether a valid target was found.
    */
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    down.current = null;
     if (!isDraggingRef.current) return;
 
-    const editorRoot = editor.getRootElement();
+    const editorRoot = owner.current.getRootElement();
     const draggedKey = draggedKeyRef.current;
 
     if (editorRoot && draggedKey) {
@@ -364,12 +536,13 @@ export function DraggableBlockHandle() {
 
       const blockEl = getTopLevelBlock(editorRoot, elUnder);
       if (blockEl) {
-        const targetKey = findKeyForDOMElement(editor, blockEl);
+        const targetKey = findKeyForDOMElement(owner.current, blockEl);
         if (targetKey && targetKey !== draggedKey) {
           const rect = blockEl.getBoundingClientRect();
           const isAbove = e.clientY < rect.top + rect.height / 2;
 
-          editor.update(() => {
+          const field = owner.current;
+          field.update(() => {
             const draggedNode = $getNodeByKey(draggedKey);
             const targetNode = $getNodeByKey(targetKey);
             if (!draggedNode || !targetNode) return;
@@ -378,7 +551,7 @@ export function DraggableBlockHandle() {
             } else {
               targetNode.insertAfter(draggedNode);
             }
-          });
+          }, blockUpdate(field));
         }
       }
     }
@@ -388,10 +561,10 @@ export function DraggableBlockHandle() {
 
   /** Cancels the drag and cleans up state if the pointer event is interrupted (e.g. focus loss). */
   const onPointerCancel = () => {
+    down.current = null;
     cleanupDrag();
   };
 
-  if (hidden) return null;
   return (
     <>
       <div ref={handleRef} className="rc5-block-actions">
@@ -400,8 +573,10 @@ export function DraggableBlockHandle() {
           aria-label="Insert after block"
           aria-haspopup="dialog"
           onClick={({ currentTarget }) => {
-            const after = hoveredKeyRef.current;
-            const button = hoveredBlockRef.current;
+            const root = editor.getRootElement();
+            const button =
+              root && getTopLevelBlock(root, hoveredBlockRef.current);
+            const after = button && findKeyForDOMElement(editor, button);
             if (button && after)
               editor.dispatchCommand(OPEN_INSERT_AFTER, {
                 button,
@@ -416,20 +591,69 @@ export function DraggableBlockHandle() {
               });
           }}
         >
-          <EditorIcon as={Plus} small />
+          <Plus size={controlSizes.smallIcon} />
         </button>
-        <div
+        <button
+          type="button"
+          ref={grip}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(menu)}
+          aria-keyshortcuts="Alt+Shift+B"
+          onPointerEnter={() => mark(hoveredBlockRef.current)}
+          onPointerLeave={(event) => {
+            if (!menu && !event.currentTarget.matches(':focus')) mark(null);
+          }}
+          onFocus={() => mark(hoveredBlockRef.current)}
+          onBlur={() => {
+            if (!menu) mark(null);
+          }}
+          onClick={(event) => {
+            if (didDrag.current && event.detail) return;
+            const key = hoveredKeyRef.current;
+            if (key) {
+              mark(hoveredBlockRef.current);
+              setMenu({
+                editor: owner.current,
+                key,
+                button: event.currentTarget,
+              });
+            }
+          }}
+          onKeyDown={(event) => {
+            const key = hoveredKeyRef.current;
+            if (key && event.key === 'Delete') {
+              event.preventDefault();
+              changeBlock(
+                owner.current,
+                key,
+                'delete',
+                pane?.removers?.get(key),
+              );
+            }
+          }}
           className="rc5-drag-handle"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
           title="Drag to reorder"
-          style={{ touchAction: 'none', width: HANDLE_WIDTH }}
+          style={{ touchAction: 'none' }}
         >
-          <EditorIcon as={GripVertical} small data-testid="DragIndicatorIcon" />
-        </div>
+          <GripVertical
+            size={controlSizes.smallIcon}
+            data-testid="DragIndicatorIcon"
+          />
+        </button>
       </div>
+      {menu && (
+        <BlockActions
+          target={menu}
+          close={() => {
+            mark(null);
+            setMenu(null);
+          }}
+        />
+      )}
       <div ref={dropLineRef} className="rc5-drag-drop-line" />
     </>
   );

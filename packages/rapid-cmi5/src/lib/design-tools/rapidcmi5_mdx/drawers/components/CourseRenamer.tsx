@@ -43,6 +43,7 @@ export function CourseRenamer({
   return (
     <Renamer
       anchor={anchor}
+      requireConfirmation
       element={{
         id: '',
         block: currentBlockIndex,

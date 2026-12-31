@@ -1,12 +1,11 @@
 import {
-  rootEditor$,
+  activeEditor$,
   $createDirectiveNode,
   DirectiveNode,
   syntaxExtensions$,
 } from '@mdxeditor/editor';
 
 import { $getSelection, $isRangeSelection } from 'lexical';
-import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 
@@ -18,7 +17,7 @@ import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** Gives the action that inserts tabs at the cursor. */
 export const useInsertTabs = () => {
-  const editor = useCellValue(rootEditor$) as LexicalEditor | null;
+  const editor = useCellValue(activeEditor$);
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const selectionHelper = useSelectionHelper();
   /**

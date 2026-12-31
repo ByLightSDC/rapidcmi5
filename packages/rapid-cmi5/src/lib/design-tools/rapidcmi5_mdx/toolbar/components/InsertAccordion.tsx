@@ -1,12 +1,11 @@
 import {
-  rootEditor$,
+  activeEditor$,
   $createDirectiveNode,
   DirectiveNode,
   syntaxExtensions$,
 } from '@mdxeditor/editor';
 
 import { $getSelection, $isRangeSelection } from 'lexical';
-import type { LexicalEditor } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
@@ -33,7 +32,7 @@ Accordion 3 Content Goes Here
 
 /** Gives the action that inserts an accordion at the cursor. */
 export const useInsertAccordion = () => {
-  const editor = useCellValue(rootEditor$) as LexicalEditor | null;
+  const editor = useCellValue(activeEditor$);
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const selectionHelper = useSelectionHelper();
   /**

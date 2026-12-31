@@ -1,3 +1,4 @@
+import { BlockSurface } from '../../components/BlockSurface';
 import { blockLayout } from '../../../../styles/theme/blocks';
 import {
   DirectiveEditorProps,
@@ -14,7 +15,7 @@ import {
   useState,
 } from 'react';
 
-import { Box, SxProps, Tab, Tabs, useTheme } from '@mui/material';
+import { Box, SxProps, Tab, Tabs } from '@mui/material';
 
 import {
   BlockHeader,
@@ -26,16 +27,11 @@ import { TabDirectiveNode } from './types';
 import { DEFAULT_TAB } from './constants';
 import { parseStyleString } from '../../../markdown/MarkDownParser';
 import { editorInPlayback$ } from '../../state/vars';
-import { useCoursePresentation } from '../../contexts/PresentationContext';
-import {
-  resolveLessonThemeCSS,
-  resolveBlockMaxWidth,
-} from '../../../../styles/lessonThemeStyles';
+import { resolveBlockMaxWidth } from '../../../../styles/lessonThemeStyles';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
 import { SHAPE_PRESET_COLORS } from '../../constants/colors';
-import { DIRECTIVE_INNER_BOX_SHADOW } from '../../constants/directiveLayout';
 import { useBackgroundColors } from '../../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 import { SectionBar } from '../shared/SectionBar';
@@ -54,14 +50,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   mdastNode,
   parentEditor,
 }) => {
-  const muiTheme = useTheme();
-  const { rc5Theme } = useCoursePresentation();
-  const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
-  // When a theme is set but padding is None, resolvedThemeCSS.blockPadding is null — use 0.
-  // When no theme is set at all (resolvedThemeCSS is null), default to M (32px).
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
   const [openTab, setOpenTab] = useOpenSection({ lexicalNode, parentEditor });
   const tabCount = mdastNode.children.length;
   // The open tab can also be deleted as a part of the text around it.
@@ -155,35 +143,9 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
     setContentWidth(mdastNode.attributes.contentWidth);
   }, [tab, mdastNode]);
 
-  // Outer box: full-width background color band when backgroundColor is set.
-  // paddingTop provides the colored space above the content (safe, layout-based).
-  // clipPath 0 top avoids overdrawing elements above; negative bottom absorbs the
-  // trailing <p>'s margin-top so the band fills flush to the next block.
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
-
-  // Inner box: fills all available width (lesson content width applies to text
-  // inside via lesson theme CSS, not to this container). Page background color
-  // creates the visual separation from the outer colored band.
-  // When a block-level contentWidth is explicitly set, apply it here so the content
-  // is narrowed while the outer color band still spans full width.
-  const widthOverrideSx: SxProps = blockMaxWidth
+  const innerSx: SxProps = blockMaxWidth
     ? { maxWidth: blockMaxWidth, marginLeft: 'auto', marginRight: 'auto' }
     : {};
-  const innerSx: SxProps = backgroundColor
-    ? {
-        backgroundColor: muiTheme.palette.background.paper,
-        boxShadow: DIRECTIVE_INNER_BOX_SHADOW,
-        ...widthOverrideSx,
-      }
-    : widthOverrideSx;
 
   const header: BlockHeaderProps = {
     title: 'Tabs',
@@ -247,9 +209,9 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
   );
   return (
     <>
-      <Box
+      <BlockSurface
         data-testid="directive-tabs"
-        {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+        fill={backgroundColor}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
           : {})}
@@ -263,7 +225,6 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
         sx={{
           padding: 0,
           position: 'relative',
-          ...outerSx,
           ...sxProps,
           margin: 0,
         }}
@@ -272,6 +233,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
           sx={{
             width: '100%',
             ...innerSx,
+            padding: backgroundColor ? blockLayout.sectionInset : 0,
             '&:not(:focus-within) [data-rc-tab-alignment]': {
               visibility: 'hidden',
             },
@@ -327,7 +289,7 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
             />
           </TabsContext.Provider>
         </Box>
-      </Box>
+      </BlockSurface>
 
       {/* Background Color Popover */}
       <ColorSelectionPopover

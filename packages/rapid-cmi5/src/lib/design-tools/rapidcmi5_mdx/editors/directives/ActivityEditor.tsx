@@ -185,7 +185,6 @@ export const ActivityEditor: React.FC<
     outerSx,
     outerStyle,
     setBlockAppearanceOpen,
-    setContentWidth,
   } = useLessonStyles(
     rc5Theme,
     mdastNode?.attributes?.contentWidth,
@@ -406,8 +405,6 @@ export const ActivityEditor: React.FC<
 
   /** Update mdast node when content width changes */
   const onContentWidthChange = (newContentWidth?: ContentWidthEnum) => {
-    setContentWidth(newContentWidth);
-
     const attrs = { ...mdastNode.attributes } as Record<string, string>;
 
     if (newContentWidth) {

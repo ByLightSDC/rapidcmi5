@@ -1,3 +1,4 @@
+import { BlockSurface } from '../../components/BlockSurface';
 import { Plus, Columns2 } from 'lucide-react';
 import { BlockHeader } from '../../components/BlockHeader';
 import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
@@ -24,11 +25,7 @@ import { createGridCell, findMatchingPreset, GRID_PRESETS } from './constants';
 import { blockLayout } from '../../../../styles/theme/blocks';
 import { learnerLayout } from '../../../../styles/theme/learner';
 import { GridContext } from './GridContext';
-import { useCoursePresentation } from '../../contexts/PresentationContext';
-import {
-  resolveLessonThemeCSS,
-  resolveBlockMaxWidth,
-} from '../../../../styles/lessonThemeStyles';
+import { resolveBlockMaxWidth } from '../../../../styles/lessonThemeStyles';
 import { BlockAppearanceForm } from '../shared/BlockAppearanceForm';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { ColorSelectionPopover } from '../../../../colors/ColorSelectionPopover';
@@ -39,16 +36,10 @@ import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
 /**
  * Grid Container Editor for grid layout directive.
  * Renders a grid container with settings modal for layout preset selection.
- * Supports backgroundColor band (box-shadow/clip-path) and gutter context buttons.
  */
 export const GridContainerEditor: React.FC<
   DirectiveEditorProps<GridContainerDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
-  const { rc5Theme } = useCoursePresentation();
-  const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
-  const blockPadding = resolvedThemeCSS
-    ? (resolvedThemeCSS.blockPadding ?? '0px')
-    : '32px';
   const [contentWidth, setContentWidth] = useState<
     ContentWidthEnum | undefined
   >(mdastNode?.attributes?.contentWidth);
@@ -170,17 +161,6 @@ export const GridContainerEditor: React.FC<
     setContentWidth(mdastNode?.attributes?.contentWidth);
   }, [mdastNode]);
 
-  // Outer box: full-width background color band when backgroundColor is set.
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
-
   const cards = mdastNode.attributes?.preset === 'cards';
   const header = !isPlayback && !readOnly && (
     <div ref={headerRef}>
@@ -193,7 +173,7 @@ export const GridContainerEditor: React.FC<
         commands={[
           {
             id: 'layout',
-            label: 'Edit Grid Layout',
+            label: 'Edit columns',
             Icon: Columns2,
             onSelect: () => {
               setSelectedPreset(currentPreset);
@@ -230,8 +210,8 @@ export const GridContainerEditor: React.FC<
   );
   return (
     <>
-      <Box
-        {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+      <BlockSurface
+        fill={backgroundColor}
         {...(contentWidth !== undefined
           ? { 'data-block-override': 'true' }
           : {})}
@@ -245,12 +225,11 @@ export const GridContainerEditor: React.FC<
         sx={{
           position: 'relative',
           padding: 0,
-          ...outerSx,
           ...sxProps,
           margin: 0,
         }}
         role="grid"
-        aria-label="Grid layout container"
+        aria-label="Columns"
       >
         {/* Inner content box */}
         <Box
@@ -308,12 +287,12 @@ export const GridContainerEditor: React.FC<
                   ...node,
                   children,
                 })}
-                contentEditableProps={{ 'aria-label': 'Grid layout sections' }}
+                contentEditableProps={{ 'aria-label': 'Columns' }}
               />
             </Box>
           </GridContext.Provider>
         </Box>
-      </Box>
+      </BlockSurface>
 
       {/* Background Color Popover */}
       <ColorSelectionPopover
@@ -380,7 +359,7 @@ export const GridContainerEditor: React.FC<
           compact
           onDismiss={handleCancel}
           disableButtons={busy}
-          title="Grid Layout Settings"
+          title="Columns layout"
           inset
           buttons={['Cancel', 'Apply']}
           dialogProps={{

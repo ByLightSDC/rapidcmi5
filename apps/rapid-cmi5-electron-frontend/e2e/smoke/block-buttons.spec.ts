@@ -365,18 +365,20 @@ for (const [name, markdown] of placements) {
   });
 }
 
-test('Callout settings offers insertion and deletion from the keyboard', async ({
+test('The callout grip offers insertion and deletion from the keyboard', async ({
   page,
 }) => {
   await openSlide(page, callout, 'Check the tide.');
-  const more = richText(page).getByRole('button', {
+  const settings = richText(page).getByRole('button', {
     name: 'Callout settings',
   });
+  await settings.hover();
+  const more = page.getByRole('button', { name: / block actions$/ });
   await expect(more).toBeVisible();
   await more.press('Enter');
   const insert = page.getByRole('menuitem', { name: 'Insert paragraph after' });
   await expect(
-    page.getByRole('menuitem', { name: 'Edit Settings' }),
+    page.getByRole('menuitem', { name: 'Block properties' }),
   ).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowUp');
@@ -392,6 +394,7 @@ test('Callout settings offers insertion and deletion from the keyboard', async (
   await expect(richText(page)).toBeFocused();
   await page.keyboard.type('In the next paragraph');
   await expect(richText(page)).toContainText('In the next paragraph');
+  await settings.hover();
   await more.click();
   await page.getByRole('menuitem', { name: 'Delete block' }).click();
   await expect(richText(page)).not.toContainText('Check the tide.');

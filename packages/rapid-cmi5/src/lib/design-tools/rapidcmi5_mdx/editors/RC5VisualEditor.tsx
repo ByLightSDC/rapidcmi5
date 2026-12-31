@@ -145,7 +145,6 @@ import {
 import { RapidCmi5Toolbar, SlideFields } from '../toolbar/RapidCmi5Toolbar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { linkDialogPlugin } from '../plugins/link-dialog';
-import { draggableBlockPlugin } from '../plugins/draggable-block';
 import { propertiesPlugin } from '../plugins/properties/Properties';
 import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
@@ -588,7 +587,6 @@ function SlideEditor() {
     ];
 
     return initialList.concat(
-      draggableBlockPlugin(),
       propertiesPlugin(),
       writeCheckPlugin({
         slideTitle,

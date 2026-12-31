@@ -222,7 +222,12 @@ export const LessonDrawer = ({
                     label: 'Rename Course',
                     Icon: Pencil,
                     onSelect: () => {
-                      if (isCourseShown()) setMenuAnchor(courseAnchor);
+                      if (isCourseShown())
+                        setMenuAnchor(
+                          courseAnchor
+                            .closest('.outline-course')
+                            ?.querySelector('input') ?? courseAnchor,
+                        );
                     },
                   },
                   {

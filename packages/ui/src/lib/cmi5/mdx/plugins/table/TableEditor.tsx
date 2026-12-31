@@ -92,7 +92,7 @@ import {
   resolveLessonThemeCSS,
   resolveBlockMaxWidth,
 } from '../../../../styles/lessonThemeStyles';
-import { linkOnFill } from '../../../../styles/theme/adapters';
+import { useBlockColour } from '../../components/BlockSurface';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
 import {
@@ -551,6 +551,8 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     delete editModeStyle.borderStyle;
     delete editModeStyle.borderColor;
     delete editModeStyle.boxShadow;
+    // The corner cells already round their own backgrounds. The row handles sit outside.
+    delete editModeStyle.overflow;
     return editModeStyle;
   }, [isReadOnly, computedTableStyle]);
 
@@ -841,14 +843,6 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                                 if (isLastRow && isLastCol)
                                   perimeterStyle.borderBottomRightRadius =
                                     borderRadius;
-
-                                // Clip background at corners
-                                if (
-                                  (isFirstRow || isLastRow) &&
-                                  (isFirstCol || isLastCol)
-                                ) {
-                                  perimeterStyle.overflow = 'hidden';
-                                }
                               }
                               // --- 3. Shadow is handled by underlay ---
                             }
@@ -984,6 +978,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
   const triedColor = useRef<string | null>();
   const [previewColor, setPreviewColor] = useState<string>();
   const currentColor = previewColor ?? props.cellBackgroundColor;
+  const surface = useBlockColour(currentColor);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   const CellElement = props.cellData?.tag ?? getCellType(props.rowIndex);
@@ -1083,7 +1078,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
           CellElement === 'th' && currentColor === 'transparent'
             ? undefined
             : currentColor,
-        ...linkOnFill(currentColor),
+        ...surface?.style,
         ...props.perimeterStyle,
       }}
       onClick={() => {
@@ -1101,9 +1096,18 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
               event.preventDefault();
             }
           }}
-          sx={{ top: -34, zIndex: 10 }}
+          sx={{
+            top: 'auto',
+            bottom:
+              props.rowIndex === 0
+                ? 'calc(100% + var(--rc-touch-height))'
+                : '100%',
+            ...(props.colIndex === 0 && { left: 0, right: 'auto' }),
+            zIndex: 10,
+          }}
         >
           <ColorPickerButton
+            defaultColor={currentColor}
             onColorPicked={onPickBgColor}
             openCallback={setIsPickerOpen}
           />

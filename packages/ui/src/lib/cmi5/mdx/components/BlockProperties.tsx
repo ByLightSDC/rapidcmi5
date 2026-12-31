@@ -1,3 +1,4 @@
+import type { LexicalEditor } from 'lexical';
 import { createContext, useContext } from 'react';
 import { styled } from '@mui/material/styles';
 import { propertiesLayout } from '../../../styles/theme/workspace';
@@ -8,7 +9,8 @@ interface BlockProperties {
   selected: string | null;
   target: HTMLElement | null;
   actions?: HTMLElement | null;
-  show: (key: string, opener: HTMLElement) => boolean;
+  show: (key: string, opener: HTMLElement, editor?: LexicalEditor) => boolean;
+  removers?: Map<string, () => void>;
 }
 
 /** The editor owns the pane. Each block owns its settings and any pending draft. */
@@ -43,12 +45,15 @@ export const PropertiesFrame = styled('div')({
   minHeight: 0,
   minWidth: 0,
   flex: 1,
-  // The lesson and any explicit width or fill still take precedence.
-  '& .slide-body:not([data-course-width]) .mdxeditor-root-contenteditable > div > [contenteditable] > :is([data-lexical-decorator]:has([data-rc-block-actions]), p:has([data-editor-block-type="image"])):not(:has([data-block-override], [data-bgcolor]))':
+  // The lesson and any explicit width still take precedence.
+  '& .slide-body:not([data-course-width]) .mdxeditor-root-contenteditable > div > [contenteditable] > :is([data-lexical-decorator]:has([data-rc-block-actions]), p:has([data-editor-block-type="image"])):not(:has([data-block-override]))':
     {
       maxWidth: 'var(--rc-reading-width)',
       marginInline: 'auto',
     },
+  '& [data-rc-grip-target]': {
+    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+  },
   '& [data-rc-selected-block]': {
     position: 'relative',
     '&::before': {

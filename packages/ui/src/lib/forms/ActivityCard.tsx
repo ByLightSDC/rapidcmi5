@@ -129,6 +129,7 @@ export function ActivityHeader({
             </Typography>
           )}
           <ToolButton
+            compact
             name="activity-settings"
             Icon={SlidersHorizontal}
             label={label}
@@ -151,7 +152,6 @@ export function ActivityHeader({
               alignItems="center"
               gap={1}
             >
-              <Typography variant="body2">Block tools</Typography>
               {tools}
             </Stack>
           )}

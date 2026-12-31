@@ -1,3 +1,4 @@
+import { BlockSurface } from '../../components/BlockSurface';
 import {
   DirectiveEditorProps,
   readOnly$,
@@ -69,16 +70,6 @@ export const QuotesContainerEditor: React.FC<
 
   const skipNextCloseRebuildRef = useRef(false);
   const [sxProps, setSxProps] = useState<SxProps>({});
-  // Outer box: full-width background color band when backgroundColor is set.
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
   //#endregion
 
   /**
@@ -186,14 +177,13 @@ export const QuotesContainerEditor: React.FC<
 
   return (
     <>
-      <Box
+      <BlockSurface
         data-testid="directive-quotes"
-        {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+        fill={backgroundColor}
         sx={{
           position: 'relative',
           container: 'card / inline-size',
           padding: 0,
-          ...outerSx,
           ...sxProps,
           margin: 0,
         }}
@@ -240,13 +230,17 @@ export const QuotesContainerEditor: React.FC<
               padding: blockLayout.quote.padding,
               '& [data-lexical-editor]': { padding: 0 },
             }),
+            ...(backgroundColor && {
+              backgroundColor: 'transparent',
+              borderColor: 'divider',
+            }),
             ...(!isPlayback && !readOnly && blockLayout.cornerSpace),
           }}
         >
           <Box
             sx={{
               backgroundColor: (theme) =>
-                currentPreset.id === '4'
+                backgroundColor || currentPreset.id === '4'
                   ? 'transparent'
                   : `${alpha(theme.palette.background.default, muiTheme.palette.mode === 'light' ? 0 : 0.5)}`,
             }}
@@ -269,7 +263,7 @@ export const QuotesContainerEditor: React.FC<
             </QuotesContextProvider>
           </Box>
         </Box>
-      </Box>
+      </BlockSurface>
 
       {/* Background Color Popover */}
       <ColorSelectionPopover

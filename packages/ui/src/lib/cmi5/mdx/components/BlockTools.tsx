@@ -1,5 +1,5 @@
 import { blockTools } from '../../../styles/theme/blocks';
-import { productTokens } from '../../../styles/theme/tokens';
+import { controlSizes } from '../../../styles/theme/controls';
 import { styled } from '@mui/material/styles';
 
 /**
@@ -36,6 +36,6 @@ export const BlockTools = styled('div')(({ theme }) => ({
   // The colour of the button also reaches an icon that brings its own.
   '& .MuiIconButton-root .MuiSvgIcon-root': {
     color: 'inherit',
-    fontSize: productTokens.font.size.s,
+    fontSize: controlSizes.smallIcon,
   },
 }));

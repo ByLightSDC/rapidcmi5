@@ -160,6 +160,13 @@
     }
   }
 
+  @container editing-table (max-width: 450px) {
+    & col:first-child,
+    & .toolCell {
+      width: var(--rc-control-height);
+    }
+  }
+
   @media (any-pointer: coarse) {
     & .tableColumnEditorTrigger,
     & .addColumnButton,

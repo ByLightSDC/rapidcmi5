@@ -1,3 +1,4 @@
+import { clickGrip } from '../smoke/support/properties';
 import { chooseMoreTool, chooseInsert, newProjectButton } from '../screens';
 import {
   test,
@@ -248,9 +249,11 @@ test.describe('Scenario activity form', () => {
       // deleting the activity frees the slot
       await closeBlockLibrary(window);
       await showSettings(window);
-      await getScenarioForm(window)
-        .getByRole('button', { name: 'More block actions' })
-        .click();
+      await getScenarioForm(window).hover();
+      await clickGrip(
+        window,
+        window.getByRole('button', { name: 'Consoles block actions' }),
+      );
       await window.getByRole('menuitem', { name: 'Delete block' }).click();
       await expect(window.getByTestId('scenario-type-team')).toHaveCount(0);
       await expect(await getInsertScenarioButton(window)).toBeEnabled();

@@ -376,3 +376,14 @@ test('Edit Settings takes its click in a narrow grid cell', async ({
   await page.keyboard.press('Escape');
   if (size) await page.setViewportSize(size);
 });
+
+test('changing a default Note updates its title and Undo restores it', async ({
+  page,
+}) => {
+  await openSlide(page, slideWith(callout('note', '{title="Note"}')));
+  await choose(page, 'Note', 'Danger');
+  await expect(field(page, 'Title')).toHaveText('Danger', { timeout: 3000 });
+  await button(page, 'Undo').click();
+  await expect(field(page, 'Title')).toHaveText('Note');
+  await expect(typeButton(page, 'Note')).toBeVisible();
+});

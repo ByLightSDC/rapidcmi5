@@ -403,7 +403,11 @@ function LessonTree({
       label: lesson ? 'Rename Lesson' : 'Rename Slide',
       Icon: Pencil,
       onSelect: () => {
-        setMenuAnchor(anchor);
+        setMenuAnchor(
+          anchor
+            .closest('.outline-row')
+            ?.querySelector<HTMLElement>('.outline-name') ?? anchor,
+        );
         setMenuNode(node);
       },
     });

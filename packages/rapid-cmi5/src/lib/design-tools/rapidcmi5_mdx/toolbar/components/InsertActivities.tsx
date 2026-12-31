@@ -8,7 +8,6 @@ import {
 import {
   getDefaultData,
   debugLogError,
-  getDefaultContentWidth,
   jsonFormatSpaces,
   useTimeStampUUID,
 } from '@rapid-cmi5/ui';
@@ -54,7 +53,6 @@ export const useInsertActivity = () => {
 
     insertActivity({
       type: 'containerDirective',
-      attributes: { contentWidth: getDefaultContentWidth(activityLabel) },
       name: getActivityTypeFromDisplayName(activityLabel),
       children: [data],
     } as ContainerDirective);

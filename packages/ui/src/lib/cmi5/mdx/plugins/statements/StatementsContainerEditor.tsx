@@ -1,3 +1,4 @@
+import { BlockSurface } from '../../components/BlockSurface';
 import {
   DirectiveEditorProps,
   readOnly$,
@@ -170,26 +171,15 @@ export const StatementsContainerEditor: React.FC<
     setOverrideColor(bgColor);
   }, [mdastNode]);
 
-  const outerSx: SxProps = backgroundColor
-    ? {
-        boxShadow: `0 0 0 100vmax ${backgroundColor}`,
-        clipPath: `inset(0 -100vmax 0)`,
-        backgroundColor,
-        paddingTop: blockPadding,
-        paddingBottom: blockPadding,
-      }
-    : {};
-
   return (
     <>
-      <Box
+      <BlockSurface
         data-testid="directive-statements"
-        {...(backgroundColor ? { 'data-bgcolor': 'true' } : {})}
+        fill={backgroundColor}
         sx={{
           position: 'relative',
           container: 'card / inline-size',
           padding: 0,
-          ...outerSx,
           ...sxProps,
           margin: 0,
         }}
@@ -241,6 +231,10 @@ export const StatementsContainerEditor: React.FC<
               padding: blockLayout.quote.padding,
               '& > [data-lexical-editor]': { padding: 0 },
             }),
+            ...(backgroundColor && {
+              backgroundColor: 'transparent',
+              borderColor: 'divider',
+            }),
             ...(!isPlayback && !readOnly && blockLayout.cornerSpace),
           }}
         >
@@ -262,7 +256,7 @@ export const StatementsContainerEditor: React.FC<
             />
           </StatementsContextProvider>
         </Box>
-      </Box>
+      </BlockSurface>
 
       {/* Background Color Popover */}
       <ColorSelectionPopover

@@ -1,3 +1,7 @@
+import {
+  ContentWidthEnum,
+  DefaultAlignmentEnum,
+} from '@rapid-cmi5/cmi5-build-common';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { renderHook } from '@testing-library/react';
 import { useLessonStyles } from './useLessonStyles';
@@ -14,12 +18,19 @@ jest.mock('../mdx/plugins/shared/useGutterRight', () => ({
   useGutterRight: () => ({ gutterRef: { current: null }, gutterRight: '0px' }),
 }));
 
-const getStyles = (isPlayback: boolean) =>
+const getStyles = (
+  isPlayback: boolean,
+  lesson?: ContentWidthEnum,
+  width?: ContentWidthEnum,
+) =>
   renderHook(
     () =>
       useLessonStyles(
-        undefined,
-        undefined,
+        {
+          contentWidth: lesson,
+          defaultActivityAlignment: DefaultAlignmentEnum.Right,
+        },
+        width,
         undefined,
         undefined,
         '#161118',
@@ -64,5 +75,17 @@ describe('the card of an activity', () => {
     const card = getCard(false);
     expect(card).toMatchObject({ backgroundColor: 'background.default' });
     expect(card).not.toHaveProperty('--rc-link-on-fill');
+  });
+});
+
+it('lets the column constrain an activity once, even with right alignment', () => {
+  const inherited = getStyles(false, ContentWidthEnum.Small);
+  expect(inherited.outerStyle ?? {}).not.toHaveProperty('data-block-override');
+  expect(inherited.innerActivitySx).not.toHaveProperty('maxWidth');
+  const own = getStyles(false, ContentWidthEnum.Small, ContentWidthEnum.Medium);
+  expect(own.outerStyle).toMatchObject({ 'data-block-override': 'true' });
+  expect(own.innerActivitySx).toMatchObject({
+    maxWidth: '75%',
+    marginRight: 0,
   });
 });

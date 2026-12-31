@@ -1,12 +1,11 @@
 import {
-  rootEditor$,
+  activeEditor$,
   $createDirectiveNode,
   DirectiveNode,
   syntaxExtensions$,
 } from '@mdxeditor/editor';
 
 import { $getSelection, $isRangeSelection } from 'lexical';
-import type { LexicalEditor } from 'lexical';
 
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 
@@ -18,61 +17,13 @@ import { DEFAULT_GRID } from '@rapid-cmi5/ui';
 
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
-/**
- * Checks if the current selection is inside a grid container or grid cell.
- * Used to prevent nested grids.
- */
-const isInsideGrid = (editor: LexicalEditor): boolean => {
-  let result = false;
-
-  editor.getEditorState().read(() => {
-    const selection = $getSelection();
-    if (!$isRangeSelection(selection)) return;
-
-    let node = selection.anchor.getNode();
-
-    // Traverse up the tree to check for grid directives
-    while (node) {
-      const parent = node.getParent();
-      if (!parent) break;
-
-      // Check if parent is a DirectiveNode with grid-related name
-      if (parent.getType && parent.getType() === 'directive') {
-        const directiveNode = parent as unknown as DirectiveNode;
-        const mdastNode = directiveNode.getMdastNode();
-        if (
-          mdastNode &&
-          (mdastNode.name === 'gridContainer' || mdastNode.name === 'grid')
-        ) {
-          result = true;
-          return;
-        }
-      }
-
-      node = parent;
-    }
-  });
-
-  return result;
-};
-
 /** Gives the action that inserts a layout grid at the cursor. */
 export const useInsertGrid = () => {
-  const editor = useCellValue(rootEditor$) as LexicalEditor | null;
+  const editor = useCellValue(activeEditor$);
   const [syntaxExtensions] = useCellValues(syntaxExtensions$);
   const selectionHelper = useSelectionHelper();
-  /**
-   * Inserts default Grid at the current selection.
-   * If selection is not collapsed or inside an existing grid, nothing is inserted.
-   */
   const insertAtSelection = () => {
     if (!editor) return;
-
-    // Prevent nested grids
-    if (isInsideGrid(editor)) {
-      console.warn('Cannot insert grid inside another grid');
-      return;
-    }
 
     editor.update(() => {
       let selection = $getSelection();

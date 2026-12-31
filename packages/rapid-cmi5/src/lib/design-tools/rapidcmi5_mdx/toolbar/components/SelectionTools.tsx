@@ -79,7 +79,12 @@ export function SelectionTools() {
     };
     // Wait for the browser to settle the range after the release.
     const afterSelection = () => {
-      if (frame === undefined) frame = requestAnimationFrame(show);
+      // A release in another field must leave Escape for that field.
+      if (
+        frame === undefined &&
+        document.activeElement === editor.getRootElement()
+      )
+        frame = requestAnimationFrame(show);
     };
     const release = (event: PointerEvent) => {
       if (!inside(event) && event.button === 0 && !event.shiftKey)

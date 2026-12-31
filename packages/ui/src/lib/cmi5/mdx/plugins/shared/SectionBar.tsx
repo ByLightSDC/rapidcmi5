@@ -25,7 +25,7 @@ import {
 import type { ContainerDirective } from 'mdast-util-directive';
 import { useEffect, useRef, useState } from 'react';
 import { FieldCaptureError } from '../../../../forms/autoSave';
-import { SectionName } from './SectionName';
+import { RenameField } from '../../../../inputs/textfields/RenameField';
 import {
   Block,
   SectionChange,
@@ -80,6 +80,7 @@ interface SectionBarProps extends Block {
   addSlot?: HTMLElement | null;
   header?: BlockHeaderProps;
   titleActions?: ReactNode;
+  titleRef?: React.RefObject<HTMLElement>;
   headingRef?: React.Ref<HTMLHeadingElement>;
   children?: ReactNode;
 }
@@ -125,6 +126,7 @@ export function SectionBar({
   header,
   addSlot,
   titleActions,
+  titleRef,
   headingRef,
   children,
 }: SectionBarProps) {
@@ -133,7 +135,7 @@ export function SectionBar({
     index,
   );
   const [error, setError] = useState<string>();
-  const [nameAnchor, setNameAnchor] = useState<HTMLButtonElement | null>(null);
+  const [nameAnchor, setNameAnchor] = useState<HTMLElement | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const renameRef = useRef<HTMLButtonElement>(null);
@@ -151,13 +153,13 @@ export function SectionBar({
         break;
       case 'name':
         renameRef.current?.focus();
-        setNameAnchor(renameRef.current);
+        setNameAnchor(titleRef?.current ?? renameRef.current);
         break;
       case 'section':
         focusSection();
         break;
     }
-  }, [focusSection, index, lexicalNode, parentEditor, header]);
+  }, [focusSection, index, lexicalNode, parentEditor, header, titleRef]);
 
   const report = async (result: Promise<Error | undefined>) => {
     const failure = await result;
@@ -291,7 +293,9 @@ export function SectionBar({
                   label={`Rename ${noun}`}
                   Icon={Pencil}
                   disabled={!count}
-                  onClick={(event) => setNameAnchor(event.currentTarget)}
+                  onClick={(event) =>
+                    setNameAnchor(titleRef?.current ?? event.currentTarget)
+                  }
                 />
                 <ToolButton
                   ref={menuRef}
@@ -362,7 +366,7 @@ export function SectionBar({
           </Alert>
         )}
         {nameAnchor && (
-          <SectionName
+          <RenameField
             anchor={nameAnchor}
             label={`Name of the ${noun}`}
             value={name}

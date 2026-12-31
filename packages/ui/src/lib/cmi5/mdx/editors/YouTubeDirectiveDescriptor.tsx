@@ -2,7 +2,6 @@ import { youtubeAddressError, youtubeVideoId } from './youtubeVideoId';
 import { blockLayout } from '../../../styles/theme/blocks';
 import {
   DirectiveDescriptor,
-  useLexicalNodeRemove,
   useMdastNodeUpdater,
   readOnly$,
   useCellValue,
@@ -10,7 +9,7 @@ import {
 import { LeafDirective } from 'mdast-util-directive';
 import { useState } from 'react';
 import { Box, IconButton, Stack, TextField, Tooltip } from '@mui/material';
-import { Check, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Pencil, X } from 'lucide-react';
 import { controlSizes } from '../../../styles/theme/controls';
 
 /**
@@ -31,7 +30,6 @@ const YoutubeEditor = ({ mdastNode }: { mdastNode: YoutubeDirectiveNode }) => {
   const isReadOnly = useCellValue(readOnly$);
   const id = mdastNode.attributes.id ?? '';
   const updateNode = useMdastNodeUpdater<YoutubeDirectiveNode>();
-  const handleDelete = useLexicalNodeRemove();
 
   const handleSave = () => {
     const newId = youtubeVideoId(draft ?? '');
@@ -70,12 +68,12 @@ const YoutubeEditor = ({ mdastNode }: { mdastNode: YoutubeDirectiveNode }) => {
             <>
               <Tooltip title="Save">
                 <IconButton size="small" onClick={handleSave} color="primary">
-                  <Check aria-hidden size={controlSizes.icon} />
+                  <Check aria-hidden size={controlSizes.smallIcon} />
                 </IconButton>
               </Tooltip>
               <Tooltip title="Cancel">
                 <IconButton size="small" onClick={handleCancel}>
-                  <X aria-hidden size={controlSizes.icon} />
+                  <X aria-hidden size={controlSizes.smallIcon} />
                 </IconButton>
               </Tooltip>
             </>
@@ -88,12 +86,7 @@ const YoutubeEditor = ({ mdastNode }: { mdastNode: YoutubeDirectiveNode }) => {
                     setDraft(id ? `https://www.youtube.com/watch?v=${id}` : '')
                   }
                 >
-                  <Pencil aria-hidden size={controlSizes.icon} />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Delete">
-                <IconButton size="small" onClick={handleDelete} color="error">
-                  <Trash2 aria-hidden size={controlSizes.icon} />
+                  <Pencil aria-hidden size={controlSizes.smallIcon} />
                 </IconButton>
               </Tooltip>
             </>

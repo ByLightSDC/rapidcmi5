@@ -1,7 +1,5 @@
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
-  $isDirectiveNode,
-  $isCodeBlockNode,
   addEditorWrapper$,
   markdownProcessingError$,
   readOnly$,
@@ -10,7 +8,8 @@ import {
   usePublisher,
   viewMode$,
 } from '@mdxeditor/editor';
-import { AdmonitionTypes } from '@rapid-cmi5/cmi5-build-common';
+import { DraggableBlockHandle } from '../draggable-block/DraggableBlockHandle';
+import { type Block, describeBlock } from './blockInfo';
 import { Box, Button, Divider, Drawer, Stack, Typography } from '@mui/material';
 import {
   BlockPropertiesContext,
@@ -26,33 +25,7 @@ import {
   ToolButton,
 } from '@rapid-cmi5/ui';
 import { $getNodeByKey, $getRoot, type LexicalEditor } from 'lexical';
-import {
-  ArrowDown,
-  CodeXml,
-  Columns2,
-  Flag,
-  Image,
-  ListChecks,
-  ListOrdered,
-  MessageSquareQuote,
-  Network,
-  Quote,
-  Rows3,
-  SquareCode,
-  Table2,
-  Terminal,
-  TextAlignStart,
-  Video,
-  Paperclip,
-  LayoutPanelTop,
-  type LucideIcon,
-  ArrowUp,
-  ArrowLeft,
-  Palette,
-  PanelsTopLeft,
-  Type,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowLeft, Palette, X } from 'lucide-react';
 import {
   type ReactNode,
   useCallback,
@@ -79,63 +52,10 @@ import {
   getTopLevelBlock,
 } from '../draggable-block/methods';
 
-interface Block {
-  key: string;
-  name: string;
-  label: string;
-  Icon?: LucideIcon;
-}
-
-const blockTypes: Record<string, [string, LucideIcon]> = {
-  'toc-heading': ['Heading', Type],
-  heading: ['Heading', Type],
-  tabs: ['Tabs', PanelsTopLeft],
-  accordion: ['Accordion', Rows3],
-  steps: ['Guided steps', ListOrdered],
-  gridContainer: ['Columns', Columns2],
-  quotes: ['Quote', Quote],
-  statements: ['Statement', TextAlignStart],
-  codeblock: ['Code', SquareCode],
-  mermaid: ['Diagram', Network],
-  codeRunner: ['Code Runner', CodeXml],
-  ctf: ['CTF', Flag],
-  quiz: ['Quiz', ListChecks],
-  scenario: ['Lab', Terminal],
-  consoles: ['Team lab', Terminal],
-  table: ['Table', Table2],
-  image: ['Image', Image],
-  video: ['Video', Video],
-  downloadFiles: ['Files', Paperclip],
-};
-
-function blockType(type: string, directive: boolean): [string, LucideIcon?] {
-  const label =
-    type.charAt(0).toUpperCase() +
-    type
-      .slice(1)
-      .replace(/([A-Z])/g, ' $1')
-      .toLowerCase();
-  if (directive && AdmonitionTypes.includes(type))
-    return [`Callout · ${label}`, MessageSquareQuote];
-  return blockTypes[type] ?? [label, directive ? LayoutPanelTop : undefined];
-}
-
 function readBlocks(editor: LexicalEditor) {
-  return editor.getEditorState().read(() =>
-    $getRoot()
-      .getChildren()
-      .map((node): Block => {
-        const directive = $isDirectiveNode(node);
-        const type = directive
-          ? node.getMdastNode().name
-          : $isCodeBlockNode(node) && node.getLanguage() === 'mermaid'
-            ? 'mermaid'
-            : node.getType();
-        const [name, Icon] = blockType(type, directive);
-        const label = Icon === Type ? node.getTextContent().trim() : name;
-        return { key: node.getKey(), name, label, Icon };
-      }),
-  );
+  return editor
+    .getEditorState()
+    .read(() => $getRoot().getChildren().map(describeBlock));
 }
 
 // Read the outline only while the pane is visible. Typing never updates the
@@ -344,6 +264,8 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
   );
   const slide = useSelector(openSlideMark);
   const [selected, setSelected] = useState<string | null>(null);
+  const [owner, setOwner] = useState(editor);
+  const removers = useRef(new Map<string, () => void>());
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -359,16 +281,18 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
     width !== undefined &&
     width < editingAreaMinWidth + readingLayout.contentsWidth;
   const select = useCallback(
-    (key: string | null) => {
+    (key: string | null, field = editor) => {
       // A pointer press can remove the field portal before the browser sends blur.
       if (open && selected && key !== selected) flushPendingFields(editor);
+      setOwner(field);
       setSelected(key);
     },
     [editor, open, selected],
   );
   useLayoutEffect(() => {
+    setOwner(editor);
     setSelected(null);
-  }, [slide]);
+  }, [editor, slide]);
   useEffect(() => {
     const pick = (event: Event) => {
       const root = editor.getRootElement();
@@ -392,10 +316,10 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
     });
   }, [editor, select]);
   const show = useCallback(
-    (key: string, button: HTMLElement) => {
-      if (!available || !editor.getElementByKey(key)) return false;
+    (key: string, button: HTMLElement, field = editor) => {
+      if (!available || !field.getElementByKey(key)) return false;
       opener.current = button;
-      select(key);
+      select(key, field);
       if (!panels.properties.open) panels.properties.toggle();
       return true;
     },
@@ -409,6 +333,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
             target: open ? target : null,
             actions: open ? actions : null,
             show,
+            removers: removers.current,
           }
         : null,
     [available, open, selected, target, actions, show],
@@ -425,7 +350,8 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
   }, [editor, open, panels]);
   const pane = open && (
     <PropertiesPane
-      editor={editor}
+      key={owner.getKey()}
+      editor={owner}
       selected={selected}
       select={select}
       target={setTarget}
@@ -438,6 +364,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
       {panels && <CourseSettings canEditSlide={!!available} />}
       <BlockPropertiesContext.Provider value={context}>
         {children}
+        {available && <DraggableBlockHandle />}
       </BlockPropertiesContext.Provider>
       {open &&
         (narrow ? (

@@ -1,3 +1,4 @@
+import { openBlockActions } from './support/properties';
 import { expect, Locator, Page, test } from './support/test';
 import {
   createFirstCourse,
@@ -143,7 +144,7 @@ test.describe('undo, redo and saving around a tabs block', () => {
     await clickAtEnd(tabBody(page).getByText('Lake'));
     await page.keyboard.type(' shore');
     await expect(tabBody(page)).toHaveText('Lake shore');
-    await button(page, 'Tabs settings').click();
+    await openBlockActions(page, button(page, 'Tabs settings'));
     await page.getByRole('menuitem', { name: 'Delete block' }).click();
     await expect(tabBody(page)).toHaveCount(0);
     await slideEditor(page).getByText('Intro', { exact: true }).click();
