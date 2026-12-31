@@ -4,7 +4,7 @@ import { resume } from '../support/resume';
 import type { FrameLocator } from '@playwright/test';
 
 function bar(player: FrameLocator) {
-  return player.getByRole('progressbar', { name: 'Slide progress' });
+  return player.getByRole('progressbar', { name: 'Lesson progress' });
 }
 
 test.describe('quiz progress @chrome', () => {
@@ -75,7 +75,7 @@ test.describe('player progress bar @chrome', () => {
         .toBeGreaterThanOrEqual(atLeast);
     }
     await outline(player)
-      .getByRole('button', { name: 'Exit course', exact: true })
+      .getByRole('button', { name: 'Exit lesson', exact: true })
       .click();
     await expect(
       player.getByRole('heading', { name: 'Lesson summary' }),
@@ -83,7 +83,7 @@ test.describe('player progress bar @chrome', () => {
     await expect(
       player
         .getByTestId('player-exit-slide')
-        .getByRole('button', { name: 'Exit Course' }),
+        .getByRole('button', { name: 'Exit lesson' }),
     ).toBeVisible();
     await expect(
       player.getByText('Your completion and scores are saved.', {

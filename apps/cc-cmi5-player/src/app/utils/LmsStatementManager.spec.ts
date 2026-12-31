@@ -249,7 +249,11 @@ async function runActivityScoring({
       slideIndex,
     },
     dispatch,
-    () => ({ au: { courseAUProgress: progress } }) as any,
+    () =>
+      ({
+        au: { courseAUProgress: progress },
+        navigation: { activeTab: slideIndex },
+      }) as any,
   );
 
   return { dispatch };

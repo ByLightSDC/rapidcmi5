@@ -5,8 +5,13 @@ import { EXIT, SKIP, visit } from 'unist-util-visit';
 import { httpStatus } from './httpStatus';
 import { isMissingDocument } from './isMissingDocument';
 import {
+  AdmonitionTypes,
   CourseAU,
+  defaultCodeDescription,
+  defaultPassingScore,
+  getDirectiveJson,
   getValidDirectiveMap,
+  validateDirectiveContent,
   isSupportedDirectiveName,
   SlideActivityStatus,
   SlideActivityType,
@@ -31,8 +36,15 @@ import {
   isNeededPassHeldBack,
   restoreAcceptedResult,
 } from './AcceptedResult';
-import { getActivityStatus, getActivityStatusKey } from './ActivityStatusKey';
 import {
+  getActivityStatus,
+  getActivityStatusKey,
+  readActivityId,
+} from './ActivityStatusKey';
+import { calculateQuizScore } from './Cmi5Helpers';
+import { doesScorePass } from './ScoreUtils';
+import {
+  omittedActivities,
   readStoredScore,
   restorePassedScore,
   waitsForPass,
@@ -108,18 +120,81 @@ export function isActivityDataMissing(name: string, data: unknown): boolean {
   );
 }
 
-// Only inspect rejected activities when the validated map may have omitted one.
-// Use the same Markdown grammar so examples in code fences stay examples.
-function hasMissingActivityData(content: string, validCount: number) {
+// Only blocks with an editor for their children can show an activity.
+// Image overlays also depend on a separate image and may never open.
+const contentBlocks = new Set([
+  'layout',
+  'gridContainer',
+  'grid',
+  'anim',
+  'fx',
+  'steps',
+  'tabs',
+  'accordion',
+  'statements',
+  'quotes',
+]);
+const sections = new Map([
+  ['stepContent', 'steps'],
+  ['tabContent', 'tabs'],
+  ['accordionContent', 'accordion'],
+  ['statement', 'statements'],
+  ['quoteContent', 'quotes'],
+]);
+
+function canEncode(value: string) {
+  if (!value.trim()) return false;
+  try {
+    encodeURIComponent(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The flag field supplies nonblank strings and normalises line endings to LF.
+function canTypeFlag(answer: string | number) {
+  return (
+    typeof answer === 'string' && canEncode(answer) && !answer.includes('\r')
+  );
+}
+
+// Inspect rejected activities only when the validated map may have omitted one.
+function checkOtherActivities(
+  content: string,
+  activities: ActivityMetadataMap,
+) {
   const candidates = content.match(
     /:::(?:quiz|ctf|scenario|consoles|codeRunner)\b/g,
   );
-  if (!candidates || candidates.length <= validCount) return false;
+  if (!candidates || candidates.length <= Object.keys(activities).length)
+    return;
 
   const root = fromMarkdown(content, {
     extensions: [directive()],
     mdastExtensions: [directiveFromMarkdown()],
   });
+  visit(root, 'containerDirective', (node, _, parent) => {
+    if (contentBlocks.has(node.name) || AdmonitionTypes.includes(node.name))
+      return;
+    const container = sections.get(node.name);
+    if (
+      container &&
+      parent?.type === 'containerDirective' &&
+      parent.name === container
+    )
+      return;
+    if (
+      node.name === SlideActivityType.CTF ||
+      node.name === SlideActivityType.CODE_RUNNER
+    ) {
+      const json = getDirectiveJson(node);
+      if (json.ok) addPlayableActivity(activities, node.name, json.value);
+    }
+    return SKIP;
+  });
+
+  // Keep the existing missing-question rule separate from playable defaults.
   let missing = false;
   visit(root, 'containerDirective', (node) => {
     // Without their parent blocks, these two were blank on the release.
@@ -129,23 +204,86 @@ function hasMissingActivityData(content: string, validCount: number) {
       node.name !== SlideActivityType.CTF
     )
       return SKIP;
-    const body = node.children[0];
-    const first = body?.type === 'paragraph' ? body.children[0] : body;
-    if (first?.type !== 'text' && first?.type !== 'code') return;
-    let data: unknown;
-    try {
-      data = JSON.parse(first.value);
-    } catch {
-      // Unreadable JSON has no activity requirement.
-      return;
-    }
+    const json = getDirectiveJson(node);
+    if (!json.ok) return;
+    const data = json.value;
     if (!data || typeof data !== 'object' || Array.isArray(data)) return;
     // The validated map decides credit for supplied question lists.
     if ('questions' in data) return SKIP;
     missing = true;
     return EXIT;
   });
-  return missing;
+  if (missing) unresolved.set(activities, 'missing');
+}
+
+// Older players credited these slides by viewing. A saved pass still covers
+// the extra step even when the old record has no entry for the activity.
+const usesPlaybackDefault = new WeakSet<SlideActivityMetadata>();
+
+function omit(activities: ActivityMetadataMap, id: string) {
+  if (!omittedActivities.has(activities))
+    omittedActivities.set(activities, new Set());
+  omittedActivities.get(activities)?.add(id);
+}
+
+function addPlayableActivity(
+  activities: ActivityMetadataMap,
+  name: string,
+  data: unknown,
+) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  if (
+    'cmi5QuizId' in data &&
+    typeof data.cmi5QuizId === 'string' &&
+    Object.prototype.hasOwnProperty.call(activities, data.cmi5QuizId)
+  )
+    return;
+  if (name === SlideActivityType.CTF && !('passingScore' in data)) {
+    const flag = validateDirectiveContent(name, {
+      ...data,
+      passingScore: defaultPassingScore,
+    });
+    if (
+      !flag.valid ||
+      !canEncode(flag.data.cmi5QuizId) ||
+      !flag.data.questions.length ||
+      !flag.data.questions.every(
+        ({ typeAttributes, cmi5QuestionId }) =>
+          canEncode(cmi5QuestionId) &&
+          canTypeFlag(typeAttributes.correctAnswer),
+      )
+    )
+      return;
+    const metadata = createMetadata(
+      SlideActivityType.CTF,
+      flag.data,
+      'attempted',
+    );
+    usesPlaybackDefault.add(metadata);
+    activities[flag.data.cmi5QuizId] = metadata;
+  }
+  if (name === SlideActivityType.CODE_RUNNER && !('description' in data)) {
+    const code = validateDirectiveContent(name, {
+      ...data,
+      description: defaultCodeDescription,
+    });
+    if (
+      !code.valid ||
+      !canEncode(code.data.cmi5QuizId) ||
+      !code.data.evaluator.trim() ||
+      !code.data.programmingLanguage.trim() ||
+      !code.data.languageVersion.trim()
+    )
+      return;
+    const metadata = createMetadata(
+      SlideActivityType.CODE_RUNNER,
+      code.data,
+      'passed',
+      100,
+    );
+    usesPlaybackDefault.add(metadata);
+    activities[code.data.cmi5QuizId] = metadata;
+  }
 }
 
 function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
@@ -161,11 +299,31 @@ function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
   }
 
   for (const data of directives.ctf) {
-    activities[data.cmi5QuizId] = createMetadata(
-      SlideActivityType.CTF,
-      data,
-      'attempted',
-    );
+    const metadata = createMetadata(SlideActivityType.CTF, data, 'attempted');
+    // Older players accepted blank answers. Only waive the activity when losing
+    // those answers makes a required pass unreachable under the normal grader.
+    if (
+      requiresPassing(metadata) &&
+      data.questions.some(
+        ({ typeAttributes: { correctAnswer } }) =>
+          typeof correctAnswer === 'string' && !correctAnswer.trim(),
+      )
+    ) {
+      const allAnswers = data.questions.map(
+        ({ typeAttributes: { correctAnswer } }) =>
+          canTypeFlag(correctAnswer) ? correctAnswer : null,
+      );
+      const best = calculateQuizScore(
+        data,
+        { allAnswers },
+        SlideActivityType.CTF,
+      );
+      if (!doesScorePass(best, data.passingScore)) {
+        omit(activities, data.cmi5QuizId);
+        continue;
+      }
+    }
+    activities[data.cmi5QuizId] = metadata;
   }
 
   for (const data of directives.codeRunner) {
@@ -195,14 +353,56 @@ function parseActivityMetadata(slideContent: string): ActivityMetadataMap {
     );
   }
 
-  if (hasMissingActivityData(slideContent, Object.keys(activities).length))
-    unresolved.set(activities, 'missing');
+  checkOtherActivities(slideContent, activities);
   return activities;
 }
 
 // The metadata for this load survives navigation and resume. Keep the mark
 // outside the record so a later launch checks the course again.
 const unresolved = new WeakMap<ActivityMetadataMap, 'unchecked' | 'missing'>();
+
+// A block may still fail while rendering. Remove only requirements that
+// older players credited by viewing, keeping any grade that was earned.
+export function withoutUnshownDefaults(
+  unit: CourseAUProgress,
+  slideGuid: string,
+  block?: string,
+) {
+  const activities = unit.slideActivitiesMeta[slideGuid];
+  const defaults = Object.entries(activities).filter(([, metadata]) =>
+    usesPlaybackDefault.has(metadata),
+  );
+  if (!defaults.length) return unit;
+  const part = block === undefined ? activities : parseActivityMetadata(block);
+  const hidden = defaults.filter(([id]) =>
+    Object.prototype.hasOwnProperty.call(part, id),
+  );
+  if (!hidden.length) return unit;
+  const visible = { ...activities };
+  const missing = unresolved.get(activities);
+  if (missing) unresolved.set(visible, missing);
+  const activityStatus = { ...unit.progress.activityStatus };
+  omittedActivities.set(visible, new Set(omittedActivities.get(activities)));
+  for (const [id] of hidden) {
+    delete visible[id];
+    omit(visible, id);
+    const key = getActivityStatusKey(slideGuid, id);
+    const status = activityStatus[key];
+    if (!status?.completed && !status?.passed && !status?.score)
+      delete activityStatus[key];
+  }
+  const slideActivitiesMeta = {
+    ...unit.slideActivitiesMeta,
+    [slideGuid]: visible,
+  };
+  const progress = { ...unit.progress, activityStatus };
+  progress.totalProgressSteps = countProgressSteps(
+    unit.courseStructure.slides,
+    slideActivitiesMeta,
+    progress,
+  ).total;
+  return { ...unit, slideActivitiesMeta, progress };
+}
 
 function createSlideActivities(
   { auJson, unreadableSlides }: CourseAUProgressInit,
@@ -304,7 +504,12 @@ function countProgressSteps(
         metadata.completionRequired === 'completed'
           ? status?.completed
           : status?.meetsCriteria;
-      if (credited) done++;
+      if (
+        credited ||
+        (usesPlaybackDefault.has(metadata) &&
+          progress.slideStatus[slideGuid]?.passed)
+      )
+        done++;
     }
   }
   // A saved result still counts when this load cannot read its requirement.
@@ -344,7 +549,7 @@ export function initializeCourseAUProgress(
   return {
     courseStructure: {
       auId: init.auJson.auName || '',
-      auTitle: init.auJson.title || '',
+      auTitle: init.auJson.title || init.auJson.auName || '',
       totalSlides: slides.length,
       moveOn: getMoveOn(init.auJson),
       slides,
@@ -527,10 +732,15 @@ function summarizeSlideActivities(
       activityId,
     );
 
+    const prior = usesPlaybackDefault.has(metadata)
+      ? courseAUProgress.progress.slideStatus[slideGuid]
+      : undefined;
     return {
-      completed: !!status && activityIsCompleted(status, metadata),
-      passed: !!status && activityIsPassed(status, metadata),
+      completed:
+        prior?.completed || (!!status && activityIsCompleted(status, metadata)),
+      passed: prior?.passed || (!!status && activityIsPassed(status, metadata)),
       failed:
+        !prior?.passed &&
         !!status &&
         status.completed &&
         !status.passed &&
@@ -745,7 +955,10 @@ export function mergeRestoredProgress(
   const retained = Object.entries(saved.activityStatus ?? {}).filter(
     ([key, status]) =>
       typeof status.slideGuid === 'string' &&
-      unresolved.has(currentProgress.slideActivitiesMeta[status.slideGuid]) &&
+      (unresolved.has(currentProgress.slideActivitiesMeta[status.slideGuid]) ||
+        omittedActivities
+          .get(currentProgress.slideActivitiesMeta[status.slideGuid])
+          ?.has(readActivityId(key, status.slideGuid) ?? '')) &&
       !current.activityStatus[key] &&
       key.startsWith(getActivityStatusKey(status.slideGuid, '')),
   );
@@ -1212,21 +1425,6 @@ function isProgressRecord(
       isSlideList(progress?.slideStatus, slideGuids)) &&
     isStatusMap(progress?.activityStatus, ACTIVITY_FLAGS)
   );
-}
-
-/**
- * Returns the id of an activity from its name in the stored record. The result
- * is undefined when the player does not write this name for the slide.
- */
-function readActivityId(key: string, slideGuid: string): string | undefined {
-  const start = getActivityStatusKey(slideGuid, '');
-  try {
-    const id = decodeURIComponent(key.slice(start.length));
-    return getActivityStatusKey(slideGuid, id) === key ? id : undefined;
-  } catch {
-    // The end of the name holds a percent sign that encodes nothing.
-    return undefined;
-  }
 }
 
 /**

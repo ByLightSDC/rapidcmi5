@@ -76,7 +76,7 @@ test('a hidden console goes on with its session', async ({
   // The exit page and the way back leave the console as it is.
   await splitScreen(page).click();
   const list = page.getByRole('navigation', { name: 'Slides' });
-  await list.getByRole('button', { name: 'Course summary' }).click();
+  await list.getByRole('button', { name: 'Lesson summary' }).click();
   await expect(page.getByTestId('player-exit-slide')).toBeVisible();
   await expect(splitScreen(page)).toHaveAttribute('aria-pressed', 'false');
   await list.getByRole('button', { name: /^Slide 1/ }).click();
@@ -324,7 +324,7 @@ for (const width of [390, 1280]) {
     const list = page.getByRole('navigation', { name: 'Slides' });
     const texts = [
       list.getByRole('heading'),
-      list.getByText('Slide progress'),
+      list.getByText('Lesson progress'),
       list.getByText('Slide 2'),
     ];
     if (width < 920) {
@@ -475,11 +475,11 @@ test('the exit page of a test is whole on a phone on its side', async ({
   await page.getByRole('button', { name: 'Course navigation' }).click();
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'Course summary' })
+    .getByRole('button', { name: 'Lesson summary' })
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  const exit = page.getByRole('button', { name: 'Exit Course' });
+  const exit = page.getByRole('button', { name: 'Exit lesson' });
   await expect(exit).toBeInViewport({ ratio: 1 });
   await expect(page.getByText(testNotice)).toHaveCount(1);
   await expect(page.getByRole('note')).toHaveText(testNotice);
@@ -566,7 +566,7 @@ test('the focus goes to a slide chosen in the dialog of a phone', async ({
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
     await openLesson();
-    for (const name of ['Slide 2', 'Course summary']) {
+    for (const name of ['Slide 2', 'Lesson summary']) {
       await page.getByRole('button', { name: 'Course navigation' }).click();
       await page.getByRole('dialog').getByRole('button', { name }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -636,9 +636,9 @@ test('a tab that stays open after the exit says that the lesson has ended', asyn
   await page.goto(`${playerOrigin}/lms-page`);
   await openLesson();
   const list = page.getByRole('navigation', { name: 'Slides' });
-  await list.getByRole('button', { name: 'Course summary' }).click();
+  await list.getByRole('button', { name: 'Lesson summary' }).click();
   const exit = page.getByTestId('player-exit-slide');
-  await exit.getByRole('button', { name: 'Exit Course' }).click();
+  await exit.getByRole('button', { name: 'Exit lesson' }).click();
 
   await expect(exit.getByRole('status')).toHaveText(
     'This lesson has ended. You can close this tab.',
@@ -651,7 +651,7 @@ test('a tab that stays open after the exit says that the lesson has ended', asyn
   await expect(firstSlide).toBeDisabled();
   await firstSlide.evaluate((button: HTMLButtonElement) => button.click());
   await expect(exit).toBeVisible();
-  await list.getByRole('button', { name: 'Course summary' }).click();
+  await list.getByRole('button', { name: 'Lesson summary' }).click();
   await expect(exit.getByRole('status')).toHaveText(
     'This lesson has ended. You can close this tab.',
   );
@@ -673,13 +673,13 @@ test('a late confirmation of termination keeps the summary closed to navigation'
     await route.fallback();
   });
   await openLesson({ labs: [], isSetUp: false });
-  await page.getByRole('button', { name: 'Course summary' }).click();
+  await page.getByRole('button', { name: 'Lesson summary' }).click();
   const exit = page.getByTestId('player-exit-slide');
   const resume = exit.getByRole('button', { name: 'Continue lesson' });
   const slide = exit.getByRole('button', { name: /^Slide 2/ });
   await expect(resume).toBeVisible();
   await expect(slide).toBeEnabled();
-  await exit.getByRole('button', { name: 'Exit Course' }).click();
+  await exit.getByRole('button', { name: 'Exit lesson' }).click();
   try {
     await expect(exit.getByRole('button', { name: 'Exit Anyway' })).toBeVisible(
       { timeout: 12000 },
@@ -687,7 +687,7 @@ test('a late confirmation of termination keeps the summary closed to navigation'
   } finally {
     accept();
   }
-  await expect(exit.getByRole('button', { name: 'Exit Course' })).toBeEnabled();
+  await expect(exit.getByRole('button', { name: 'Exit lesson' })).toBeEnabled();
   await expect(resume).toBeHidden();
   await expect(slide).toBeDisabled();
   await expect(page.getByTestId('player-slide-tab-1')).toBeDisabled();
@@ -918,4 +918,35 @@ test('a course bar without an icon colour keeps readable labels', async ({
   const previous = page.getByRole('button', { name: 'Previous Slide' });
   await expect(previous).toBeEnabled();
   expect(await contrast(previous)).toBeGreaterThanOrEqual(4.5);
+});
+
+test('an embedded lesson returns the learner to the platform', async ({
+  page,
+  context,
+  lms,
+  baseURL,
+  playerOrigin,
+}) => {
+  await serveSlides(context, ['# First slide']);
+  await page.route('**/platform', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<iframe width="1200" height="900"></iframe>',
+    }),
+  );
+  await page.goto(`${playerOrigin}/platform`);
+  const address = new URL(`index.html?${lms.launch}`, baseURL).href;
+  await page
+    .locator('iframe')
+    .evaluate((frame, url) => frame.setAttribute('src', url), address);
+  const frame = page.frameLocator('iframe');
+  await frame
+    .getByRole('navigation', { name: 'Slides' })
+    .getByRole('button', { name: 'Lesson summary' })
+    .click();
+  const exit = frame.getByTestId('player-exit-slide');
+  await exit.getByRole('button', { name: 'Exit lesson' }).click();
+  await expect(exit.getByRole('status')).toHaveText(
+    'This lesson has ended. Return to your learning platform.',
+  );
 });

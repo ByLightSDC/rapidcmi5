@@ -79,23 +79,45 @@ function typeAnswer(value: string) {
 }
 
 describe('AuCTF', () => {
+  it.each(['', '  \n '])('leaves a blank answer ungraded for %j', (value) => {
+    renderCTF(lightTheme, { ...content, questions: [content.questions[0]] });
+    const field = typeAnswer(value);
+    const score = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Check answer',
+    });
+    expect(score.disabled).toBe(true);
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });
+    expect(screen.queryByText('Wrong')).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Hand in' })
+        .disabled,
+    ).toBe(true);
+    typeAnswer('0');
+    fireEvent.click(score);
+    expect(screen.getByText('Wrong')).toBeTruthy();
+  });
+
   it.each<[string, Theme]>([
     ['light', lightTheme],
     ['dark', darkTheme],
   ])('keeps the selected question readable in %s mode', (_, theme) => {
     renderCTF(theme);
 
-    const title = screen.getByText('First flag?');
-    const tile = title.closest<HTMLElement>('[aria-pressed="true"]');
-    if (!tile) throw new Error('The first question is not selected.');
+    const title = screen.getByText('First flag?', { selector: 'label' });
+    const field = screen.getByRole('textbox');
+    expect(title.closest('label')?.htmlFor).toBe(field.id);
+    const tile = screen.getByRole('button', { pressed: true });
+    expect(tile.textContent).toContain('Question 1');
     const fill = over(
       getComputedStyle(tile).backgroundColor,
       theme.palette.background.paper,
     );
 
-    expect(readableOn(fill, title)).toBeGreaterThanOrEqual(4.5);
     expect(
-      readableOn(fill, screen.getByText('1', { exact: true })),
+      readableOn(theme.palette.background.paper, title),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      readableOn(fill, screen.getByText('Question 1', { exact: true })),
     ).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -113,12 +135,12 @@ describe('AuCTF', () => {
         fireEvent.keyDown(field, { key: 'Enter', ...inputMethodKey }),
       ).toBe(keepsDefault);
       expect(field.value).toBe('flag');
-      expect(screen.queryByText('0/2')).not.toBeNull();
+      expect(screen.queryByText('0 of 2 checked')).not.toBeNull();
 
       fireEvent.keyDown(field, { key: 'Enter', keyCode: 13 });
 
       expect(field.value).toBe('');
-      expect(screen.queryByText('1/2')).not.toBeNull();
+      expect(screen.queryByText('1 of 2 checked')).not.toBeNull();
       expect(screen.getAllByText('Right')).toHaveLength(1);
     },
   );
@@ -130,7 +152,7 @@ describe('AuCTF', () => {
     ['ArrowLeft', 'Second flag?'],
   ])('leaves a question on %s only without a composition', (key, start) => {
     renderCTF();
-    fireEvent.click(screen.getByText(start));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(start) }));
     const field = typeAnswer('flag');
 
     expect(fireEvent.keyDown(field, { key, isComposing: true })).toBe(true);
@@ -174,7 +196,7 @@ describe('AuCTF', () => {
           `A score of ${shownMark} is required to pass this activity`,
         ),
       ).not.toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Submit Score' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Hand in' }));
       expect(progress).toEqual(expectedProgress);
     },
   );

@@ -127,6 +127,7 @@ export const learnerVariables = {
   '--rc-lead-tracking': '-0.015em',
   '--rc-studio-lead-inset': '29px',
   '--rc-lead-gap': `${productTokens.font.size.xl}px`,
+  '--rc-learner-table-cell-min': '10em',
   '--rc-learner-table-gap': '23px',
   '--rc-learner-body': `${learnerLayout.body.default}px`,
   '--rc-learner-title-tracking': learnerLayout.titleTracking,

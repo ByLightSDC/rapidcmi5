@@ -97,15 +97,11 @@ function QuestionMultipleChoice({
           onChange={() => onAnswerClick(index)}
         />
       ))}
-      {isGraded &&
-        isCorrect !== undefined &&
-        (isCorrect ? (
-          <Typography variant="body2">Your Answer is Correct</Typography>
-        ) : (
-          <Typography variant="body2">
-            The Correct Answer is {theCorrectAnswer}
-          </Typography>
-        ))}
+      {isGraded && isCorrect === false && (
+        <Typography variant="body2">
+          The Correct Answer is {theCorrectAnswer}
+        </Typography>
+      )}
     </Stack>
   );
 }

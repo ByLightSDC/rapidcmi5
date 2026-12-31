@@ -18,6 +18,7 @@ import {
   type SetActivityCacheHandler,
 } from '@rapid-cmi5/cmi5-build-common';
 import { AuQuiz } from './Quiz';
+import Matching from './QuestionTypes/Matching/QuestionMatching';
 
 // The shared setup has no Markdown component. Plain question texts need none.
 jest.mock('react-markdown', () => ({
@@ -360,13 +361,13 @@ describe('the first question after its answer is cleared', () => {
     },
   );
 
-  it.each(kinds)('shows no choice of %s after Retake', async (kind) => {
+  it.each(kinds)('shows no choice of %s after trying again', async (kind) => {
     const learner = learnerWith(question('Lake?', kind, { options }));
     await learner.launch();
     pick('Lake Geneva');
     press('Submit');
     press('Review Answers');
-    press('Retake');
+    press('Try again');
     expect(left()).toBe('1 left to answer');
     expect(chosen()).toEqual([]);
   });
@@ -404,12 +405,12 @@ describe('a quiz that was submitted', () => {
     return learner;
   };
 
-  it.each(['Retry quiz', 'Retake'])(
+  it.each(['result', 'review'])(
     'starts with no answers after "%s", also when it is opened again',
-    async (button) => {
+    async (view) => {
       const learner = await submitted();
-      if (button === 'Retake') press('Review Answers');
-      press(button);
+      if (view === 'review') press('Review Answers');
+      press('Try again');
       expect(place()).toBe('Question 1 of 2');
       expect(left()).toBe('2 left to answer');
       expect(canSubmit()).toBe(false);
@@ -482,13 +483,15 @@ describe('a second submission of a quiz that is opened again', () => {
     expect(learner.scores[1]).toEqual(learner.scores[0]);
   });
 
-  it('shows the score and the marks, and Retake starts empty', async () => {
+  it('shows the score and the marks, and starts empty on Try again', async () => {
     await reopened();
     press('Submit');
     expect(screen.getByText(/Your score/).textContent).toContain('100');
     press('Review Answers');
-    expect(screen.getByText('Your Answer is Correct')).toBeTruthy();
-    press('Retake');
+    const review = within(screen.getByRole('group', { name: /lake/i }));
+    expect(review.getByText('Correct')).toBeTruthy();
+    expect(review.queryByText('Your Answer is Correct')).toBeNull();
+    press('Try again');
     expect(place()).toBe('Question 1 of 2');
     expect(left()).toBe('2 left to answer');
     expect(screen.queryByDisplayValue('Como')).toBeNull();
@@ -1034,4 +1037,36 @@ it('keeps an ungraded choice in review without marking it right or wrong', async
     name: 'View question 1, not graded',
   });
   expect(entry.closest('li')).toBeTruthy();
+});
+
+it.each([{ answers: ['Lake Garda'] }, { answers: ['Lake Garda', ''] }])(
+  'names the unanswered match for $answers',
+  ({ answers }) => {
+    render(
+      <Matching
+        question={question('Match', QuestionResponse.Matching, { matching })}
+        currentQuestion={0}
+        currentAnswers={answers}
+        handlePickAnswer={jest.fn()}
+        isGraded
+        isCorrect={false}
+      />,
+    );
+    expect(screen.getByText('No answer')).toBeTruthy();
+    expect(screen.getByText('Expected match: Lake Balaton')).toBeTruthy();
+  },
+);
+
+it('identifies a correct selection by more than colour on partial credit', async () => {
+  const learner = learnerWith(
+    question('Lakes?', QuestionResponse.SelectAll, {
+      options: [...options, { text: 'Lake Garda', correct: true }],
+    }),
+  );
+  await learner.launch();
+  pick('Lake Como');
+  press('Submit');
+  press('Review Answers');
+  const choice = screen.getByRole('checkbox', { name: /Lake Como/ });
+  expect(choice.closest('label')?.textContent).toContain('Correct');
 });

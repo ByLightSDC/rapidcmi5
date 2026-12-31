@@ -1,5 +1,7 @@
 import type { BrowserContext, Route } from '@playwright/test';
 
+export const defaultSignOnUrl = 'https://sign-on.example.com';
+
 /** A made-up sign-on page that lets the learner in at once. */
 export class SignOn {
   private nonce: string | null = null;
@@ -9,10 +11,8 @@ export class SignOn {
     private readonly playerOrigin: string,
   ) {}
 
-  async serve(context: BrowserContext) {
-    await context.route('https://sign-on.example.com/**', (route) =>
-      this.answer(route),
-    );
+  async serve(context: BrowserContext, url = defaultSignOnUrl) {
+    await context.route(`${url}/**`, (route) => this.answer(route));
   }
 
   private answer(route: Route) {

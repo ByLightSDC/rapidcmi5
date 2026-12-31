@@ -150,7 +150,9 @@ it('shows the sign-in error over the lesson when the renewal fails', async () =>
   const renewals = openLesson(500);
 
   const dialog = await screen.findByRole('dialog', {}, { timeout: 5_000 });
-  expect(dialog).toHaveTextContent('Login Error');
+  expect(dialog).toHaveTextContent('We couldn’t renew your sign-in');
+  expect(dialog).toHaveTextContent('Reopen the lesson');
+  expect(dialog).not.toHaveTextContent('onInitError');
   expect(screen.getByText('Lesson')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(renewals).toHaveLength(1);

@@ -1,7 +1,9 @@
 import type { BrowserContext } from '@playwright/test';
+import { defaultSignOnUrl } from './signOn';
 
 export interface Lesson {
   kind: 'individual' | 'team';
+  signOnUrl?: string;
   /** The names of the lab blocks on the first slide. The other two hold only text. */
   labs: string[];
   /** Stands above the lab blocks. */
@@ -98,7 +100,7 @@ export async function serveLesson(
               DEVOPS_API_URL: 'https://labs.example.com',
               DEVOPS_GQL_URL: 'https://labs.example.com/graph',
               DEVOPS_GQL_SUBSCRIPTIONS_URL: 'wss://labs.example.com/live',
-              KEYCLOAK_URL: 'https://sign-on.example.com',
+              KEYCLOAK_URL: lesson.signOnUrl ?? defaultSignOnUrl,
               KEYCLOAK_REALM: 'course',
               KEYCLOAK_CLIENT_ID: 'player',
               KEYCLOAK_SCOPE: 'profile',

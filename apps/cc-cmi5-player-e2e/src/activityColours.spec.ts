@@ -56,7 +56,6 @@ for (const mode of ['light', 'dark'] as const) {
     const slide = page.locator('main');
     for (const label of [
       'Choose one answer.',
-      'Enter the flag.',
       'Double a number',
       'Workstation',
     ]) {
@@ -65,6 +64,11 @@ for (const mode of ['light', 'dark'] as const) {
     await checkText(slide.getByText('Question 1 of 1'));
     await checkText(slide.getByRole('tab', { name: 'Consoles' }));
     await checkText(slide.getByRole('tab', { name: /Autograders/ }));
+    await checkText(
+      slide.locator('label').filter({ hasText: 'Enter the flag.' }),
+      backgroundColor,
+    );
+    await checkText(slide.getByText('0 of 1 checked', { exact: true }));
     await checkText(slide.getByText('0/2', { exact: true }));
     await checkText(slide.getByText('True', { exact: true }));
     const quiz = slide.getByTestId('activity-quiz');

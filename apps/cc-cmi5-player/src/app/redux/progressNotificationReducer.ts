@@ -17,20 +17,24 @@ export interface UnitResult {
   activities: UnitResultActivity[];
 }
 
+type ActivityToast = ToasterProps & { activityKey: string };
+
 interface QueuedProgressToast {
   id: number;
-  toast: ToasterProps;
+  toast: ActivityToast;
 }
 
 interface ProgressNotificationState {
   toastQueue: QueuedProgressToast[];
   nextToastId: number;
+  attempts: Record<string, number>;
   unitResult: UnitResult | null;
 }
 
 export const initialState: ProgressNotificationState = {
   toastQueue: [],
   nextToastId: 1,
+  attempts: {},
   unitResult: null,
 };
 
@@ -38,7 +42,13 @@ export const progressNotificationSlice = createSlice({
   name: 'progressNotification',
   initialState,
   reducers: {
-    queueProgressToast: (state, action: PayloadAction<ToasterProps>) => {
+    dismissResult: (state, { payload: key }: PayloadAction<string>) => {
+      state.attempts[key] = (state.attempts[key] ?? 0) + 1;
+      state.toastQueue = state.toastQueue.filter(
+        ({ toast }) => toast.activityKey !== key,
+      );
+    },
+    queueProgressToast: (state, action: PayloadAction<ActivityToast>) => {
       state.toastQueue.push({ id: state.nextToastId++, toast: action.payload });
     },
     removeProgressToast: (state, action: PayloadAction<number>) => {
@@ -57,11 +67,14 @@ export const progressNotificationSlice = createSlice({
 
 export const {
   queueProgressToast,
+  dismissResult,
   removeProgressToast,
   setUnitResult,
   clearUnitResult,
 } = progressNotificationSlice.actions;
 
+export const resultAttemptsSel = (state: RootState) =>
+  state.progressNotification.attempts;
 export const nextProgressToastSel = (state: RootState) =>
   state.progressNotification.toastQueue[0] ?? null;
 export const unitResultSel = (state: RootState) =>

@@ -1,18 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useOverrideConfigs } from '../hooks/useOverrideConfig';
-import { productTokens, config, debugLog } from '@rapid-cmi5/ui';
-import {
-  Alert,
-  AlertTitle,
-  Box,
-  CircularProgress,
-  Typography,
-} from '@mui/material';
+import { config, debugLog } from '@rapid-cmi5/ui';
 
 import CourseModals from '../components/CourseModals';
 import LabSettingsNotice from '../components/LabSettingsNotice';
-import SlowConnectionNotice from '../components/SlowConnectionNotice';
+import { LaunchScreen } from '../components/LaunchScreen';
 import ScenarioConsoleTab from '../components/scenario/ScenarioConsoleTab';
 import { useCMI5Session } from '../hooks/useCMI5Session';
 import { checkForDevMode } from '../utils/DevMode';
@@ -52,47 +45,14 @@ function NoAuManager() {
     initializeSessionCmi5,
     testCmi5,
     isCmi5RangeConnectionComplete,
-    isInitSessionCmi5Complete,
     isSessionConnected,
+    isInitSessionCmi5Complete,
     cmi5ErrorMessage,
   } = useCMI5Session({ ownsScenarios: true });
 
   const { isOverridesLoaded, loadOverrides, usingDefaults } =
     useOverrideConfigs();
   const { isContentLoaded, contentErrorMessage, loadContent } = useAuContent();
-
-  const getReadyDisplay = useCallback(() => {
-    if (noAuManagerState === NoAuManagerState.error) {
-      return (
-        <Alert
-          sx={{ position: 'absolute', left: 400, top: -4, zIndex: 9999 }}
-          severity="error"
-        >
-          <AlertTitle>{loadingMessage}</AlertTitle>
-        </Alert>
-      );
-    }
-
-    if (noAuManagerState !== NoAuManagerState.ready) {
-      return (
-        <div
-          style={{
-            position: 'absolute',
-            left: 400,
-            top: 10,
-            zIndex: 9999,
-            display: 'flex',
-          }}
-        >
-          <CircularProgress size={productTokens.font.size.s} />
-          <Typography color="text.primary" sx={{ marginLeft: 1 }}>
-            {noAuManagerState + loadingMessage}
-          </Typography>
-        </div>
-      );
-    }
-    return null;
-  }, [noAuManagerState, loadingMessage]);
 
   const auHasScenario =
     auJson.rangeosScenarioUUID || auJson.rangeosScenarioName ? true : false;
@@ -147,7 +107,9 @@ function NoAuManager() {
         setNoAuManagerState(NoAuManagerState.authenticating);
       }
       if (contentErrorMessage) {
-        setLoadingMessage(contentErrorMessage);
+        setLoadingMessage(
+          'The console could not open the lesson files. Close this window and open the console again from the lesson.',
+        );
         setNoAuManagerState(NoAuManagerState.error);
       }
       return;
@@ -199,23 +161,21 @@ function NoAuManager() {
     token,
   ]);
 
-  const isConnecting =
-    !isSessionConnected &&
-    noAuManagerState !== NoAuManagerState.ready &&
-    noAuManagerState !== NoAuManagerState.error;
-
   return (
     <>
-      {getReadyDisplay()}
+      {noAuManagerState !== NoAuManagerState.ready && (
+        <LaunchScreen
+          consoleTab
+          connected={isSessionConnected}
+          error={
+            noAuManagerState === NoAuManagerState.error
+              ? loadingMessage
+              : undefined
+          }
+        />
+      )}
       {usingDefaults && noAuManagerState === NoAuManagerState.ready && (
         <LabSettingsNotice consoleTab />
-      )}
-      {isConnecting && (
-        <Box sx={{ marginTop: 6 }}>
-          <SlowConnectionNotice>
-            close this window and open the console again from the lesson
-          </SlowConnectionNotice>
-        </Box>
       )}
       <CourseModals onClassScenarios={acceptClassScenarios} />
       {noAuManagerState === NoAuManagerState.ready && <ScenarioConsoleTab />}

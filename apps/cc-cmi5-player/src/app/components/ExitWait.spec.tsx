@@ -115,7 +115,7 @@ function expectChoice() {
   expect(screen.getByRole('status').classList).toContain(
     'MuiAlert-standardInfo',
   );
-  expect(button().textContent).toBe('Exit Course');
+  expect(button().textContent).toBe('Exit lesson');
   expect(window.close).not.toHaveBeenCalled();
 }
 
@@ -348,7 +348,7 @@ it('waits for progress and the last quiz position when the end arrives first', a
   await visit.wait(100);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('status').textContent).toBe(settled);
-  expect(button().textContent).toBe('Exit Course');
+  expect(button().textContent).toBe('Exit lesson');
   expect(window.close).not.toHaveBeenCalled();
   await press();
   expect(window.close).toHaveBeenCalledTimes(1);

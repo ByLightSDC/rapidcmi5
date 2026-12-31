@@ -166,7 +166,7 @@ export default function ExitSlide({
     setIsClosing(true);
     const returnURL = cmi5Instance.getLaunchData().returnURL;
     if (returnURL) window.parent.location.href = returnURL;
-    else window.close();
+    else if (window.parent === window) window.close();
   }, []);
 
   useEffect(() => {
@@ -280,7 +280,10 @@ export default function ExitSlide({
           // While it is empty, it takes no room in the column.
           sx={{ '&:empty': { position: 'absolute' } }}
         >
-          {hasEnded && 'This lesson has ended. You can close this tab.'}
+          {hasEnded &&
+            (window.parent === window
+              ? 'This lesson has ended. You can close this tab.'
+              : 'This lesson has ended. Return to your learning platform.')}
         </Typography>
       )}
       {!hasEnded && (
@@ -500,7 +503,7 @@ export default function ExitSlide({
             onClick={handleExit}
             disabled={busy}
           >
-            {busy ? 'Exiting...' : warning ? 'Exit Anyway' : 'Exit Course'}
+            {busy ? 'Exiting...' : warning ? 'Exit Anyway' : 'Exit lesson'}
           </Button>
         </Stack>
       )}

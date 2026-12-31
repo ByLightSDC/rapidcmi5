@@ -28,6 +28,7 @@ export type ActivityCacheGetReturnType =
   | null;
 
 export interface AuContextProps {
+  dismissResult?: () => void;
   activeTab: number;
   course?: CourseData;
   au?: CourseAU;

@@ -133,11 +133,13 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         return;
       }
 
-      const retryOrFail = (message: string) => {
+      const retryOrFail = () => {
         if (retry === numRetries) {
           dispatch(setRangeConsoleDataAttempts(0));
           dispatch(
-            setRangeConsoleDataError(`${message}. Maximum attempts reached.`),
+            setRangeConsoleDataError(
+              'The consoles didn’t connect after several automatic retries. Try again.',
+            ),
           );
           return;
         }
@@ -175,7 +177,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
               (entry) => entry.scenarioUUID === rangeData.deployedScenarios[0],
             ));
         if (!hasAccount) {
-          retryOrFail('Error getting guacamole credentials (data not found)');
+          retryOrFail();
         } else {
           dispatch(setRangeConsoleData({ credentials }));
           dispatch(setRangeConsoleDataAttempts(0));
@@ -202,7 +204,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           );
           return;
         }
-        retryOrFail('Error getting guacamole credentials');
+        retryOrFail();
       }
     },
     [cancelCredentials, dispatch],
@@ -356,7 +358,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
         console.error('Could not initialize CMI5 session', {
           status: httpStatus(error),
         });
-        const errorMsg = 'Error initializing cmi5 with new session';
+        const errorMsg = 'We couldn’t connect to your learning platform.';
         setCMI5ErrorMessage(errorMsg);
         return;
       }
@@ -466,29 +468,21 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
             dispatch(setRangeDataError(''));
             scheduleRetry();
           } else {
-            const errorMessage =
-              'Scenario still scheduled. Maximum attempts reached.';
+            const errorMessage = 'The lab is still scheduled. Try again later.';
             dispatch(setRangeDataError(errorMessage));
           }
         } else if (
           Array.isArray(body.deployedScenarios) &&
           body.deployedScenarios.length === 0
         ) {
-          let errorMessage = `No deployed or scheduled scenarios found`;
-          if (requestedClassId) {
-            errorMessage = `No deployed scenarios found for Class Id ${requestedClassId}`;
-          }
-
+          let errorMessage: string;
           if (rangeDataAttempts.current < numRetries) {
             scheduleRetry();
-            errorMessage =
-              errorMessage +
-              '. Retrying...' +
-              rangeDataAttempts.current +
-              '/' +
-              numRetries;
+            errorMessage = `No lab is available yet. Trying again… ${rangeDataAttempts.current}/${numRetries}`;
           } else {
-            errorMessage = errorMessage + '. Maximum attempts reached.';
+            errorMessage = requestedClassId
+              ? 'No lab is available for this class. Check your class or try again later.'
+              : 'No lab is available yet. Try again later.';
           }
 
           dispatch(setRangeDataError(errorMessage));
@@ -533,7 +527,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
           );
           return;
         }
-        let errorMessage = 'Error initializing scenarios';
+        let errorMessage = 'The lab didn’t start. Try again.';
         if (error instanceof AxiosError) {
           const status = httpStatus(error);
           console.warn('Error initializing scenarios', { status });
@@ -549,13 +543,12 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
 
           if (rangeDataAttempts.current < numRetries) {
             scheduleRetry();
-            errorMessage =
-              'Error initializing scenarios Retrying... ' +
-              rangeDataAttempts.current +
-              '/' +
-              numRetries;
+            errorMessage = `The lab didn’t start. Trying again… ${rangeDataAttempts.current}/${numRetries}`;
           } else {
-            errorMessage = 'Maximum attempts reached. ' + errorMessage;
+            errorMessage =
+              typeof message === 'string' && message.trim()
+                ? message
+                : 'The lab didn’t start after several automatic retries. Try again.';
           }
         }
 
@@ -656,9 +649,7 @@ export const useCMI5Session = ({ ownsScenarios = false } = {}) => {
       console.error('Could not connect the CMI5 session', {
         status: httpStatus(error),
       });
-      setCMI5ErrorMessage(
-        'Your session could not be connected, so your progress will not be recorded. Close this unit and launch it again from the LMS.',
-      );
+      setCMI5ErrorMessage('The lesson couldn’t connect to save your progress.');
     }
   };
 

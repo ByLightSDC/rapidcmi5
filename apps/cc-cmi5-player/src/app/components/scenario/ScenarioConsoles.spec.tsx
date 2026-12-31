@@ -110,7 +110,7 @@ jest.mock('./hooks/useAutoGraderProgress', () => ({
 }));
 
 const post = axios.post as jest.Mock;
-const loadingText = 'Loading the scenario...';
+const loadingText = 'Opening lab…';
 const unavailable = () =>
   new AxiosError('Unavailable', undefined, undefined, undefined, {
     status: 503,
@@ -520,7 +520,7 @@ describe('Scenario request ownership', () => {
         expect(screen.queryByRole('alert')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
         expect(screen.getByRole('status').textContent).toContain(
-          `Retrying... ${retry}/${numRetries}`,
+          `Trying again… ${retry}/${numRetries}`,
         );
       };
       await act(() =>
@@ -538,7 +538,7 @@ describe('Scenario request ownership', () => {
       await act(() => jest.advanceTimersByTimeAsync(1));
       expect(screen.queryByRole('status')).toBeNull();
       expect(screen.getByRole('alert').textContent).toContain(
-        'Maximum attempts reached.',
+        'The consoles didn’t connect after several automatic retries. Try again.',
       );
       await click('Try again');
       expectPending(1);
@@ -729,7 +729,7 @@ describe('ScenarioConsoles scenario failure', () => {
     await click('Start');
     expect(jest.getTimerCount()).toBe(0);
     expect(screen.getByRole('alert').textContent).toContain(
-      'Error initializing scenarios',
+      'The lab didn’t start',
     );
     expect(screen.queryByText(loadingText)).toBeNull();
 
@@ -778,7 +778,7 @@ describe('ScenarioConsoles scenario failure', () => {
       ),
     );
     expect(screen.getByRole('alert').textContent).toContain(
-      'Maximum attempts reached. Error initializing scenarios',
+      'The lab didn’t start after several automatic retries. Try again.',
     );
   });
 
@@ -788,7 +788,9 @@ describe('ScenarioConsoles scenario failure', () => {
     await act(() =>
       jest.advanceTimersByTimeAsync((numRetries - 1) * retryDelay),
     );
-    expect(screen.getByRole('status').textContent).toContain('Retrying... 5/5');
+    expect(screen.getByRole('status').textContent).toContain(
+      'Trying again… 5/5',
+    );
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
@@ -801,7 +803,7 @@ describe('ScenarioConsoles scenario failure', () => {
       const status = screen.getByRole('status');
       expect(status.textContent).toContain(
         retry === numRetries
-          ? 'Error initializing scenarios Retrying... 5/5'
+          ? 'The lab didn’t start. Trying again… 5/5'
           : loadingText,
       );
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
@@ -812,7 +814,7 @@ describe('ScenarioConsoles scenario failure', () => {
     expect(post).toHaveBeenCalledTimes(numRetries + 1);
     expect(jest.getTimerCount()).toBe(0);
     expect(screen.getByRole('alert').textContent).toContain(
-      'Maximum attempts reached. Error initializing scenarios',
+      'The lab didn’t start after several automatic retries. Try again.',
     );
     expect(screen.queryByText(loadingText)).toBeNull();
   });

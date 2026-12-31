@@ -45,7 +45,7 @@ async function returnBeforeRefusal() {
   cleanup();
   render(<ExitSlide />);
   await visit.step(() => end.answer(403));
-  expect(screen.getByRole('button').textContent).toBe('Exit Course');
+  expect(screen.getByRole('button').textContent).toBe('Exit lesson');
   expect(window.close).not.toHaveBeenCalled();
   expect(window.location.href).not.toBe(returnURL);
 }

@@ -824,7 +824,6 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       >
         {children}
       </ConsoleProvider>
-      )
     </TeamScenarioContext.Provider>
   );
 };

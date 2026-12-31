@@ -103,23 +103,19 @@ function SelectAll({
           onChange={() => onAnswerClick(index)}
         />
       ))}
-      {isGraded &&
-        isCorrect !== undefined &&
-        (isCorrect ? (
-          <Typography variant="body2">Your Answer is Correct</Typography>
-        ) : (
-          <div>
-            <Typography variant="body2">The Correct Answers are:</Typography>
-            {options.map(
-              (option, i) =>
-                option.correct && (
-                  <Typography key={i} variant="body2">
-                    • {option.text}
-                  </Typography>
-                ),
-            )}
-          </div>
-        ))}
+      {isGraded && isCorrect === false && (
+        <div>
+          <Typography variant="body2">The Correct Answers are:</Typography>
+          {options.map(
+            (option, i) =>
+              option.correct && (
+                <Typography key={i} variant="body2">
+                  • {option.text}
+                </Typography>
+              ),
+          )}
+        </div>
+      )}
     </Stack>
   );
 }

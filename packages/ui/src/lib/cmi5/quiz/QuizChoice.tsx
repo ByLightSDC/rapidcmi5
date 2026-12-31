@@ -82,7 +82,7 @@ export function QuizChoice({
       <Box component="span" flex={1}>
         {text}
       </Box>
-      {result && (
+      {result && (type === 'checkbox' || !correct || !checked) && (
         <Box component="strong" typography="caption" fontWeight="bold">
           {correct ? (checked ? 'Correct' : 'Missed') : 'Your answer'}
         </Box>

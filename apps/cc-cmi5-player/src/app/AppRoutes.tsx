@@ -28,7 +28,7 @@ export default function AppRoutes() {
       <Box
         id="app"
         className="flex h-screen w-screen"
-        sx={{ bgcolor: 'background.default' }}
+        sx={{ bgcolor: 'background.default', color: 'text.primary' }}
       >
         {hasConsoleTab ? <NoAuManager /> : <AuManager />}
 

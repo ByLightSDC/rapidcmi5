@@ -274,16 +274,20 @@ export default function PlayerFrame({
   const isRailVisible = !isCompact && isRailShown && !hideRail;
   const current = slides[activeIndex];
 
-  const statusIcon = saveStatus && (
+  // The summary shows the warning inline. Keep the same live region for
+  // announcements when the learner moves between the summary and a slide.
+  const inlineWarning = !current && saveStatus?.isWarning;
+  const barStatus = !inlineWarning && saveStatus;
+  const statusIcon = barStatus && (
     <Box
       aria-hidden="true"
       sx={{
         display: 'flex',
         flex: 'none',
-        color: saveStatus.isWarning ? 'warning.main' : 'success.main',
+        color: barStatus.isWarning ? 'warning.main' : 'success.main',
       }}
     >
-      {saveStatus.isWarning ? (
+      {barStatus.isWarning ? (
         <TriangleAlert size={controlSizes.smallIcon} />
       ) : (
         <CircleCheck size={controlSizes.smallIcon} />
@@ -461,10 +465,10 @@ export default function PlayerFrame({
       )}
       {/* An LMS can show the lesson taller than the window. The status in the bar is
           then out of view at the top. It alone is read out, so this is for the eye. */}
-      {saveStatus && isBarOutOfView && (
+      {barStatus && isBarOutOfView && (
         <NoticeRow aria-hidden="true">
           {statusIcon}
-          <span>{saveStatus.text}</span>
+          <span>{barStatus.text}</span>
         </NoticeRow>
       )}
       <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
@@ -543,9 +547,9 @@ export default function PlayerFrame({
                 alignContent: 'center',
                 alignItems: 'center',
                 boxSizing: 'border-box',
-                minHeight: current || saveStatus ? learnerLayout.footer : 0,
-                py: current || saveStatus ? 1 : 0,
-                ...(current || saveStatus
+                minHeight: current || barStatus ? learnerLayout.footer : 0,
+                py: current || barStatus ? 1 : 0,
+                ...(current || barStatus
                   ? {
                       [phoneWindow]: {
                         minHeight: 0,
@@ -570,31 +574,26 @@ export default function PlayerFrame({
                 fontSize: productTokens.font.size.tip,
               }}
             >
-              <Box
-                id="error-portal"
-                sx={{
-                  gridRow: 1,
-                  minWidth: 0,
-                  overflow: 'hidden',
-                  '&:empty': gone,
-                }}
-              />
               <Stack
                 direction="row"
                 sx={{
-                  gridRow: 2,
+                  gridRow: 1,
                   alignItems: 'center',
-                  ...(!saveStatus && { height: 0 }),
+                  ...(!barStatus && { height: 0 }),
                   gap: 1,
                   justifyContent: 'center',
-                  ...(saveStatus && { pb: 1 }),
+                  ...(barStatus && { pb: 1 }),
                 }}
               >
                 {statusIcon}
                 {/* The region is on the page before its text, so a change is announced. */}
                 <Box
                   role="status"
-                  sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
+                  sx={
+                    inlineWarning
+                      ? visuallyHidden
+                      : { minWidth: 0, overflowWrap: 'anywhere' }
+                  }
                 >
                   {saveStatus?.text}
                 </Box>
@@ -603,7 +602,7 @@ export default function PlayerFrame({
                 <Stack
                   direction="row"
                   sx={{
-                    gridArea: '3 / 1',
+                    gridArea: '2 / 1',
                     justifySelf: 'center',
                     alignItems: 'center',
                     fontVariantNumeric: 'tabular-nums',
@@ -638,7 +637,7 @@ export default function PlayerFrame({
               <Box
                 {...lessonPart}
                 ref={setSlideControls}
-                sx={{ gridArea: '3 / 1', '&:empty': gone }}
+                sx={{ gridArea: '2 / 1', '&:empty': gone }}
               />
             </Box>
             {dock && isDockShown && (

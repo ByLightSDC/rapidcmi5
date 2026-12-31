@@ -119,7 +119,13 @@ test('a quiz is answered, submitted and reviewed from the keyboard', async ({
   const next = async (text: string) => {
     await tabTo(page, button(page, 'Next Question'));
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('group', { name: text })).toBeFocused();
+    const question = page.getByRole('group', { name: text });
+    await expect(question).toBeFocused();
+    expect(
+      await question.evaluate((element) =>
+        parseFloat(getComputedStyle(element).outlineOffset),
+      ),
+    ).toBeGreaterThanOrEqual(2);
   };
 
   await tabTo(page, page.getByRole('radio', { name: 'True', exact: true }));
@@ -344,10 +350,20 @@ test('flag questions are chosen and answered from the keyboard', async ({
     page.getByRole('textbox', { name: `Answer: Flag question ${number}?` });
 
   await expect(field(1)).toBeFocused();
+  const label = page.locator('label').filter({ hasText: 'Flag question 1?' });
+  await expect(label).toBeVisible();
+  await expect(label).toHaveAttribute(
+    'for',
+    await field(1).evaluate((field) => field.id),
+  );
+  await expect(card(2)).toHaveText(/Question 2/);
   await expect(field(1)).toHaveAccessibleDescription(/arrow keys/);
   await tabTo(page, card(2));
   await page.keyboard.press('Enter');
   await expect(field(2)).toBeFocused();
+  await expect(
+    page.locator('label').filter({ hasText: 'Flag question 2?' }),
+  ).toBeVisible();
   await field(2).fill('bravo');
   await page.keyboard.press('Enter');
   await tabTo(page, card(1));
@@ -359,7 +375,7 @@ test('flag questions are chosen and answered from the keyboard', async ({
   await page.keyboard.press('Enter');
   await expect(card(1)).toBeFocused();
   await expect(card(1)).toHaveAccessibleName(/Correct/);
-  await tabTo(page, button(page, 'Submit Score'), 'Shift+Tab');
+  await tabTo(page, button(page, 'Hand in'), 'Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(card(1)).toBeFocused();
 });
@@ -382,7 +398,7 @@ test('a flag that is right shows no moving pieces when motion is reduced', async
     .getByRole('textbox', { name: 'Answer: Flag question 1?' })
     .fill('alpha');
   await page.keyboard.press('Enter');
-  await expect(page.getByText('1/2')).toBeVisible();
+  await expect(page.getByText('1 of 2 checked')).toBeVisible();
   await page.waitForTimeout(300);
   await expect(page.locator('body')).not.toHaveAttribute('data-drawn');
 });
@@ -443,7 +459,7 @@ test('a step and the activities fit on a phone', async ({
 
   await button(page, 'find unanswered').click();
   await button(page, 'Edit question 5, not answered').click();
-  for (const name of ['Submit', 'Submit Score', 'Score Answer']) {
+  for (const name of ['Submit', 'Hand in', 'Check answer']) {
     const box = await button(page, name).boundingBox();
     expect(box?.x, name).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 0), name).toBeLessThanOrEqual(360);
@@ -526,4 +542,48 @@ test('the code editor fits starter lines up to its initial height limit', async 
   expect(medium).toBeGreaterThan(200);
   expect(medium).toBeLessThan(400);
   await expect(frames.last()).toHaveCSS('height', '400px');
+});
+
+test('matching uses the phone width and reviews each pair once', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pairs = [
+    { option: 'Italy', response: 'Rome' },
+    { option: 'France', response: 'Paris' },
+  ];
+  await openLesson(
+    slide(
+      block('quiz', {
+        cmi5QuizId: 'cities',
+        title: 'Capitals',
+        completionRequired: 'attempted',
+        moveOnCriteria: 'completed',
+        passingScore: 60,
+        questions: [question('matching', 'Match them', { matching: pairs })],
+      }),
+    ),
+  );
+  for (const { option, response } of pairs) {
+    const field = page.getByRole('combobox', { name: option });
+    await field.click();
+    await page.getByRole('option', { name: response }).click();
+    const labelBottom = await page
+      .getByText(option, { exact: true })
+      .evaluate((element) => element.getBoundingClientRect().bottom);
+    const fieldTop = await field.evaluate(
+      (element) => element.getBoundingClientRect().top,
+    );
+    expect(fieldTop).toBeGreaterThanOrEqual(labelBottom);
+  }
+  await button(page, 'Submit').click();
+  await button(page, 'Review Answers').click();
+  const review = page.getByRole('group', { name: 'Match them' });
+  await expect(review.getByRole('combobox')).toHaveCount(0);
+  await expect(review.getByText('Correct', { exact: true })).toHaveCount(2);
+  for (const { response } of pairs)
+    await expect(review.getByText(response, { exact: true })).toBeVisible();
+  await button(page, 'Try again').click();
+  await expect(page.getByRole('combobox')).toHaveCount(2);
 });

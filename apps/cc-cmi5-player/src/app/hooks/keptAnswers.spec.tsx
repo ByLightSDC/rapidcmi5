@@ -302,11 +302,11 @@ describe('stored answers', () => {
   };
   const fields = () =>
     screen
-      .queryAllByPlaceholderText(/^(Your Answer\.\.\.|Type Here)$/)
+      .queryAllByPlaceholderText(/^(Your Answer\.\.\.|Your answer)$/)
       .map((field) => (field as HTMLInputElement).value);
   const type = async (value: string) => {
     fireEvent.change(
-      screen.getAllByPlaceholderText(/^(Your Answer\.\.\.|Type Here)$/)[0],
+      screen.getAllByPlaceholderText(/^(Your Answer\.\.\.|Your answer)$/)[0],
       { target: { value } },
     );
     await clock.settle();
@@ -339,7 +339,7 @@ describe('stored answers', () => {
       unfit: longerFlags as unknown,
       typed: flagState({ answers: { 0: 'Como' } }) as unknown,
       empty: blankFlags as unknown,
-      reset: 'Reset All',
+      reset: 'Reset all',
     },
   };
 
@@ -632,13 +632,13 @@ describe('stored answers', () => {
         lms.holdsReads = true;
         await show([flags]);
         await type('Como');
-        await press('Score Answer');
+        await press('Check answer');
         await clock.advance(10_000);
         expect(lms.writes).toEqual([]);
 
         await endReads(reply);
         expect(flagWrites()).toEqual([oneRight]);
-        expect(screen.getByText('1/2')).toBeTruthy();
+        expect(screen.getByText('1 of 2 checked')).toBeTruthy();
         expect(notices()).toBe(0);
       },
     );
@@ -649,9 +649,9 @@ describe('stored answers', () => {
       await show([flags]);
       for (let flag = 0; flag < 2; flag++) {
         await type('Como');
-        await press('Score Answer');
+        await press('Check answer');
       }
-      await press('Submit Score');
+      await press('Hand in');
       await show([flags]);
       await endReads(refused);
       expect(lms.documents.get(flagDocument)).toMatchObject({
@@ -660,7 +660,7 @@ describe('stored answers', () => {
         score: 100,
         submitted: true,
       });
-      const submit = screen.getByRole('button', { name: 'Submit Score' });
+      const submit = screen.getByRole('button', { name: 'Hand in' });
       expect((submit as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -669,11 +669,11 @@ describe('stored answers', () => {
         'scores an answer',
         async () => {
           await type('Como');
-          await press('Score Answer');
+          await press('Check answer');
         },
         oneRight,
       ],
-      ['resets', () => press('Reset All'), blankFlags],
+      ['resets', () => press('Reset all'), blankFlags],
     ])(
       'are replaced at once when the learner %s after a refused read',
       async (_name, act, expected) => {
@@ -690,12 +690,12 @@ describe('stored answers', () => {
       const typed = flagState({ answers: { 0: 'Como' } });
       const score = async () => {
         await type('Como');
-        await press('Score Answer');
+        await press('Check answer');
       };
       const submit = async () => {
         await score();
         await score();
-        await press('Submit Score');
+        await press('Hand in');
       };
       const allRight = flagState({
         currentQuestion: 1,
@@ -718,7 +718,7 @@ describe('stored answers', () => {
         ['typed', () => type('Como'), typed],
         ['scored', score, oneRight],
         ['submitted', submit, allRight],
-        ['reset', () => press('Reset All'), blankFlags],
+        ['reset', () => press('Reset all'), blankFlags],
       ])(
         'are replaced once when flags are %s during the next read and the learner leaves',
         async (_name, act, expected) => {
@@ -828,8 +828,8 @@ describe('stored answers', () => {
         expect(lms.writes).toEqual([]);
         await endReads();
         expect(flagWrites()).toEqual([allRight]);
-        expect(screen.getByText('2/2')).toBeTruthy();
-        const button = screen.getByRole('button', { name: 'Submit Score' });
+        expect(screen.getByText('2 of 2 checked')).toBeTruthy();
+        const button = screen.getByRole('button', { name: 'Hand in' });
         expect((button as HTMLButtonElement).disabled).toBe(true);
         await show(null);
         expect(lms.documents.get(flagDocument)).toEqual(allRight);
@@ -859,7 +859,7 @@ describe('stored answers', () => {
       lms.holdsReads = true;
       await show([flags]);
       await type('Como');
-      await press('Score Answer');
+      await press('Check answer');
       await show(null);
       await endReads(refused);
       expect(lms.writes).toEqual([]);
@@ -873,9 +873,9 @@ describe('stored answers', () => {
         await show([flags]);
         await show([flags]);
         await type('Como');
-        await press('Score Answer');
+        await press('Check answer');
         await endReads();
-        expect(screen.getByText('1/2')).toBeTruthy();
+        expect(screen.getByText('1 of 2 checked')).toBeTruthy();
         expect(flagWrites()).toEqual([oneRight]);
       },
     );
@@ -896,7 +896,7 @@ describe('stored answers', () => {
       lms.holdsReads = true;
       await show([flags]);
       await type('Como');
-      await press('Score Answer');
+      await press('Check answer');
       await endReads();
       expect(fields()).toEqual(['Garda']);
       expect(lms.documents.get(flagDocument)).toEqual(storedFlags);
@@ -961,7 +961,7 @@ describe('stored answers', () => {
           await setVisibility('hidden');
           await setVisibility('visible');
         }
-        await press('Score Answer');
+        await press('Check answer');
         const scored = lms.documents.get(flagDocument);
         expect(scored).toEqual(oneRight);
         lms.goOn();
@@ -976,7 +976,7 @@ describe('stored answers', () => {
       lms.holdsWrite = true;
       await setVisibility('hidden');
       await setVisibility('visible');
-      await press('Score Answer');
+      await press('Check answer');
       const endLeave = lms.goOn;
       lms.holdsWrite = true;
       endLeave();
@@ -984,7 +984,7 @@ describe('stored answers', () => {
       for (let i = 0; lms.holdsWrite && i < 20; i++) await clock.settle();
       expect(lms.holdsWrite).toBe(false);
       await type('Iseo');
-      await press('Score Answer');
+      await press('Check answer');
       const newest = lms.documents.get(flagDocument);
       expect(newest).toMatchObject({ answers: { 0: 'Como', 1: 'Iseo' } });
       lms.goOn();

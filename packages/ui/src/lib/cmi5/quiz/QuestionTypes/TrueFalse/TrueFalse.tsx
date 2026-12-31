@@ -39,15 +39,11 @@ function TrueFalse({
           onChange={() => handlePickAnswer(option.toLowerCase())}
         />
       ))}
-      {isGraded &&
-        isCorrect !== undefined &&
-        (isCorrect ? (
-          <Typography variant="body2">Your Answer is Correct</Typography>
-        ) : (
-          <Typography variant="body2">
-            The Correct Answer is {correctAnswer}
-          </Typography>
-        ))}
+      {isGraded && isCorrect === false && (
+        <Typography variant="body2">
+          The Correct Answer is {correctAnswer}
+        </Typography>
+      )}
     </Stack>
   );
 }

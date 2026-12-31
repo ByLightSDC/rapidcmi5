@@ -100,6 +100,8 @@ exit code 1.
 
 ### Labs, Moodle and OpenDash
 
+For team sign-in, allow the learning platform to show the sign-in page in a frame or set the lesson to open in a new window.
+
 - A lesson whose lab cannot be mapped stops the command. The builder tries the other lessons first and then lists every
   lesson that failed. A course that was already built or uploaded stays.
 - A course upload or deployment that Moodle refuses stops the command.

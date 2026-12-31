@@ -49,7 +49,8 @@ export default function AuQuizQuestion({
   const labelId = useId();
 
   return (
-    <div
+    <Box
+      sx={{ '&:focus': { outlineOffset: productTokens.focusWidth } }}
       ref={viewRef}
       className="mx-auto"
       role="group"
@@ -71,7 +72,9 @@ export default function AuQuizQuestion({
           >
             {kind}
           </Typography>
-          {isGraded && <ResultBadge correct={isCorrect} />}
+          {isGraded &&
+            (question.type !== QuestionResponse.Matching ||
+              isCorrect === undefined) && <ResultBadge correct={isCorrect} />}
         </Stack>
         <ActivityHeading role="heading" aria-level={3} id={labelId}>
           <MarkdownConvertorQuiz
@@ -144,6 +147,6 @@ export default function AuQuizQuestion({
           />
         )}
       </div>
-    </div>
+    </Box>
   );
 }

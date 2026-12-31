@@ -428,13 +428,13 @@ it('leaves the text of a test to the frame, and promises nothing', async () => {
   await visit.wait(longTimeMs);
 
   expect(shown).toEqual(['']);
-  expect(page().textContent).toBe('Lesson summaryExit Course');
+  expect(page().textContent).toBe('Lesson summaryExit lesson');
   expect(visit.lms.log).toEqual([]);
 });
 
 it('keeps the lesson ended on this page once its end was sent', async () => {
   const close = jest.spyOn(window, 'close').mockImplementation(() => undefined);
-  const exitButton = () => screen.getByRole('button', { name: 'Exit Course' });
+  const exitButton = () => screen.getByRole('button', { name: 'Exit lesson' });
   const press = () => visit.step(() => fireEvent.click(exitButton()));
   /** The learner goes to another slide and back. */
   const comeBack = () => {

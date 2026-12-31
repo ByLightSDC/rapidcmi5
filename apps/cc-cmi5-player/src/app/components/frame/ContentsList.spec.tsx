@@ -89,7 +89,7 @@ describe.each([
       </ThemeProvider>,
     );
 
-    const exit = screen.getByRole('button', { name: 'Exit course' });
+    const exit = screen.getByRole('button', { name: 'Exit lesson' });
     expect(
       getContrastRatio(getComputedStyle(exit).color, fillBehind(exit)),
     ).toBeGreaterThanOrEqual(4.5);
@@ -120,7 +120,7 @@ it('draws every text in the colour of the list on a dark list of a light page', 
   for (const text of [
     screen.getByRole('heading', { name: 'Lakes' }),
     screen.getByRole('button', { name: /^Lake Como, locked/ }),
-    screen.getByRole('button', { name: 'Exit course' }),
+    screen.getByRole('button', { name: 'Exit lesson' }),
   ]) {
     expect(getComputedStyle(text).color).toBe(listText);
   }

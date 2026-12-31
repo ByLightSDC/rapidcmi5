@@ -3,7 +3,11 @@ import { DirectiveEditorProps, useCellValues } from '@mdxeditor/editor';
 
 import ScenarioConsoles from '../../../scenario/ScenarioConsoles';
 import TeamScenarioExercise from '../../../team-consoles/TeamScenarioExercise';
-import { useSelector } from 'react-redux';
+import { dismissResult } from '../../../../redux/progressNotificationReducer';
+import { useDispatch, useSelector } from 'react-redux';
+import { courseAUProgressSel } from '../../../../redux/auReducer';
+import type { RootState } from '../../../../redux/store';
+import { getActivityStatusKey } from '../../../../utils/ActivityStatusKey';
 import { activeTabSel } from '../../../../redux/navigationReducer';
 import { useCMI5Session } from '../../../../hooks/useCMI5Session';
 import { Box, ThemeProvider, useTheme } from '@mui/material';
@@ -53,10 +57,22 @@ export const ActivityPlayback: React.FC<
       setActivityCache$,
     );
 
+  const dispatch = useDispatch();
   const activeTab = useSelector(activeTabSel);
+  const slideGuid = useSelector(
+    (state: RootState) =>
+      courseAUProgressSel(state)?.courseStructure.slides[activeTab]?.slideGuid,
+  );
   const { isAuthenticated, isTestMode } = useCMI5Session();
 
   const auProps: Partial<AuContextProps> = {
+    dismissResult: () => {
+      if (slideGuid && fromJson?.cmi5QuizId) {
+        dispatch(
+          dismissResult(getActivityStatusKey(slideGuid, fromJson.cmi5QuizId)),
+        );
+      }
+    },
     setProgress: setProgress,
     submitScore: submitScore,
     setActivityCache,

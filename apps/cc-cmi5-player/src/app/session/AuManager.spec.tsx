@@ -11,6 +11,7 @@ import { Provider } from 'react-redux';
 import { DEFAULT_SLIDE_DWELL_SECONDS } from '@rapid-cmi5/cmi5-build-common';
 import { setModal } from '@rapid-cmi5/ui';
 
+import { LaunchScreen, TeamSignIn } from '../components/LaunchScreen';
 import { slowConnectionNoticeMs } from '../components/SlowConnectionNotice';
 import { numRetries, retryDelay } from '../hooks/useCMI5Session';
 import {
@@ -96,7 +97,9 @@ jest.mock('@rapid-cmi5/ui', () => {
       DEVOPS_API_URL: 'http://localhost',
       DEVOPS_API_CMI_VERSION: '/v1',
     },
-    commonAppReducer: (state = {}) => state,
+    ...jest.requireActual(
+      '../../../../../packages/ui/src/lib/redux/commonAppReducer',
+    ),
     ctfReducer: (state = {}) => state,
     debugLog: jest.fn(),
     modal: () => emptyModal,
@@ -376,8 +379,7 @@ const slowConnection = /taking longer than usual/;
 
 const storedSessionId = 'cmi5-initialize-registration-1-unit';
 
-const connectionError =
-  'Your session could not be connected, so your progress will not be recorded. Close this unit and launch it again from the LMS.';
+const connectionError = 'The lesson couldn’t connect to save your progress.';
 
 describe('AuManager', () => {
   const originalFetch = global.fetch;
@@ -524,7 +526,7 @@ describe('AuManager', () => {
 
     expect(post).toHaveBeenCalledTimes(1);
     expect(store.getState().au.rangeDataError).toContain(
-      'Error initializing scenarios',
+      'The lab didn’t start',
     );
     expect(savedViewedSlides()).toEqual(['intro.md']);
 
@@ -665,9 +667,10 @@ describe('AuManager', () => {
     await startUnit();
     await viewSlide(2);
 
-    expect(screen.getByRole('alert').textContent).toBe(
-      'Error initializing cmi5 with new session',
-    );
+    expect(
+      screen.getByRole('alert').querySelector('.MuiAlertTitle-root')
+        ?.textContent,
+    ).toBe('We couldn’t connect to your learning platform.');
     expect(createState).not.toHaveBeenCalled();
   });
 
@@ -720,7 +723,10 @@ describe('AuManager', () => {
 
     expectNothingWritten();
     expect(screen.queryByRole('main')).toBeNull();
-    expect(screen.getByRole('alert').textContent).toBe(connectionError);
+    expect(
+      screen.getByRole('alert').querySelector('.MuiAlertTitle-root')
+        ?.textContent,
+    ).toBe(connectionError);
   });
 
   it('writes nothing while a connection that fails later is pending', async () => {
@@ -733,7 +739,10 @@ describe('AuManager', () => {
     await workThroughLesson();
 
     expectNothingWritten();
-    expect(screen.getByRole('alert').textContent).toBe(connectionError);
+    expect(
+      screen.getByRole('alert').querySelector('.MuiAlertTitle-root')
+        ?.textContent,
+    ).toBe(connectionError);
   });
 
   it('tells the learner that the connection is slow and keeps waiting', async () => {
@@ -743,7 +752,7 @@ describe('AuManager', () => {
     expect(screen.queryByText(slowConnection)).toBeNull();
     await act(() => jest.advanceTimersByTimeAsync(slowConnectionNoticeMs));
     expect(screen.getByRole('status').textContent).toBe(
-      'The connection is taking longer than usual. You can keep waiting, or close this unit and launch it again from the LMS.',
+      'The connection is taking longer than usual. You can keep waiting, or reopen the lesson from your learning platform.',
     );
     await workThroughLesson();
 
@@ -783,26 +792,40 @@ describe('AuManager', () => {
     await rejectAtAge(2 * slowConnectionNoticeMs);
     await workThroughLesson();
 
-    expect(screen.getByRole('alert').textContent).toBe(connectionError);
+    expect(
+      screen.getByRole('alert').querySelector('.MuiAlertTitle-root')
+        ?.textContent,
+    ).toBe(connectionError);
     expect(screen.queryByText(slowConnection)).toBeNull();
     expect(connectionAttempts()).toHaveLength(1);
     expectNothingWritten();
   });
 
-  it('stops looking for the toolbar once the error is shown', async () => {
-    const getElementById = jest
-      .spyOn(document, 'getElementById')
-      .mockReturnValue(null);
-    answerConnection(rejectConnection);
-    const lookups = () =>
-      getElementById.mock.calls.filter(([id]) => id === 'error-portal').length;
+  it('gives console recovery steps after a failed team sign-in', () => {
+    render(
+      <Provider store={store}>
+        <TeamSignIn.Provider value="failed">
+          <LaunchScreen consoleTab />
+        </TeamSignIn.Provider>
+      </Provider>,
+    );
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Close this window and open the console again from the lesson.',
+    );
+  });
 
-    await startUnit();
-    expect(screen.getByRole('alert')).toBeTruthy();
-    const lookupsBefore = lookups();
-    await act(() => jest.advanceTimersByTimeAsync(1000));
-
-    expect(lookups()).toBe(lookupsBefore);
+  it('keeps the title and advice of another launch error', () => {
+    render(
+      <Provider store={store}>
+        <TeamSignIn.Provider value="failed">
+          <LaunchScreen error={connectionError} />
+        </TeamSignIn.Provider>
+      </Provider>,
+    );
+    expect(screen.getByRole('alert').textContent).toContain(connectionError);
+    expect(screen.getByRole('alert').textContent).not.toContain(
+      'sign-in service',
+    );
   });
 
   describe('when the cmi5 start is slow', () => {
@@ -930,9 +953,10 @@ describe('AuManager', () => {
       await startUnit();
       await failAtAge(2 * slowConnectionNoticeMs);
 
-      expect(screen.getByRole('alert').textContent).toBe(
-        'Error initializing cmi5 with new session',
-      );
+      expect(
+        screen.getByRole('alert').querySelector('.MuiAlertTitle-root')
+          ?.textContent,
+      ).toBe('We couldn’t connect to your learning platform.');
       expect(screen.queryByText(slowConnection)).toBeNull();
       expect(connectionAttempts()).toEqual([]);
       expectNothingWritten();
@@ -1361,8 +1385,11 @@ describe('AuManager', () => {
 
     await startUnit();
 
-    expect(screen.getByRole('alert').textContent).toBe(connectionError);
-    expect(screen.queryByText('Authenticating...')).toBeNull();
+    expect(
+      screen.getByRole('alert').querySelector('.MuiAlertTitle-root')
+        ?.textContent,
+    ).toBe(connectionError);
+    expect(screen.queryByText('Opening lesson…')).toBeNull();
   });
 
   it('tells the learner to open a console window again when it cannot connect', async () => {

@@ -147,6 +147,19 @@ main[data-reading-column] .mdxeditor-root-contenteditable {
     margin-block: var(--rc-learner-table-gap);
   }
 
+  & div:has(> table:not([data-editing])) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  & table:has([data-active]):not([data-editing]) {
+    table-layout: auto;
+
+    &:has(> tbody > tr > :nth-child(4)) > tbody > tr > [data-active] {
+      min-width: var(--rc-learner-table-cell-min);
+    }
+  }
+
   & table:has([data-active]):not([style*='border']) {
     border: none;
     border-radius: var(--rc-control-radius);

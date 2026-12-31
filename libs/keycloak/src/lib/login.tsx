@@ -53,7 +53,7 @@ export function Login(props: LoginProps) {
 
   return (
     <>
-      {!keycloak?.authenticated && (
+      {props.children && !keycloak?.authenticated && (
         <Box
           id="mybox"
           sx={{

@@ -123,22 +123,19 @@ describe('the places of the frame', () => {
     expect(bar?.contains(screen.getByText('Next'))).toBe(true);
   });
 
-  it('keeps the frame, the focus and the loading text when a lab arrives', () => {
+  it('keeps the frame and the focus when a lab arrives', () => {
     const { container } = render(
       <Frame>
         <Lesson />
       </Frame>,
     );
     const slide = screen.getByText('The slide');
-    const loading = container.querySelector('#error-portal');
     const kept = [
       screen.getByRole('banner'),
       screen.getByRole('navigation'),
       screen.getByRole('status'),
       container.querySelector('#toc-portal-target'),
-      loading,
     ];
-    loading?.append('Loading the lab');
     const row = screen.getByRole('button', { name: 'Practice' });
     row.focus();
 
@@ -148,7 +145,6 @@ describe('the places of the frame', () => {
     expect(kept.map((element) => element?.isConnected)).toEqual(
       kept.map(() => true),
     );
-    expect(screen.getByText('Loading the lab')).toBe(loading);
     expect(document.activeElement).toBe(row);
     expect(screen.getAllByText('Autograders')).toHaveLength(1);
     expect(screen.getAllByText('Next')).toHaveLength(1);
@@ -246,7 +242,7 @@ describe('the slide list', () => {
       'Questions',
     );
     expect(screen.getByTestId('player-exit-tab').textContent).toBe(
-      'Exit course',
+      'Exit lesson',
     );
   });
 

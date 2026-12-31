@@ -21,6 +21,7 @@ import {
   ActivityScore,
   RC5ActivityTypeEnum,
   CodeRunnerContent,
+  defaultCodeDescription,
   CodeRunnerSubmitResponse,
   OuterStyle,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -83,6 +84,7 @@ export function CodeRunner({
   outerSx,
   outerStyle,
 }: CodeRunnerProps) {
+  const { description = defaultCodeDescription } = content;
   const { setProgress, submitScore, isAuthenticated, isTestMode } = auProps;
 
   const { isCodeRunnerEnabled, executeCode } = useCodeRunnerApi();
@@ -132,6 +134,7 @@ export function CodeRunner({
 
   const handleSubmit = async () => {
     if (isRunning) return;
+    auProps.dismissResult?.();
 
     setSuccessStr('');
     setErrorStr('');
@@ -225,9 +228,12 @@ export function CodeRunner({
               </Stack>
             ) : (
               <>
-                {isTestMode && !isCodeRunnerEnabled && (
+                {isTestMode && (
                   <Alert severity="info">
-                    Test mode active: no submission will be sent.
+                    {isCodeRunnerEnabled
+                      ? 'Code runs on the configured service.'
+                      : 'No code service is configured.'}{' '}
+                    Your score and progress are not recorded.
                   </Alert>
                 )}
 
@@ -243,11 +249,11 @@ export function CodeRunner({
                     {content.title}
                   </Typography>
                 )}
-                {content.description && (
+                {description && (
                   <Typography
                     sx={{ font: 'inherit', color: 'var(--rc-text)', pb: 0.75 }}
                   >
-                    {content.description}
+                    {description}
                   </Typography>
                 )}
                 {content.evaluator ? (
@@ -289,11 +295,6 @@ export function CodeRunner({
                 ) : (
                   <Alert severity="error">
                     CodeRunner is missing an evaluation script.
-                  </Alert>
-                )}
-                {isTestMode && !executeCode && (
-                  <Alert severity="info" sx={{ m: 1 }}>
-                    Test mode active: no submission will be sent.
                   </Alert>
                 )}
                 {successStr && (

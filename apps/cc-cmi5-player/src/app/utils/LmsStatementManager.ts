@@ -56,7 +56,12 @@ import {
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
 import { createSlideActivityScore, gradeActivity } from './gradeActivity';
-import { isLowerRetake, readPassedScore, waitsForPass } from './PassedScore';
+import {
+  countedActivities,
+  isLowerRetake,
+  readPassedScore,
+  waitsForPass,
+} from './PassedScore';
 import {
   buildActivityToast,
   buildUnitResult,
@@ -471,9 +476,8 @@ export function sendAuPassedVerb(
 function calculateAverageScores(
   courseAUProgress: CourseAUProgress,
 ): SlideActivityScore | null {
-  const scores = Object.values(courseAUProgress.progress.activityStatus)
-    .filter((status) => status.completed)
-    .map((status) => readPassedScore(status) ?? status.score)
+  const scores = countedActivities(courseAUProgress)
+    .map(([, status]) => readPassedScore(status) ?? status.score)
     .filter((score) => score !== undefined);
 
   if (!scores.length) return null;
@@ -1272,6 +1276,7 @@ export async function handleActivityScoring(
       activityType,
     );
     const statusKey = getActivityStatusKey(slideGuid, activityId);
+    const attempt = getState().progressNotification?.attempts[statusKey];
     const wasLower = isLowerRetake(
       courseAUProgress.progress.activityStatus[statusKey],
     );
@@ -1386,25 +1391,32 @@ export async function handleActivityScoring(
     saveUpdatedProgress(updatedProgress, dispatch);
 
     try {
-      dispatch(
-        queueProgressToast(
-          buildActivityToast({
-            activityTypeLabel: activityData.activityType,
-            activityTitle: getActivityTitle(
-              activityData.activityContent,
-              activityData.activityType,
-            ),
-            labTaskCount:
-              activityData.scoreData && 'totalTasks' in activityData.scoreData
-                ? activityData.scoreData.totalTasks
-                : undefined,
-            result: gradeResult,
-            isPassKept: status?.passed,
-            metadata:
-              updatedProgress.slideActivitiesMeta[slideGuid][activityId],
+      // A grade can finish saving after the learner has moved on.
+      if (
+        getState().navigation.activeTab === slideIndex &&
+        getState().progressNotification?.attempts[statusKey] === attempt
+      ) {
+        dispatch(
+          queueProgressToast({
+            activityKey: statusKey,
+            ...buildActivityToast({
+              activityTypeLabel: activityData.activityType,
+              activityTitle: getActivityTitle(
+                activityData.activityContent,
+                activityData.activityType,
+              ),
+              labTaskCount:
+                activityData.scoreData && 'totalTasks' in activityData.scoreData
+                  ? activityData.scoreData.totalTasks
+                  : undefined,
+              result: gradeResult,
+              isPassKept: status?.passed,
+              metadata:
+                updatedProgress.slideActivitiesMeta[slideGuid][activityId],
+            }),
           }),
-        ),
-      );
+        );
+      }
     } catch (error) {
       // A missing toast is recoverable; a missing statement is not.
       logger.error('Error building the activity toast', error, 'lms');
