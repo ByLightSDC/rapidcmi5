@@ -39,7 +39,6 @@ import {
   ToolbarButton,
   defaultQuestion,
   ModalDialog,
-  SPECIFY_AT_LEAST_ONE_ERROR,
 } from '@rapid-cmi5/ui';
 import { visuallyHidden } from '@mui/utils';
 import {
@@ -58,6 +57,7 @@ import {
 interface QuizQuestionCardProps {
   settings: React.ReactNode;
   settingsError: boolean;
+  showAllErrors?: boolean;
   tools?: React.ReactNode;
   formMethods: UseFormReturn;
   isCtf: boolean;
@@ -77,6 +77,7 @@ interface QuizQuestionCardProps {
 export function QuizQuestionCard({
   settings,
   settingsError,
+  showAllErrors = false,
   tools,
   formMethods,
   isCtf,
@@ -88,7 +89,6 @@ export function QuizQuestionCard({
 }: QuizQuestionCardProps) {
   const { control, getValues, setValue } = formMethods;
   const score = useWatch({ control, name: 'passingScore' });
-  const [freshPrompt, setFreshPrompt] = useState<string>();
   const stored: unknown = useWatch({ control, name: 'questions' });
   const questions = toRows(stored).filter(isQuestion);
   const last = questions.length - 1;
@@ -98,6 +98,10 @@ export function QuizQuestionCard({
   const [current, setCurrent] = useState(0);
   const shown = Math.min(current, last);
   const question: StoredQuestion | undefined = questions[shown];
+  const questionKey = question?.cmi5QuestionId ?? shown;
+  const [visitedPrompts, setVisitedPrompts] = useState(
+    new Set<string | number>(),
+  );
   const completed = completeQuestion(question ?? {});
 
   const [openMenu, setOpenMenu] = useState<{
@@ -181,7 +185,6 @@ export function QuizQuestionCard({
     const id = newQuestionId();
     saveAtOnce(() => {
       writeRows([...rows, { ...defaultQuestion, cmi5QuestionId: id }]);
-      setFreshPrompt(id);
       setCurrent(added);
     });
     focusOn(questionField(added));
@@ -409,7 +412,13 @@ export function QuizQuestionCard({
           )}
         </ActivityHeader>
         <ActivityBody sx={singleFlag ? { pt: 1, gap: 1 } : undefined}>
-          {isCtf && <ActivityTitle control={control} readOnly={readOnly} />}
+          {isCtf && (
+            <ActivityTitle
+              defaultTitle="Capture The Flag"
+              control={control}
+              readOnly={readOnly}
+            />
+          )}
           {isFull && !readOnly && (
             <FormHelperText>
               A {isCtf ? 'CTF' : 'quiz'} can have at most {MAX_ENTRIES}{' '}
@@ -419,12 +428,16 @@ export function QuizQuestionCard({
 
           {question ? (
             <QuizQuestionFields
-              key={shown}
-              fresh={
-                freshPrompt !== undefined &&
-                freshPrompt === question.cmi5QuestionId
+              key={questionKey}
+              visitedPrompt={visitedPrompts.has(questionKey)}
+              onPromptBlur={() =>
+                setVisitedPrompts((visited) =>
+                  visited.has(questionKey)
+                    ? visited
+                    : new Set(visited).add(questionKey),
+                )
               }
-              onPromptBlur={() => setFreshPrompt(undefined)}
+              showAllErrors={showAllErrors}
               deleteButton={!singleFlag && deleteButton}
               name={`questions[${shown}]`}
               question={question}
@@ -438,16 +451,19 @@ export function QuizQuestionCard({
               <Typography variant="subtitle1" sx={{ mt: 2 }}>
                 No questions yet
               </Typography>
-              {!readOnly && (
-                <Typography variant="body2">
-                  {isCtf
-                    ? 'Add a question and its accepted flag.'
-                    : 'Add a question to get started.'}
-                </Typography>
+              {showAllErrors ? (
+                <FormHelperText error role="alert">
+                  Add a question.
+                </FormHelperText>
+              ) : (
+                !readOnly && (
+                  <Typography variant="body2">
+                    {isCtf
+                      ? 'Add a question and its accepted flag.'
+                      : 'Add a question to get started.'}
+                  </Typography>
+                )
               )}
-              <FormHelperText error>
-                {SPECIFY_AT_LEAST_ONE_ERROR}
-              </FormHelperText>
             </>
           )}
 

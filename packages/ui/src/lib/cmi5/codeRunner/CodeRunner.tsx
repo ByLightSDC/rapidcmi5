@@ -9,6 +9,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Check, SquareTerminal } from 'lucide-react';
+import { isDefaultActivityTitle } from '../../forms/activityTitle';
 import { ActivityBody, ActivityCard } from '../ActivityCard';
 import { activityLayout } from '../../styles/theme/activities';
 import { controlSizes, productTokens } from '../../styles/theme';
@@ -237,18 +238,19 @@ export function CodeRunner({
                   </Alert>
                 )}
 
-                {content.title && (
-                  <Typography
-                    variant="h3"
-                    fontSize={{
-                      xs: activityLayout.compactTitle,
-                      sm: productTokens.font.size.l,
-                    }}
-                    lineHeight={activityLayout.titleLeading}
-                  >
-                    {content.title}
-                  </Typography>
-                )}
+                {content.title &&
+                  !isDefaultActivityTitle(content.title, 'Code Runner') && (
+                    <Typography
+                      variant="h3"
+                      fontSize={{
+                        xs: activityLayout.compactTitle,
+                        sm: productTokens.font.size.l,
+                      }}
+                      lineHeight={activityLayout.titleLeading}
+                    >
+                      {content.title}
+                    </Typography>
+                  )}
                 {description && (
                   <Typography
                     sx={{ font: 'inherit', color: 'var(--rc-text)', pb: 0.75 }}

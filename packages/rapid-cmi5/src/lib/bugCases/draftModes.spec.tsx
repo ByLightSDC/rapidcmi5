@@ -265,7 +265,7 @@ function removeRow(fieldName: string) {
   const deletes = () =>
     Array.from(
       row?.querySelectorAll(
-        '[aria-label="Delete Item From Array"], [aria-label^="Remove option"]',
+        '[aria-label="Remove Answers"], [aria-label^="Remove option"]',
       ) ?? [],
     );
   while (row && deletes().length !== 1) row = row.parentElement;

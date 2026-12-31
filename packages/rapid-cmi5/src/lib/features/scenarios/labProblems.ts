@@ -1,6 +1,5 @@
 import { CourseAU, getStoredActivities } from '@rapid-cmi5/cmi5-build-common';
 
-export const NO_CLASS_ID_ERROR = 'Enter a class ID';
 export const MANY_LABS_ERROR =
   'This lesson has more than one lab. Keep one lab in each lesson.';
 export const MIXED_LABS_ERROR =
@@ -61,7 +60,3 @@ export const getLabProblem = (
   }
   return individual + team > 1 ? MANY_LABS_ERROR : undefined;
 };
-
-/** Returns whether a class lab, as it is stored, has no class to start with. */
-export const isMissingClassId = (lab: Record<string, unknown>): boolean =>
-  lab.promptClass === true && !String(lab.defaultClassId ?? '').trim();

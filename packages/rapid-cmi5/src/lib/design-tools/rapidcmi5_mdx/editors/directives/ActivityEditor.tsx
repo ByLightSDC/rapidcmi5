@@ -61,7 +61,6 @@ import {
   BlockAppearanceForm,
   BlockDeleteButton,
   BlockSettingsButton,
-  BlockTools,
   ActivityDirectiveNode,
   useCoursePresentation,
   FieldCaptureContext,
@@ -79,6 +78,7 @@ import { ScenarioActivityForm } from '../../../../features/scenarios/components/
 import {
   scenarioDirectiveName,
   teamDirectiveName,
+  getScenarioDeploymentType,
 } from '../../../../features/scenarios/components/forms/scenarioDeploymentType';
 
 /**
@@ -434,7 +434,7 @@ export const ActivityEditor: React.FC<
   /** Shared context menu */
   const contextMenu = useMemo(() => {
     if (!isPlayback) {
-      const tools = (
+      return (
         <>
           <BlockSettingsButton
             blockKey={lexicalNode.getKey()}
@@ -448,21 +448,9 @@ export const ActivityEditor: React.FC<
           />
         </>
       );
-      return activity?.name === 'download' ? (
-        <BlockTools>{tools}</BlockTools>
-      ) : (
-        tools
-      );
     }
     return undefined;
-  }, [
-    activity?.name,
-    isPlayback,
-    lexicalNode,
-    onDelete,
-    parentEditor,
-    setBlockAppearanceOpen,
-  ]);
+  }, [isPlayback, lexicalNode, onDelete, parentEditor, setBlockAppearanceOpen]);
 
   /** Get Default Form Data from MDAST Node */
   React.useEffect(() => {
@@ -515,11 +503,7 @@ export const ActivityEditor: React.FC<
                   lab={name === scenarioDirectiveName ? scenario : undefined}
                 >
                   <ScenarioMock
-                    activity={
-                      name === teamDirectiveName
-                        ? RC5ActivityTypeEnum.consoles
-                        : RC5ActivityTypeEnum.scenario
-                    }
+                    deployment={getScenarioDeploymentType(name, scenario)}
                     scenarioName={scenario.name}
                     innerSx={innerActivitySx}
                     outerSx={outerSx}

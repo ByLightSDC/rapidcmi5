@@ -212,7 +212,11 @@ export const CodeRunnerForm = ({
           )}
         </ActivityHeader>
         <ActivityBody sx={{ pt: 1 }}>
-          <ActivityTitle control={control} readOnly={readOnly} />
+          <ActivityTitle
+            defaultTitle="Code Runner"
+            control={control}
+            readOnly={readOnly}
+          />
           <Controller
             control={control}
             name="description"

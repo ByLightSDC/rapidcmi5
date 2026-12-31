@@ -20,9 +20,7 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   ENUM_GROUP,
-  REQUIRED_ERROR,
   REQUIRED_ENTRY,
-  SPECIFY_AT_LEAST_ONE_ERROR,
   FieldCaptureContext,
   FormControlUIProvider,
   FormCrudType,
@@ -38,22 +36,16 @@ import { flushSync } from 'react-dom';
 import AddToQuizBankForm from '../../quizBank/components/AddToQuizBankModal';
 import QuizBankSearchForm from '../../quizBank/components/SearchQuizBankModal';
 import { QuizQuestionCard } from './QuizQuestionCard';
-import { questionSchema } from './quizQuestionProblems';
+import { questionSchema, NO_QUESTIONS } from './quizQuestionProblems';
 import { isRecord } from './quizQuestionRules';
 import { QuizSettings } from './QuizSettings';
 
-const passingScoreName = () => 'Passing %';
-const MIN_PASSING_SCORE = 0;
-const MAX_PASSING_SCORE = 100;
-const MIN_PASSING_SCORE_ERROR = `There is a minimum value of ${MIN_PASSING_SCORE}`;
-const MAX_PASSING_SCORE_ERROR = `There is a maximum value of ${MAX_PASSING_SCORE}`;
+import {
+  passingScore,
+  getPassingScoreRangeError,
+} from '../../activityValidation';
 
-const getPassingScoreRangeError = (score: unknown): string | undefined => {
-  if (typeof score !== 'number') return undefined;
-  if (score < MIN_PASSING_SCORE) return MIN_PASSING_SCORE_ERROR;
-  if (score > MAX_PASSING_SCORE) return MAX_PASSING_SCORE_ERROR;
-  return undefined;
-};
+const passingScoreName = () => 'Passing %';
 
 const completionByCriteria: Record<MoveOnCriteriaEnum, QuizCompletionEnum> = {
   [MoveOnCriteriaEnum.Completed]: QuizCompletionEnum.Completed,
@@ -114,13 +106,7 @@ export const QuizForm = ({
     //cmi5QuizId: read-only field auto populated/updated
     completionRequired: ENUM_GROUP(QuizCompletionEnum, false), // Optional for backward compatibility
     moveOnCriteria: ENUM_GROUP(MoveOnCriteriaEnum, true),
-    passingScore: yup
-      .number()
-      .typeError('Must be an integer')
-      .required(REQUIRED_ERROR)
-      .integer('Must be an integer')
-      .min(MIN_PASSING_SCORE, MIN_PASSING_SCORE_ERROR)
-      .max(MAX_PASSING_SCORE, MAX_PASSING_SCORE_ERROR),
+    passingScore,
     ksats: yup.array().of(
       yup.object().optional().shape({
         element_identifier: REQUIRED_ENTRY,
@@ -129,8 +115,8 @@ export const QuizForm = ({
     questions: yup
       .array()
       .of(questionSchema)
-      .typeError(SPECIFY_AT_LEAST_ONE_ERROR)
-      .min(1, SPECIFY_AT_LEAST_ONE_ERROR),
+      .typeError(NO_QUESTIONS)
+      .min(1, NO_QUESTIONS),
   });
 
   const field = useContext(FieldCaptureContext);
@@ -334,6 +320,7 @@ export const QuizForm = ({
             />
           }
           formMethods={formMethods}
+          showAllErrors={formState.showAllErrors}
           isCtf={isCtf}
           readOnly={crudType === FormCrudType.view}
           saveAtOnce={saveAtOnce}

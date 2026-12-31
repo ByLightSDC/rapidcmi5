@@ -137,7 +137,7 @@ function ScenarioConsoles({
     <Box id="scenario-activity" sx={outerSx} {...outerStyle}>
       <LabCard
         Icon={Server}
-        overline="Scenario"
+        overline={content.promptClassId ? 'Lab · Class' : 'Lab · One person'}
         sx={innerSx}
         header={
           lab ? (

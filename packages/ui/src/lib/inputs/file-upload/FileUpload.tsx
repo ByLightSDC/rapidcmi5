@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
 import { formLayout } from '../../styles/theme/forms';
-import { productTokens } from '../../styles/theme/tokens';
 import { useEffect, useRef, useState } from 'react';
 
 /* MUI */
@@ -17,6 +16,7 @@ import {
 
 // Choose between folder or file upload with the onFileSelected or onFolderSelected functions
 type tFileUploadProps = {
+  allowDrop?: boolean;
   buttonTitle?: string;
   buttonEmphasis?: boolean;
   dataCache?: File[];
@@ -36,6 +36,7 @@ type tFileUploadProps = {
 };
 
 export function FileUpload({
+  allowDrop = false,
   dataCache,
   buttonTitle = 'Select File ...',
   buttonEmphasis = true,
@@ -70,6 +71,7 @@ export function FileUpload({
     if (onFileSelected) {
       const file = files[0];
       onFileSelected(file, true, inputTestId);
+      if (allowDrop) return;
       setSelectedFile(file);
       setFileNames([file.name]);
     } else if (onFolderSelected) {
@@ -98,6 +100,27 @@ export function FileUpload({
 
   return (
     <Box
+      onDragOver={
+        allowDrop && enabled
+          ? (event) => {
+              if (event.dataTransfer.types.includes('Files')) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }
+          : undefined
+      }
+      onDrop={
+        allowDrop && enabled
+          ? (event) => {
+              if (!event.dataTransfer.files.length) return;
+              event.preventDefault();
+              event.stopPropagation();
+              for (const file of Array.from(event.dataTransfer.files))
+                handleFileSelection([file]);
+            }
+          : undefined
+      }
       sx={{
         display: 'flex',
         alignItems: 'flex-end',
@@ -161,25 +184,31 @@ export function FileUpload({
           </>
         )}
 
-        <Box
-          sx={{
-            maxHeight: formLayout.upload.namesHeight,
-            overflowY: 'auto',
-            marginTop: 1,
-          }}
-        >
-          {fileNames.map((fileName, idx) => (
-            <Typography
-              data-testid="file-name"
-              variant="body2"
-              textAlign={'left'}
-              style={{ marginTop: productTokens.space.small }}
-              key={idx}
-            >
-              {fileName}
-            </Typography>
-          ))}
-        </Box>
+        {allowDrop ? (
+          <Typography variant="body2" color="text.secondary">
+            or drop a file here
+          </Typography>
+        ) : (
+          <Box
+            sx={{
+              maxHeight: formLayout.upload.namesHeight,
+              overflowY: 'auto',
+              marginTop: 1,
+            }}
+          >
+            {fileNames.map((fileName, idx) => (
+              <Typography
+                data-testid="file-name"
+                variant="body2"
+                textAlign={'left'}
+                sx={{ mt: 1 }}
+                key={idx}
+              >
+                {fileName}
+              </Typography>
+            ))}
+          </Box>
+        )}
       </div>
     </Box>
   );

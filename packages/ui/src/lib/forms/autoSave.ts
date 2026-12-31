@@ -8,11 +8,17 @@ import {
 } from 'react';
 
 type AutoSave = {
+  showErrors?: () => void;
   flush: () => Promise<void> | void;
   cancel: () => void;
 };
 
 const forms = new Set<AutoSave>();
+
+/** An explicit save shows problems without submitting the forms or blocking drafts. */
+export function showActivityErrors() {
+  forms.forEach((form) => form.showErrors?.());
+}
 
 export function registerAutoSave(form: AutoSave) {
   forms.add(form);

@@ -92,11 +92,13 @@ function renderSlide(
   {
     state,
     isTestMode = false,
+    promptClassId = false,
     children,
     Lesson = ({ children: slide }) => slide,
   }: {
     state?: PlayerState;
     isTestMode?: boolean;
+    promptClassId?: boolean;
     children?: ReactNode;
     Lesson?: (props: { children: ReactNode }) => ReactNode;
   } = {},
@@ -112,7 +114,7 @@ function renderSlide(
         <p>The rest of the slide</p>
         <ScenarioConsoles
           auProps={{ isTestMode }}
-          content={{ uuid: 'own-lab', name: 'Own lab' }}
+          content={{ uuid: 'own-lab', name: 'Own lab', promptClassId }}
         />
         {children}
       </Lesson>
@@ -171,6 +173,17 @@ describe('a lab in a lesson without the setup for one', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+it.each([
+  [false, 'Lab · One person'],
+  [true, 'Lab · Class'],
+] as const)(
+  'identifies the lab audience for a class prompt of %s',
+  (promptClassId, heading) => {
+    renderSlide({}, { promptClassId });
+    expect(screen.getByText(heading)).toBeTruthy();
+  },
+);
 
 it('names the failed lab one heading level below the slide title', () => {
   renderSlide(
@@ -383,6 +396,11 @@ describe('a lesson with a lab and a team exercise', () => {
     const { rerender } = render(block('Team lab'));
     return (name: string) => rerender(block(name));
   };
+
+  it('identifies a team lab', () => {
+    showTeam({});
+    expect(screen.getByText('Lab · Team')).toBeTruthy();
+  });
 
   it('says that it looks for the exercise, and repeats a search that failed', async () => {
     let found: ReturnType<iTeamScenarioContext['getScenario']> = null;

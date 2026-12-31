@@ -1,15 +1,22 @@
 import { CourseData, getStoredActivities } from '@rapid-cmi5/cmi5-build-common';
-import { getAnswerProblems } from '../quiz/components/quizQuestionProblems';
+import {
+  classId,
+  labUuid,
+  passingScore,
+  storedFieldError,
+} from '../activityValidation';
+import {
+  getAnswerProblems,
+  NO_QUESTIONS,
+} from '../quiz/components/quizQuestionProblems';
 import { isRecord, StoredQuestion } from '../quiz/components/quizQuestionRules';
 import {
   addLabs,
   countLabNames,
   getLabProblem,
   isLessonRuleOn,
-  isMissingClassId,
   LabCount,
   LESSON_BLOCKED_ERROR,
-  NO_CLASS_ID_ERROR,
 } from '../scenarios/labProblems';
 
 /** The page answers the author again after this many milliseconds. */
@@ -41,21 +48,42 @@ const checkSlide = (content: string, place: string) => {
       unreadable(name);
       continue;
     }
-    if (name === 'scenario') {
-      if (
-        data.promptClass === true &&
-        typeof data.defaultClassId === 'object' &&
-        data.defaultClassId !== null
-      ) {
+    const checkField = (
+      schema: typeof labUuid | typeof passingScore,
+      value: unknown,
+      label = '',
+    ) => {
+      if (typeof value === 'object' && value !== null) {
         unreadable(name);
-      } else if (isMissingClassId(data))
-        problems.push(`${place}, lab: ${NO_CLASS_ID_ERROR}.`);
+        return;
+      }
+      const message = storedFieldError(schema, value);
+      if (message)
+        problems.push(`${place}, ${activityNames[name]}: ${label}${message}.`);
+    };
+    if (name === 'scenario' || name === 'consoles') {
+      if (
+        data.uuid !== undefined &&
+        (data.uuid ||
+          name === 'consoles' ||
+          data.promptClass ||
+          data.name ||
+          data.moveOnCriteria !== 'not-applicable')
+      ) {
+        checkField(labUuid, data.uuid);
+      }
+      if (name === 'scenario' && data.promptClass === true)
+        checkField(classId, data.defaultClassId);
     }
     if (name !== 'quiz' && name !== 'ctf') continue;
+    if (data.passingScore !== undefined)
+      checkField(passingScore, data.passingScore, 'Passing %: ');
     if (!Array.isArray(data.questions)) {
       unreadable(name);
       continue;
     }
+    if (!data.questions.length)
+      problems.push(`${place}, ${activityNames[name]}: ${NO_QUESTIONS}.`);
     questions += data.questions.length;
     data.questions.forEach((question: unknown, index: number) => {
       const label = `${name === 'ctf' ? 'CTF ' : ''}question ${index + 1}`;
@@ -63,7 +91,7 @@ const checkSlide = (content: string, place: string) => {
         problems.push(`${place}: Could not read ${label}.`);
         return;
       }
-      for (const message of getAnswerProblems(question)) {
+      for (const message of getAnswerProblems(question, name === 'ctf')) {
         problems.push(`${place}, ${label}: ${message}.`);
       }
     });

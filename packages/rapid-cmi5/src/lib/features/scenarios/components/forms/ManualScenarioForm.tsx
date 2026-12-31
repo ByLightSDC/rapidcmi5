@@ -25,7 +25,7 @@ export default function ManualScenarioForm({
         control={control}
         name={'name'}
         required
-        label="Scenario Name"
+        label="Lab name"
         error={Boolean(errors?.name)}
         helperText={typeof nameError === 'string' ? nameError : undefined}
       />
@@ -35,7 +35,7 @@ export default function ManualScenarioForm({
         control={control}
         name={'uuid'}
         required
-        label="Scenario UUID"
+        label="Lab UUID"
         error={Boolean(errors?.uuid)}
         helperText={typeof uuidError === 'string' ? uuidError : undefined}
       />

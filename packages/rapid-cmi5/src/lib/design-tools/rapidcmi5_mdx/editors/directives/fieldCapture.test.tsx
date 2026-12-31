@@ -1183,13 +1183,13 @@ describe('a scenario form when its type changes', () => {
   });
 
   it('gets its own data back from a team exercise', async () => {
-    await select('Team Exercise');
+    await select('Team');
     await wait(600);
     expect(ref.current?.getMarkdown()).toContain(':::consoles');
     expect(ref.current?.getMarkdown()).not.toContain('class-a');
 
     // The saved team exercise has no class, so the form no longer has one.
-    await select('Class Deployment');
+    await select('Class');
     expectField('defaultClassId', '');
   });
 
@@ -1206,22 +1206,22 @@ describe('a scenario form when its type changes', () => {
     });
 
   it('loses the class although a letter lands before the save is rendered', async () => {
-    await select('Team Exercise');
+    await select('Team');
     await typeDuringSave();
     expectField('name', 'Range 2');
     await wait(600);
     expect(ref.current?.getMarkdown()).toContain('"name": "Range 2"');
 
-    await select('Class Deployment');
+    await select('Class');
     expectField('defaultClassId', '');
     expectField('name', 'Range 2');
   });
 
   it('loses the class although the next type is chosen before the letter is saved', async () => {
-    await select('Team Exercise');
+    await select('Team');
     await typeDuringSave();
 
-    await select('Class Deployment');
+    await select('Class');
     expectField('defaultClassId', '');
     expectField('name', 'Range 2');
     await wait(600);
@@ -1230,12 +1230,12 @@ describe('a scenario form when its type changes', () => {
   });
 
   it('keeps the class while it is an individual training', async () => {
-    await select('Individual Training');
+    await select('One person');
     await wait(600);
     expect(ref.current?.getMarkdown()).not.toContain('class-a');
 
     // Both types are the same kind of block, so nothing reloads the form.
-    await select('Class Deployment');
+    await select('Class');
     expectField('defaultClassId', 'class-a');
   });
 
@@ -1247,7 +1247,7 @@ describe('a scenario form when its type changes', () => {
     );
     await wait(0);
 
-    await select('Class Deployment');
+    await select('Class');
     expectField('defaultClassId', 'class-b');
     await wait(600);
     expect(ref.current?.getMarkdown()).toContain(':::scenario');

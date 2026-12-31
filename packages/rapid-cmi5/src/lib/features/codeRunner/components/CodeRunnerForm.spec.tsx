@@ -17,7 +17,7 @@ afterEach(() => {
   window.fetch = originalFetch;
 });
 
-function openRunner(status: number, body: object) {
+function openRunner(status: number, body: object, title = 'Count') {
   Object.assign(window, {
     fetch: async () => ({
       status,
@@ -42,7 +42,7 @@ function openRunner(status: number, body: object) {
               crudType={FormCrudType.edit}
               defaultFormData={{
                 ...defaultCodeRunnerContent,
-                title: 'Count',
+                title,
                 programmingLanguage: 'python',
                 languageVersion: '3.12',
               }}
@@ -107,4 +107,15 @@ it('offers the versions of the new language and clears the previous choice', asy
       }),
     { timeout: 3000 },
   );
+});
+
+it('leaves the default title in the runner header until the author edits it', async () => {
+  const saved = openRunner(200, {}, 'Code Runner');
+  const title = await screen.findByRole('textbox', { name: 'Title' });
+  expect(screen.getByText('Code Runner · python')).toBeVisible();
+  expect(title).toHaveValue('');
+  fireEvent.change(title, { target: { value: 'Find the total' } });
+  await waitFor(() => expect(saved.at(-1)?.title).toBe('Find the total'), {
+    timeout: 3000,
+  });
 });

@@ -8,6 +8,7 @@ import {
   controlSizes,
   hasUnsavedFieldDrafts,
   useToaster,
+  showActivityErrors,
 } from '@rapid-cmi5/ui';
 import { GitContext } from '../../../../state/session/GitContext';
 import {
@@ -30,6 +31,7 @@ function useSaveSlide(editor?: LexicalEditor) {
   const { saveSlide } = useContext(RC5Context);
   const notify = useToaster();
   const save = () => {
+    showActivityErrors();
     // A cell or tab can still hold the only change until it loses focus.
     const pendingField = editor && hasUnsavedFieldDrafts(editor);
     if (!canSave && !pendingField) {

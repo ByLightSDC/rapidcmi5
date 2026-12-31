@@ -144,6 +144,7 @@ type tFormFieldArrayProps = {
   isKeyValue?: boolean;
   isModal?: boolean;
   isValid?: boolean;
+  showItemNumber?: boolean;
   isVisibleAdd?: boolean;
   isVisibleDeleteAll?: boolean;
   defaultLabel?: string;
@@ -151,10 +152,11 @@ type tFormFieldArrayProps = {
   readOnly?: boolean;
   //other
   arrayRenderItem?: (props: tFormFieldRendererProps) => JSX.Element;
+  arrayRenderAction?: (props: tFormFieldRendererProps) => JSX.Element;
   defaultIsExpanded?: boolean;
   defaultSingleItemView?: boolean;
   defaultValues: any;
-  deleteTooltip?: string;
+  deleteTooltip?: string | ((index: number) => string);
   expandTestId?: string;
   hideArrayErrorIfElements?: boolean;
   infoTextTitle?: string | JSX.Element | null;
@@ -243,6 +245,7 @@ export function FormFieldArray({
   isKeyValue = false,
   isModal = false,
   isValid,
+  showItemNumber = true,
   isVisibleAdd = true,
   isVisibleDeleteAll = true,
   defaultLabel = '',
@@ -270,6 +273,7 @@ export function FormFieldArray({
   topic,
   width = '100%',
   arrayRenderItem,
+  arrayRenderAction,
   onAddEntry,
   onCountChange,
   onDeleteEntry,
@@ -914,6 +918,10 @@ export function FormFieldArray({
 
               const fieldKey = `${localId}${arrayFieldName}`; // keys are short, so need to put the unique part first
               const indexedField = `${arrayFieldName}[${index}]`;
+              const deleteLabel =
+                typeof deleteTooltip === 'function'
+                  ? deleteTooltip(index)
+                  : deleteTooltip;
               const indexedErrors = arrayErrors ? arrayErrors[index] : null;
 
               // when in single item view -- only render if this is the current item number
@@ -933,6 +941,27 @@ export function FormFieldArray({
                 isValid,
                 isFocused: rowFocused === index,
               };
+              const deleteButton = (
+                <ItemDeleteButton
+                  buttonIconSxProps={buttonIconSxProps}
+                  deleteTooltip={deleteLabel}
+                  readOnly={readOnly}
+                  index={index}
+                  isRemoveDisabled={isRemoveDisabled}
+                  itemDeletePosition={itemDeletePosition}
+                  onWarnDeleteEntry={onWarnDeleteEntry}
+                  onDeleteEntry={onDeleteEntry}
+                  remove={remove}
+                />
+              );
+              const actions = arrayRenderAction ? (
+                <Box display="flex" alignItems="center">
+                  {arrayRenderAction(renderItemProps)}
+                  {deleteButton}
+                </Box>
+              ) : (
+                deleteButton
+              );
               return (
                 <React.Fragment key={fieldKey}>
                   {isListView && isReOrderingEnabled ? (
@@ -989,17 +1018,7 @@ export function FormFieldArray({
                           renderItem={renderItem}
                           renderItemProps={renderItemProps}
                         />
-                        <ItemDeleteButton
-                          buttonIconSxProps={buttonIconSxProps}
-                          deleteTooltip={deleteTooltip}
-                          readOnly={readOnly}
-                          index={index}
-                          isRemoveDisabled={isRemoveDisabled}
-                          itemDeletePosition={itemDeletePosition}
-                          onWarnDeleteEntry={onWarnDeleteEntry}
-                          onDeleteEntry={onDeleteEntry}
-                          remove={remove}
-                        />
+                        {actions}
                       </Box>
                       {/* dont show divider after last one */}
                       {delimStyle === DelimStyle.Divider &&
@@ -1021,13 +1040,17 @@ export function FormFieldArray({
                               alignItems: 'center',
                               display: 'flex',
                               flexDirection: 'row',
+                              ...(arrayRenderAction && {
+                                flexWrap: 'wrap',
+                                rowGap: 1,
+                              }),
                               pt: 1,
                               px: 0,
                               pb: 0.5,
                             }}
                           >
                             {/* List view shows item number */}
-                            {isListView && (
+                            {isListView && showItemNumber && (
                               <Box
                                 sx={{
                                   minWidth: '2em',
@@ -1094,17 +1117,7 @@ export function FormFieldArray({
                                 />
                               </ButtonIcon>
                             )}
-                            <ItemDeleteButton
-                              buttonIconSxProps={buttonIconSxProps}
-                              deleteTooltip={deleteTooltip}
-                              readOnly={readOnly}
-                              index={index}
-                              isRemoveDisabled={isRemoveDisabled}
-                              itemDeletePosition={itemDeletePosition}
-                              onWarnDeleteEntry={onWarnDeleteEntry}
-                              onDeleteEntry={onDeleteEntry}
-                              remove={remove}
-                            />
+                            {actions}
                           </Box>
                           {/* dont show divider after last one or when in single item view*/}
                           {isListView &&
@@ -1215,7 +1228,7 @@ function ItemDeleteButton(props: tDeleteButtonProps) {
           id="delete-button"
           tooltip={deleteTooltip}
           props={{
-            'aria-label': 'Delete Item From Array',
+            'aria-label': deleteTooltip,
             name: 'delete button ' + index,
             disabled: isRemoveDisabled,
             onClick: (event) => {
