@@ -2,8 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { load } from 'js-yaml';
 import JSZip from 'jszip';
 import {
+  backToEditor,
   chooseMoreTool,
+  lessonPreview,
   openSettingsSection,
+  previewButton,
   exportCourseFromHeader,
 } from '../screens';
 import { richText, slidePath, writeFiles } from './support/slides';
@@ -144,11 +147,10 @@ test('Export saves appearance before building and retries a failed write with th
   ).toContain('Clouds above the shore');
 });
 
-test('Cancel leaves appearance for Save while the slide stays in Preview', async ({
+test('Cancel leaves appearance for Save and Preview shows it before', async ({
   page,
 }) => {
   await createFirstCourse(page);
-  await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await exportCourseFromHeader(page);
   const before = await readProjectFile(page, 'first/RC5.yaml');
   await fileName(page).fill('Tides');
@@ -160,9 +162,13 @@ test('Cancel leaves appearance for Save while the slide stays in Preview', async
   await settings(page).getByRole('button', { name: 'Close settings' }).click();
   await expect(fileName(page)).toHaveValue('Tides');
   await page.getByRole('button', { name: 'Cancel' }).click();
+  await previewButton(page).click();
+  // The only slide has nothing to do, so it completes the lesson at once.
+  await page.getByRole('button', { name: 'Keep reviewing' }).click();
   await expect(
-    page.getByRole('button', { name: 'Back to editor' }),
-  ).toBeVisible();
+    lessonPreview(page).getByRole('main').getByRole('heading').first(),
+  ).toHaveCSS('text-align', 'end');
+  await backToEditor(page).click();
   expect(await readProjectFile(page, 'first/RC5.yaml')).toEqual(before);
   await expect(await saveFiles(page)).toBeHidden();
   expect(await readProjectFile(page, 'first/RC5.yaml')).toContain(

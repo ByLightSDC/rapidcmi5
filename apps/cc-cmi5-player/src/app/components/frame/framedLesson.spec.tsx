@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/dom';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
 
 type Fixture = typeof import('./frameLessonFixture');
@@ -142,6 +142,38 @@ const isFocused = (element: () => Element) =>
 const afterFocusDelay = () => new Promise((done) => setTimeout(done, 300));
 
 describe('the real slide', () => {
+  it('keeps headings, navigation and focus inside the lesson beside an inert editor', async () => {
+    const editor = document.createElement('section');
+    editor.setAttribute('inert', '');
+    editor.innerHTML =
+      '<main id="main-content" tabindex="-1"><div id="page-contents-trigger"></div><h2 id="depth">Depth</h2><div data-contents-panel=""></div></main>';
+    container.before(editor);
+    const beforeScroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = () => undefined;
+    try {
+      close = fixture.openFramedLesson(container);
+      const reader = within(container);
+      const slide = await reader.findByRole('main');
+      const depth = await reader.findByRole('heading', { name: 'Depth' });
+      const twin = editor.querySelector('h2');
+      if (!twin) throw new Error('Missing editor heading');
+      twin.id = depth.id;
+      await isFocused(() => slide);
+      fireEvent.click(reader.getByRole('button', { name: 'On this page' }));
+      const list = await reader.findByRole('navigation', {
+        name: 'Table of Contents',
+      });
+      fireEvent.click(within(list).getByText('Depth'));
+      await isFocused(() => depth);
+      fireEvent.click(reader.getByText('Skip to main content'));
+      expect(document.activeElement).toBe(slide);
+      expect(editor.querySelector('button, nav, h2[tabindex]')).toBeNull();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = beforeScroll;
+      editor.remove();
+    }
+  });
+
   it('keeps its outline and its controls without a frame', async () => {
     close = fixture.openLesson(container);
 
@@ -158,7 +190,7 @@ describe('the real slide', () => {
     expect(slide.contains(main())).toBe(true);
     expect(slide.contains(list)).toBe(false);
     expect(slide.contains(controls)).toBe(false);
-    expect(container.querySelectorAll('#toc-portal-target')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-contents-panel]')).toHaveLength(1);
   });
 
   it('leaves the focus in the list when a lab arrives', async () => {

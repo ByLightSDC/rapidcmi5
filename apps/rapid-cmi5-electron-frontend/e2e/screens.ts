@@ -343,6 +343,13 @@ export const slideNavigation = (page: Page, current: number, count: number) =>
     exact: true,
   });
 
+export const previewButton = (page: Page) =>
+  page.getByRole('button', { name: 'Preview', exact: true });
+export const lessonPreview = (page: Page) =>
+  page.getByRole('dialog', { name: 'Lesson preview' });
+export const backToEditor = (page: Page) =>
+  page.getByRole('button', { name: 'Back to editor', exact: true });
+
 /** Waits through writing and staging, including a save that reports a problem. */
 export async function waitForCourseSave(page: Page) {
   await page

@@ -8,8 +8,12 @@ import {
   screen,
 } from '@testing-library/react';
 import { createPortal } from 'react-dom';
-import { FramePlacesContext, InFrame } from './FramePlaces';
-import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
+import {
+  FramePlacesContext,
+  InFrame,
+  PlayerFrame,
+  PlayerFrameProps,
+} from '@rapid-cmi5/ui/reader';
 
 jest.mock(
   '@rapid-cmi5/ui',
@@ -134,7 +138,7 @@ describe('the places of the frame', () => {
       screen.getByRole('banner'),
       screen.getByRole('navigation'),
       screen.getByRole('status'),
-      container.querySelector('#toc-portal-target'),
+      container.querySelector('[data-contents-panel]'),
     ];
     const row = screen.getByRole('button', { name: 'Practice' });
     row.focus();

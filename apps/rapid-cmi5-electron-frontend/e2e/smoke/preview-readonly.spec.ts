@@ -1,3 +1,4 @@
+import { previewButton, lessonPreview, backToEditor } from '../screens';
 import { expect, test, Page } from './support/test';
 import { readProjectFile, saveFiles } from './support/project';
 import { block, field, openBlock } from './support/quiz';
@@ -12,8 +13,16 @@ import {
 
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
-const preview = (page: Page) => button(page, 'Preview').click();
-const back = (page: Page) => button(page, 'Back to editor').click();
+const reading = (page: Page) => lessonPreview(page).getByRole('main');
+const preview = async (page: Page) => {
+  await previewButton(page).click();
+  await expect(reading(page)).toBeVisible();
+};
+
+const back = async (page: Page) => {
+  await backToEditor(page).click();
+  await expect(previewButton(page)).toBeFocused();
+};
 
 const blocks = [
   '::::tabs\n:::tabContent{title="Bay"}\nLake\n:::\n\n:::tabContent{title="Sea"}\nWaves\n:::\n::::',
@@ -29,7 +38,7 @@ test('Preview lets readers select and copy without editing the slide', async ({
   await openBlock(page, blocks);
   const original = await readProjectFile(page, slidePath(1));
   const before = await slideText(page);
-  const slide = richText(page);
+  const slide = reading(page);
   await preview(page);
   for (const word of ['Intro', 'Lake', 'Shore', 'Shallow', 'Sample']) {
     const text = slide.getByText(word, { exact: true }).first();
@@ -43,36 +52,36 @@ test('Preview lets readers select and copy without editing the slide', async ({
     await page.keyboard.press('Control+v');
     await page.keyboard.press('Control+b');
     await page.keyboard.press('Control+k');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await expect(text).toBeVisible();
   }
   await slide.getByRole('tab', { name: 'Sea' }).click();
   await expect(slide.getByText('Waves')).toBeVisible();
   await expect(slide.locator('[contenteditable=true]')).toHaveCount(0);
-  await expect(slide).toHaveAttribute('aria-readonly', 'true');
+  await expect(slide.locator('[contenteditable=false]').first()).toBeVisible();
   await back(page);
   expect(await slideText(page)).toBe(before);
   await expect(saveButton(page)).toBeDisabled();
   expect(await readProjectFile(page, slidePath(1))).toBe(original);
 });
 
-test('Preview keeps the unsaved text, cursor and slide history', async ({
-  page,
-}) => {
+test('Preview keeps the unsaved text and slide history', async ({ page }) => {
   await openBlock(page, blocks);
   const slide = richText(page);
   await slide.getByText('Intro').click();
   await page.keyboard.press('Home');
   await page.keyboard.type('New ');
   await preview(page);
-  await slide.getByText('Outro').dblclick();
+  await reading(page).getByText('Outro').dblclick();
   await page.keyboard.press('Control+z');
-  await expect(slide).toContainText('New Intro');
+  await expect(reading(page)).toContainText('New Intro');
   for (const name of ['Undo', 'Redo', 'More formatting and Markdown']) {
     await expect(button(page, name)).toHaveCount(0);
   }
   await back(page);
-  await expect(slide).toBeFocused();
+  await slide.getByText('New Intro').click();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   await page.keyboard.type('A');
   await expect(slide).toContainText('New AIntro');
   await expect(saveButton(page)).toBeEnabled();
@@ -123,13 +132,16 @@ test('a learner answer leaves the last edit to the question intact', async ({
   await answer.fill('yes');
   await activity.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(activity).toContainText('100%');
+  await button(page, 'Keep reviewing').click();
   await back(page);
   await expect(question).toHaveValue('Lake or sea?');
-  await expect(question).toBeFocused();
+  await preview(page);
+  await expect(answer).toHaveValue('');
+  await back(page);
   await expect(saveButton(page)).toBeEnabled();
 });
 
-test('Back to editor keeps the last keystroke and caret in each block', async ({
+test('Back to editor keeps the last keystroke in each block', async ({
   page,
 }) => {
   await openBlock(page, blocks);
@@ -139,14 +151,15 @@ test('Back to editor keeps the last keystroke and caret in each block', async ({
     await page.keyboard.press('Home');
     await page.keyboard.type('A');
     await preview(page);
-    await expect(slide).toContainText('A' + word);
-    await slide.getByText('Outro').dblclick();
+    await expect(reading(page)).toContainText('A' + word);
+    await reading(page).getByText('Outro').dblclick();
     await back(page);
-    await expect
-      .poll(() =>
-        slide.evaluate((root) => root.contains(document.activeElement)),
-      )
-      .toBe(true);
+    await slide
+      .getByText('A' + word, { exact: true })
+      .first()
+      .click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.type('B');
     await expect(slide).toContainText('AB' + word);
   }
@@ -163,12 +176,14 @@ test('Preview keeps code typed while completion is pending', async ({
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await page.keyboard.type('A');
   await button(page, 'Preview').dispatchEvent('click');
-  await expect(code).toHaveAttribute('contenteditable', 'false');
+  await expect(reading(page)).toBeVisible();
   await page.clock.runFor(500);
   await page.clock.resume();
-  await expect(code).toHaveText('ASample');
+  await expect(reading(page)).toContainText('ASample');
   await back(page);
-  await expect(code).toBeFocused();
+  await code.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.type('B');
   await expect(code).toHaveText('ABSample');
   await page.keyboard.press('Control+z');
@@ -199,7 +214,7 @@ test('Preview opens links independently of the last editing position', async ({
   await slide.getByText('Intro').click();
   await preview(page);
   const visit = async (name: string, keyboard = false) => {
-    const anchor = slide.getByRole('link', { name, exact: true });
+    const anchor = reading(page).getByRole('link', { name, exact: true });
     const [child] = await Promise.all([
       page.context().waitForEvent('page', { timeout: 5000 }),
       keyboard ? anchor.press('Enter') : anchor.getByText(name).click(),
@@ -212,10 +227,10 @@ test('Preview opens links independently of the last editing position', async ({
   await visit('Callout', true);
   await visit('Cell');
   await visit('Step');
-  await slide.getByText('Harbour', { exact: true }).click();
+  await reading(page).getByText('Harbour', { exact: true }).click();
   await visit('Section');
   await visit('Column');
-  await slide.getByRole('link', { name: 'Local' }).click();
+  await reading(page).getByRole('link', { name: 'Local' }).click();
   await expect(page).toHaveURL(url);
   await back(page);
   await slide.getByText('Lake', { exact: true }).click();
@@ -236,9 +251,14 @@ test('Back to editor discards the selection from a previous slide', async ({
   await page.keyboard.type(' here');
   await page.keyboard.press('Control+a');
   await preview(page);
-  await openSlide(page, 3);
-  await expect(slide).toHaveText('Next');
+  await expect(
+    lessonPreview(page).getByRole('combobox', { name: 'Preview lesson' }),
+  ).toHaveCount(0);
+  await expect(reading(page)).toContainText('End here');
+  await button(page, 'Next Slide').click();
+  await expect(reading(page)).toContainText('Next');
   await back(page);
+  await expect(slide).toHaveText('Next');
   await expect(slide).toHaveAttribute('contenteditable', 'true');
   await expect(saveButton(page)).toBeEnabled();
   await expect(await saveFiles(page)).toBeHidden();
@@ -246,19 +266,16 @@ test('Back to editor discards the selection from a previous slide', async ({
   expect(await readProjectFile(page, slidePath(3))).toBe('Next');
 });
 
-test('Back to editor keeps the reading position when restoring the caret', async ({
-  page,
-}) => {
+test('Preview scrolls independently of the editor', async ({ page }) => {
   await openBlock(page, Array(50).fill('Waves').join('\n\n'));
   const slide = richText(page);
   await slide.getByText('Intro').click();
   await preview(page);
-  const end = slide.getByText('Outro');
+  const end = reading(page).getByText('Outro');
   await end.scrollIntoViewIfNeeded();
   await expect(end).toBeInViewport();
   await back(page);
-  await expect(slide).toBeFocused();
-  await expect(end).toBeInViewport();
+  await expect(slide.getByText('Intro')).toBeInViewport();
 });
 
 test('Preview switches a large table without a layout per cell', async ({
@@ -281,10 +298,8 @@ test('Preview switches a large table without a layout per cell', async ({
   };
   const before = await layouts();
   await preview(page);
-  await expect(cells.last().locator('[contenteditable]')).toHaveAttribute(
-    'contenteditable',
-    'false',
-  );
+  await expect(reading(page).locator('td')).toHaveCount(290);
+  await expect(reading(page).locator('[contenteditable=true]')).toHaveCount(0);
   await back(page);
   await expect(cells.last().locator('[contenteditable]')).toHaveAttribute(
     'contenteditable',

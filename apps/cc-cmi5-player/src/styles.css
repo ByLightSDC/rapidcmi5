@@ -16,6 +16,12 @@
   }
 }
 
+/* Dialogs and drawers open outside the lesson. */
+button.MuiButtonBase-root:focus-visible {
+  outline: var(--rc-focus-width) solid var(--rc-focus);
+  outline-offset: var(--rc-focus-width);
+}
+
 a,
 a:visited {
   color: var(--rc-link);
@@ -28,28 +34,4 @@ a:hover {
 
 .visually-hidden {
   @apply sr-only;
-}
-
-a.skip-link {
-  position: absolute;
-  top: -100%;
-  left: 0;
-  z-index: 10000;
-  min-height: var(--rc-control-height);
-  padding: var(--rc-gap) var(--rc-page-pad);
-  display: flex;
-  align-items: center;
-  background: var(--rc-action);
-  color: var(--rc-action-text);
-  font-family: var(--rc-ui);
-  font-size: var(--rc-prose-body);
-  font-weight: var(--rc-heading-weight);
-  white-space: nowrap;
-}
-
-a.skip-link:focus {
-  top: 0;
-  outline: var(--rc-focus-width) solid transparent;
-  box-shadow: 0 0 0 var(--skip-link-outline)
-    var(--skip-link-outline-color, var(--rc-focus));
 }

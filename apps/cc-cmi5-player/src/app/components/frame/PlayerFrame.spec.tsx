@@ -9,9 +9,13 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { FramePlacesContext, InFrame } from './FramePlaces';
-import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
-import type { SlideEntry } from './ContentsList';
+import {
+  FramePlacesContext,
+  InFrame,
+  PlayerFrame,
+  PlayerFrameProps,
+  type SlideEntry,
+} from '@rapid-cmi5/ui/reader';
 
 jest.mock(
   '@rapid-cmi5/ui',

@@ -3,26 +3,32 @@ import { Dispatch } from '@reduxjs/toolkit';
 import {
   ActivityScore,
   ActivityType,
-  defaultPassingScore,
+  averageScore,
+  calculateActivityScore,
   getActivityTypeFromDisplayName,
   SlideActivityScore,
   SlideActivityType,
+  type CourseAUProgress,
+  type SlideStatus,
+  getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
 import { config } from '@rapid-cmi5/ui';
+import {
+  buildActivityToast,
+  buildUnitResult,
+  getActivityTitle,
+  queueProgressToast,
+  setUnitResult,
+} from '@rapid-cmi5/ui/reader';
 import { ResultScore, Statement } from '@xapi/xapi';
 import sha256 from 'crypto-js/sha256';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../debug';
 import { notSavedYetNoticeMs } from '../delivery/policy';
 import { setAuProgress, setCourseAUProgress } from '../redux/auReducer';
-import {
-  queueProgressToast,
-  setUnitResult,
-} from '../redux/progressNotificationReducer';
 import { RootState } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import type { UnitVerb } from '../session/unitStatementId';
-import { CourseAUProgress, SlideStatus } from '../types/CourseAUProgress';
 import { SlideChangedStatus } from '../types/SlideState';
 import {
   acceptedResult,
@@ -30,7 +36,6 @@ import {
   isPassMissing,
   restoreOwed,
 } from './AcceptedResult';
-import { getActivityStatusKey } from './ActivityStatusKey';
 import { shouldReportAuProgress } from './AuProgressTransition';
 import {
   calculateQuizScore,
@@ -55,18 +60,8 @@ import {
   updateSlideStatus,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
-import { createSlideActivityScore, gradeActivity } from './gradeActivity';
-import {
-  countedActivities,
-  isLowerRetake,
-  readPassedScore,
-  waitsForPass,
-} from './PassedScore';
-import {
-  buildActivityToast,
-  buildUnitResult,
-  getActivityTitle,
-} from './ProgressNotifications';
+import { gradeActivity } from './gradeActivity';
+import { isLowerRetake, waitsForPass } from './PassedScore';
 import {
   askForOwedResults,
   isHighEnough,
@@ -473,33 +468,6 @@ export function sendAuPassedVerb(
   );
 }
 
-function calculateAverageScores(
-  courseAUProgress: CourseAUProgress,
-): SlideActivityScore | null {
-  const scores = countedActivities(courseAUProgress)
-    .map(([, status]) => readPassedScore(status) ?? status.score)
-    .filter((score) => score !== undefined);
-
-  if (!scores.length) return null;
-
-  const total = scores.reduce<{ raw: number; min: number; max: number }>(
-    (sum, score) => ({
-      raw: sum.raw + score.raw,
-      min: sum.min + score.min,
-      max: sum.max + score.max,
-    }),
-    { raw: 0, min: 0, max: 0 },
-  );
-
-  const raw = Math.round(total.raw / scores.length);
-  const min = Math.round(total.min / scores.length);
-  const max = Math.round(total.max / scores.length);
-
-  // scaled is derived rather than averaged separately, so the emitted
-  // ResultScore cannot contradict itself.
-  return { raw, min, max, scaled: max > 0 ? raw / max : 0 };
-}
-
 function getAuSnapshot(courseAUProgress: CourseAUProgress): AuSnapshot {
   return {
     progress: courseAUProgress.progress.auProgress,
@@ -563,7 +531,7 @@ function noteReport(
     moveOn === 'Passed' ||
     (moveOn === 'CompletedOrPassed' &&
       notesPass &&
-      isHighEnough(calculateAverageScores(unit)));
+      isHighEnough(averageScore(unit)));
   noteOwedResults([
     ...(completed && !isPassEnough ? (['completed'] as const) : []),
     ...(notesPass ? (['passed'] as const) : []),
@@ -583,7 +551,7 @@ async function readUnitGrade(): Promise<UnitGrade | null> {
   for (const { slideGuid } of unit.courseStructure.slides) {
     getSlideChangedStatus(unit, slideGuid);
   }
-  return { isPassed: isAUPassed(unit), score: calculateAverageScores(unit) };
+  return { isPassed: isAUPassed(unit), score: averageScore(unit) };
 }
 
 async function handleAuLMSProgress(
@@ -637,7 +605,7 @@ async function sendUnitResult(
   // Which verbs we may send is decided by moveOn; whether we actually send them
   // is decided by auPassed/auCompleted. The mastery score of the LMS can still
   // hold a pass back.
-  const averageScores = calculateAverageScores(courseAUProgress);
+  const averageScores = averageScore(courseAUProgress);
   const reportCompleted = async () => {
     if (!mayRepeat) await announceAuCompleted();
     return { sent: sendUnitCompleted(mayRepeat) };
@@ -737,8 +705,7 @@ function findOwed(unit: CourseAUProgress): {
       auCompleted &&
       !isAccepted('auCompleted', moveOn) &&
       isResultOwed('completed', null),
-    passed:
-      isDue && auPassed && isResultOwed('passed', calculateAverageScores(unit)),
+    passed: isDue && auPassed && isResultOwed('passed', averageScore(unit)),
   };
 }
 
@@ -847,7 +814,7 @@ function reportUnitResult(
       previous: previousAu,
       current: currentAu,
       courseAUProgress,
-      averageScores: calculateAverageScores(courseAUProgress),
+      averageScores: averageScore(courseAUProgress),
     });
 
     if (unitResult) dispatch(setUnitResult(unitResult));
@@ -1118,65 +1085,6 @@ function resolveSlideGuid(
   return matchingSlides[0] || indexedSlideGuid || `slide-${slideIndex}`;
 }
 
-type ScenarioScore = {
-  completedTasks?: number;
-  totalTasks?: number;
-  allCompleted?: boolean;
-  autoGraderResults?: unknown[];
-};
-
-function calculateActivityScore(
-  activityData: ActivityScore,
-  activityType: ActivityType,
-): { score: SlideActivityScore; passingScore: number } {
-  if (activityType === SlideActivityType.CODE_RUNNER) {
-    const response = activityData.scoreData as { isSuccess?: boolean };
-    return {
-      score: createSlideActivityScore(response?.isSuccess ? 100 : 0, 0, 100),
-      passingScore: 100,
-    };
-  }
-
-  if (
-    activityType === SlideActivityType.SCENARIO ||
-    activityType === SlideActivityType.CONSOLES
-  ) {
-    const response = activityData.scoreData as ScenarioScore;
-    let completedTasks = response?.completedTasks || 0;
-    // No `|| 1` here: a scenario with no tasks scores 0, which is what the
-    // `totalTasks > 0` guard below was always meant to express.
-    let totalTasks = response?.totalTasks || 0;
-
-    if (response?.autoGraderResults?.length === 0 && response.allCompleted) {
-      completedTasks = 1;
-      totalTasks = 1;
-    }
-
-    const percentage =
-      totalTasks > 0 ? Math.min(100, (completedTasks / totalTasks) * 100) : 0;
-    return {
-      score: createSlideActivityScore(percentage, 0, 100),
-      passingScore: 100,
-    };
-  }
-
-  const quizScore = calculateQuizScore(
-    activityData.activityContent,
-    activityData.scoreData,
-    activityType,
-  );
-  return {
-    score: createSlideActivityScore(
-      quizScore.raw,
-      quizScore.min,
-      quizScore.max,
-    ),
-    passingScore:
-      (activityData.activityContent as { passingScore?: number })
-        .passingScore ?? defaultPassingScore,
-  };
-}
-
 async function sendActivityInteractions(
   activityData: ActivityScore,
   activityType: ActivityType,
@@ -1274,6 +1182,7 @@ export async function handleActivityScoring(
     const { score, passingScore } = calculateActivityScore(
       activityData,
       activityType,
+      calculateQuizScore,
     );
     const statusKey = getActivityStatusKey(slideGuid, activityId);
     const attempt = getState().progressNotification?.attempts[statusKey];

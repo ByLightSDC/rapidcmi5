@@ -33,10 +33,12 @@ const Message = styled(Snackbar)(({ theme }) => {
       },
     },
     // A menu hides its parent dialog from screen readers while the dialog stays open.
-    'body:has([aria-modal="true"]:not(.MuiModal-hidden *)) &&': {
-      top: side,
-      bottom: 'auto',
-    },
+    // A dialog that is a page of its own leaves the usual place free.
+    'body:has([aria-modal="true"]:not(.MuiModal-hidden *, [data-full-page])) &&':
+      {
+        top: side,
+        bottom: 'auto',
+      },
     '& .MuiBadge-root': { minWidth: 0 },
     '& .MuiBadge-badge': { visibility: 'hidden' },
     '& .MuiAlert-root, & .MuiSnackbarContent-root': {

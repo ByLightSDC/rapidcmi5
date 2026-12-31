@@ -7,6 +7,7 @@ import {
 } from './support/project';
 import { dump, load } from 'js-yaml';
 import {
+  lessonPreview,
   chooseMoreTool,
   openMoreTools,
   openSample,
@@ -216,13 +217,15 @@ test('the course paper and readable ink stay on the slide in Edit and Preview', 
       '# Paper\n\nIntroduction.\n\nReadable text.',
   });
   await openProject(page);
-  const body = page.locator('.slide-body');
-  const heading = body.getByRole('heading', { name: 'Paper', exact: true });
-  const text = body.getByText('Readable text.', { exact: true });
-  await expect(heading).toBeVisible();
   for (const preview of [false, true]) {
     if (preview)
       await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const body = preview
+      ? lessonPreview(page).locator('[data-reader-slide]')
+      : page.locator('.slide-body');
+    const heading = body.getByRole('heading', { name: 'Paper', exact: true });
+    const text = body.getByText('Readable text.', { exact: true });
+    await expect(heading).toBeVisible();
     await expect(body).toHaveCSS('background-color', 'rgb(17, 17, 17)');
     await expect(text).toHaveCSS('color', 'rgb(223, 222, 225)');
     await expect(heading).toHaveCSS('color', 'rgb(246, 245, 247)');
@@ -259,14 +262,20 @@ test('the code frame keeps its language and copy control in Preview', async ({
   const sample = frame.locator('.cm-content');
   await expect(sample).toHaveText('GET / HTTP/1.1');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(frame.getByText('text', { exact: true })).toBeVisible();
-  await copy.click();
-  await expect(frame.getByText('Copied', { exact: true })).toBeVisible();
+  const reading = lessonPreview(page);
+  await expect(reading.getByText('text', { exact: true })).toBeVisible();
+  // The only slide has nothing to do, so it completes the lesson at once.
+  await page.getByRole('button', { name: 'Keep reviewing' }).click();
+  await reading.getByRole('button', { name: 'Copy code' }).click();
+  await expect(reading.getByText('Copied', { exact: true })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe('GET / HTTP/1.1');
-  await expect(sample).toHaveAttribute('contenteditable', 'false');
-  await expect(frame.locator('.cm-foldGutter')).toBeHidden();
+  await expect(reading.locator('.cm-content')).toHaveAttribute(
+    'contenteditable',
+    'false',
+  );
+  await expect(reading.locator('.cm-foldGutter')).toBeHidden();
   await page
     .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
@@ -392,10 +401,12 @@ test('routing tables share the same cell style in Edit and Preview', async ({
     .getByTestId('course-tree')
     .getByText('Choosing the next hop')
     .click();
-  const table = page.locator('.slide-body table').first();
   for (const preview of [false, true]) {
     if (preview)
       await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const table = (preview ? lessonPreview(page) : page.locator('.slide-body'))
+      .locator('table')
+      .first();
     const header = table.getByRole('columnheader', { name: 'Destination' });
     await expect(header).toHaveCSS('padding', '12px 16px');
     await expect(header).toHaveCSS('font-weight', '600');

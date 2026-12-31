@@ -1,5 +1,10 @@
 import { expect, type Page, test } from './support/test';
-import { chooseMoreTool, openSample, openTutorial } from '../screens';
+import {
+  lessonPreview,
+  chooseMoreTool,
+  openSample,
+  openTutorial,
+} from '../screens';
 import { richText } from './support/slides';
 
 const contents = (page: Page) =>
@@ -158,17 +163,20 @@ test('steps keep their reading width, heading and navigation in Preview', async 
     '# Practice\n\n::::steps\n:::stepContent{title="First"}\nLook here.\n:::\n\n:::stepContent{title="Last"}\nWrite now.\n:::\n::::',
   );
   for (const editing of [true, false]) {
-    const step = page.locator('.slide-body h3').filter({ hasText: 'First' });
-    const title = page.locator('.slide-body h1').first();
+    const body = editing
+      ? page.locator('.slide-body')
+      : lessonPreview(page).getByRole('main');
+    const step = body.locator('h3').filter({ hasText: 'First' });
+    const title = body.getByRole('heading', { name: 'Practice', level: 1 });
     await expect(step).toHaveCSS('font-size', '20px');
     await expect(step).toHaveCSS('margin-top', '0px');
     await expect(step).toHaveCSS('text-align', 'start');
     const pageBox = await title.boundingBox();
     const stepBox = await step.boundingBox();
-    const bodyBox = await page
+    const bodyBox = await body
       .getByText('Look here.', { exact: true })
       .boundingBox();
-    const next = page.getByTestId('next-step');
+    const next = body.getByTestId('next-step');
     const buttonBox = await next.boundingBox();
     if (!pageBox || !stepBox || !bodyBox || !buttonBox)
       throw new Error('Step content is missing.');
@@ -186,7 +194,7 @@ test('steps keep their reading width, heading and navigation in Preview', async 
       ).toBeHidden();
     } else {
       await next.press('Enter');
-      await expect(page.getByText('Write now.', { exact: true })).toBeVisible();
+      await expect(body.getByText('Write now.', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Start again' }).press('Enter');
       await expect(step).toBeVisible();
     }

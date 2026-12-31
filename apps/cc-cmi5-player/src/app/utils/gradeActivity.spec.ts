@@ -1,4 +1,9 @@
-import { SlideActivityType } from '@rapid-cmi5/cmi5-build-common';
+import {
+  evaluateAttempt,
+  SlideActivityType,
+  calculateScorePercentage,
+  doesScorePass,
+} from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
 import { updateActivityStatus } from './ActivityStatusHelpers';
 import { nextQuizAttempt } from './Cmi5Helpers';
@@ -8,7 +13,6 @@ import {
   sendActivityFailedVerb,
   sendActivityPassedVerb,
 } from './LmsStatementManager';
-import { calculateScorePercentage, doesScorePass } from './ScoreUtils';
 
 jest.mock('./ActivityStatusHelpers', () => ({
   updateActivityStatus: jest.fn(),
@@ -377,4 +381,74 @@ describe('gradeActivity', () => {
       'lms',
     );
   });
+});
+
+// These are the results of the player before the same rules were exposed to Preview.
+const gradingCases = [
+  { requirement: 'attempted', anyQuiz: true, complete: true, report: false },
+  { requirement: 'completed', anyQuiz: true, complete: true, report: false },
+  {
+    requirement: 'not-applicable',
+    anyQuiz: true,
+    complete: true,
+    report: false,
+  },
+  { requirement: 'passed', anyQuiz: false, complete: false, report: true },
+  {
+    requirement: 'completed-and-passed',
+    anyQuiz: false,
+    complete: true,
+    report: true,
+  },
+  { requirement: undefined, anyQuiz: false, complete: true, report: true },
+];
+
+describe.each([
+  SlideActivityType.QUIZ,
+  SlideActivityType.CTF,
+  SlideActivityType.CODE_RUNNER,
+  SlideActivityType.SCENARIO,
+  SlideActivityType.CONSOLES,
+])('the grading and reporting rules for %s', (kind) => {
+  const questions =
+    kind === SlideActivityType.CTF || kind === SlideActivityType.QUIZ;
+  it.each(gradingCases)(
+    'keep the same results for $requirement',
+    async ({ requirement, anyQuiz, complete, report }) => {
+      for (const raw of [0, 69, 70, 71, 100]) {
+        jest.clearAllMocks();
+        const points = createSlideActivityScore(raw);
+        const passed = raw >= 70;
+        const expected = {
+          passed,
+          meetsCriteria:
+            passed || (questions ? anyQuiz : requirement === 'completed'),
+          sendCompletedVerb: !questions || complete,
+          sendGradingVerb: !questions || report,
+        };
+        const result = await grade(kind, requirement, points);
+        expect(evaluateAttempt(kind, requirement, points, 70)).toEqual(
+          expected,
+        );
+        expect(result.score).toEqual(points);
+        expect(result.passed).toBe(passed);
+        expect(mockUpdateActivityStatus).toHaveBeenCalledWith(
+          expect.objectContaining({
+            meetsCriteria: expected.meetsCriteria,
+            score: points,
+          }),
+          passed,
+        );
+        expect(mockSendCompleted).toHaveBeenCalledTimes(
+          Number(expected.sendCompletedVerb),
+        );
+        expect(mockSendPassed).toHaveBeenCalledTimes(
+          Number(passed && expected.sendGradingVerb),
+        );
+        expect(mockSendFailed).toHaveBeenCalledTimes(
+          Number(!passed && expected.sendGradingVerb),
+        );
+      }
+    },
+  );
 });

@@ -45,7 +45,6 @@ import { useLessonAssets } from '../../../../state/course/LessonAssetsContext';
 import RC5LinkEditor from '../link/RC5LinkEditor';
 import {
   debugLogError,
-  editorInPlayback$,
   useTimeStampUUID,
   convertMarkdownToMdast,
   DEFAULT_IMAGE_LABEL_CONTENT,
@@ -176,7 +175,6 @@ export function ImageEditor({
     imagePreviewHandler,
     readOnly,
     EditImageToolbar,
-    isPlayback,
     syntaxExtensions,
     viewMode,
   ] = useCellValues(
@@ -185,7 +183,6 @@ export function ImageEditor({
     imagePreviewHandler$,
     readOnly$,
     editImageToolbarComponent$,
-    editorInPlayback$,
     syntaxExtensions$,
     viewMode$,
   );
@@ -283,13 +280,8 @@ export function ImageEditor({
         }
 
         if (linkUrl) {
-          if (isPlayback) {
-            if (isSlideAddress(linkUrl))
-              window.open(linkUrl, '_blank', 'noreferrer');
-          } else {
-            urlRef.current = linkUrl;
-            setIsUrlShowing(true);
-          }
+          urlRef.current = linkUrl;
+          setIsUrlShowing(true);
         }
       }
     });
@@ -589,7 +581,7 @@ export function ImageEditor({
             ref={labelsRef}
             className={styles['imageAnnotations']}
           />
-          {!isPlayback && draggable && isFocused && !disableImageResize && (
+          {draggable && isFocused && !disableImageResize && (
             <ImageResizer
               editor={editor}
               imageRef={imageRef}
@@ -599,7 +591,6 @@ export function ImageEditor({
           )}
         </div>
         {!readOnly &&
-          !isPlayback &&
           (isFocused || isHovered || hasToolFocus || isStyleDialogOpen) && (
             <EditImageToolbar
               isStyleDialogOpen={isStyleDialogOpen}

@@ -7,7 +7,7 @@ import {
   Typography,
 } from '@mui/material';
 import { createContext, useContext } from 'react';
-import { useReadingSettings } from './Menu/ReadingSettings';
+import { useReadingSettings } from '@rapid-cmi5/ui/reader';
 import SlowConnectionNotice from './SlowConnectionNotice';
 
 export const TeamSignIn = createContext<'pending' | 'failed' | undefined>(

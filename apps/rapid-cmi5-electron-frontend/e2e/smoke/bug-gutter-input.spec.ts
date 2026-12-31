@@ -1,4 +1,4 @@
-import { chooseMoreTool } from '../screens';
+import { lessonPreview, chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse } from './support/project';
 
@@ -20,11 +20,15 @@ function button(page: Page, name: string) {
 }
 
 function slideEditor(page: Page) {
-  return page.getByRole('textbox', { name: 'editable markdown' });
+  return page
+    .getByRole('textbox', { name: 'editable markdown' })
+    .or(lessonPreview(page).getByRole('main'));
 }
 
 function tabBody(page: Page) {
-  return page.getByRole('textbox', { name: 'First tab content' });
+  return page
+    .getByRole('textbox', { name: 'First tab content' })
+    .or(lessonPreview(page).getByRole('tabpanel'));
 }
 
 async function narrowCourseWithWideBlock(page: Page) {
@@ -123,7 +127,7 @@ async function selectAfterPreviewDoubleClickOn(
 ) {
   await narrowCourseWithWideBlock(page);
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
   const box = await wordBox(page, word);
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await checkPlace(page, box.x + box.width, word === 'Gutter');

@@ -6,6 +6,7 @@ import {
   QuizCompletionEnum,
   RC5ActivityTypeEnum,
   SlideActivityType,
+  getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
 import type Cmi5 from '@xapi/cmi5';
 
@@ -22,7 +23,6 @@ import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
 import { PlayerCmi5 } from '../session/PlayerCmi5';
-import { getActivityStatusKey } from './ActivityStatusKey';
 import { resumeAU } from './AuUtils';
 import { beginCourseAUProgress } from './CourseAUProgressHelpers';
 import {

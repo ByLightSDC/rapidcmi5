@@ -1,4 +1,4 @@
-import { progressLabel, marks, type SlideEntry } from './frame/ContentsList';
+import { LessonSummary, type SlideEntry } from '@rapid-cmi5/ui/reader';
 import { httpStatus } from '../utils/httpStatus';
 import {
   type ReactNode,
@@ -8,22 +8,8 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  ListItemButton,
-  Stack,
-  Typography,
-} from '@mui/material';
-import {
-  ChevronRight,
-  Circle,
-  ClipboardList,
-  LogOut,
-  Play,
-} from 'lucide-react';
+import { Alert, Button, CircularProgress, Typography } from '@mui/material';
+import { LogOut } from 'lucide-react';
 import { cmi5Instance } from '../session/cmi5';
 import { sendTerminatedVerb } from '../utils/LmsStatementManager';
 import { checkForDevMode } from '../utils/DevMode';
@@ -33,12 +19,7 @@ import { keepAlive } from '../delivery/keepAlive';
 import { notSavedYetNoticeMs } from '../delivery/policy';
 import { saveLine } from '../delivery/SaveLine';
 import { logger } from '../debug';
-import {
-  readingLayout,
-  controlSizes,
-  learnerLayout,
-  ToolbarButton,
-} from '@rapid-cmi5/ui';
+import { controlSizes, learnerLayout } from '@rapid-cmi5/ui';
 import { statusText, useDeliveryStatus } from '../delivery/deliveryStatus';
 
 /** A tab that closes is gone well within this time. */
@@ -143,12 +124,6 @@ export default function ExitSlide({
   logo?: ReactNode;
   exitRef?: RefObject<HTMLButtonElement>;
 }) {
-  const isFinished = (slide: SlideEntry) =>
-    slide.result === 'completed' || slide.result === 'passed';
-  const resume = slides.findIndex(
-    (slide) => !isFinished(slide) && !slide.lockedReason,
-  );
-  const completed = slides.filter(isFinished).length;
   const [hasEnded, setHasEnded] = useState(
     () =>
       isEndSent &&
@@ -245,277 +220,103 @@ export default function ExitSlide({
   }, [canNavigate, onNavigationChange]);
 
   return (
-    <Box
-      data-testid="player-exit-slide"
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: hasEnded ? 'center' : 'flex-start',
-        minHeight: '100%',
-        gap: 3,
-        boxSizing: 'border-box',
-        width: `min(${learnerLayout.summaryWidth}px, calc(100% - ${learnerLayout.columnInset}px))`,
-        mx: 'auto',
-        pt: `${learnerLayout.summaryTop}px`,
-        pb: 2.25,
-        [learnerLayout.narrow.query]: {
-          width: `calc(100% - ${learnerLayout.narrow.columnInset}px)`,
-        },
-        [learnerLayout.phone.query]: {
-          pt: `${learnerLayout.summaryPhoneTop}px`,
-          width: `calc(100% - ${learnerLayout.phone.columnInset}px)`,
-        },
-      }}
-    >
-      {hasEnded && logo}
-      {(isClosing || hasEnded) && (
-        // It is there before its text, so that a screen reader hears the change.
-        <Typography
-          role="status"
-          component="p"
-          variant="h5"
-          color="text.primary"
-          align="center"
-          // While it is empty, it takes no room in the column.
-          sx={{ '&:empty': { position: 'absolute' } }}
-        >
-          {hasEnded &&
-            (window.parent === window
-              ? 'This lesson has ended. You can close this tab.'
-              : 'This lesson has ended. Return to your learning platform.')}
-        </Typography>
-      )}
-      {!hasEnded && (
-        <Stack alignItems="center" gap={1.75} width="100%">
-          <Box
-            sx={{
-              display: 'grid',
-              placeItems: 'center',
-              width: learnerLayout.summaryMark,
-              height: learnerLayout.summaryMark,
-              bgcolor: 'var(--rc-tint)',
-              color: 'var(--rc-link)',
-              borderRadius: '50%',
-              mb: 0.75,
-            }}
-          >
-            <ClipboardList
-              size={learnerLayout.summaryIcon}
-              strokeWidth={controlSizes.stroke}
-              aria-hidden
-            />
-          </Box>
-          <Typography
-            component="h1"
-            align="center"
-            sx={{
-              fontFamily: 'var(--rc-heading-font)',
-              color: 'var(--rc-heading)',
-              fontWeight: 'var(--rc-heading-weight)',
-              width: '100%',
-              fontSize: learnerLayout.title,
-              letterSpacing: learnerLayout.titleTracking,
-              lineHeight: learnerLayout.titleLeading,
-              [`@media ${learnerLayout.phoneWindow}`]: {
-                fontSize: learnerLayout.phone.title,
-              },
-            }}
-          >
-            Lesson summary
-          </Typography>
-          {slides.length > 0 && (
+    <LessonSummary
+      slides={slides}
+      onSelect={onSelect}
+      canNavigate={canNavigate}
+      hasEnded={hasEnded}
+      status={
+        <>
+          {hasEnded && logo}
+          {(isClosing || hasEnded) && (
+            // It is there before its text, so that a screen reader hears the change.
             <Typography
-              color="var(--rc-text)"
-              fontSize="var(--rc-learner-body)"
-              lineHeight={readingLayout.leading}
-              letterSpacing="var(--rc-learner-tracking)"
+              role="status"
+              component="p"
+              variant="h5"
+              color="text.primary"
               align="center"
+              // While it is empty, it takes no room in the column.
+              sx={{ '&:empty': { position: 'absolute' } }}
             >
-              {completed} of {slides.length} slides complete. Select a slide to
-              return to it.
+              {hasEnded &&
+                (window.parent === window
+                  ? 'This lesson has ended. You can close this tab.'
+                  : 'This lesson has ended. Return to your learning platform.')}
             </Typography>
           )}
-        </Stack>
-      )}
-      {!hasEnded && slides.length > 0 && (
-        <Box
-          component="ol"
-          role="list"
-          aria-label="Slide progress"
+        </>
+      }
+      alerts={
+        <>
+          {confirmed && !isClosing && !isWarning ? (
+            <Alert
+              severity="info"
+              role="status"
+              sx={{ maxWidth: learnerLayout.summaryWidth }}
+            >
+              There is nothing left to wait for. You can leave now.
+            </Alert>
+          ) : warning && !isClosing ? (
+            <Alert
+              severity="warning"
+              sx={{ maxWidth: learnerLayout.summaryWidth }}
+            >
+              {warning}
+            </Alert>
+          ) : isWarning ? (
+            // The toolbar announces the change, so this text does not do it again.
+            <Alert
+              severity="warning"
+              role="presentation"
+              sx={{ maxWidth: learnerLayout.summaryWidth }}
+            >
+              {text}
+            </Alert>
+          ) : null}
+        </>
+      }
+      exit={
+        <Button
+          ref={exitRef}
+          variant="outlined"
+          startIcon={
+            busy ? (
+              <CircularProgress size={controlSizes.icon} color="inherit" />
+            ) : (
+              <LogOut
+                size={controlSizes.headerIcon}
+                strokeWidth={controlSizes.stroke}
+              />
+            )
+          }
           sx={{
-            width: '100%',
-            listStyle: 'none',
-            m: 0,
-            p: 0,
+            minHeight: controlSizes.target,
+            '@media (pointer: coarse)': { minHeight: controlSizes.touch },
           }}
+          onClick={handleExit}
+          disabled={busy}
         >
-          {slides.map((slide, index) => (
-            <Box component="li" key={index}>
-              <ListItemButton
-                component="button"
-                type="button"
-                disabled={
-                  !onSelect || Boolean(slide.lockedReason) || !canNavigate
-                }
-                onClick={() => onSelect?.(index)}
-                sx={{
-                  width: '100%',
-                  gap: 1.5,
-                  p: 1.5,
-                  minHeight: learnerLayout.summaryRow,
-                  borderBottom: 1,
-                  borderColor: 'divider',
-                  borderRadius: 0,
-                  color: 'var(--rc-text)',
-                  fontSize: controlSizes.actionText,
-                  fontWeight: 500,
-                  lineHeight: controlSizes.leading,
-                  letterSpacing: 'var(--rc-learner-tracking)',
-                  '& svg': {
-                    width: controlSizes.headerIcon,
-                    height: controlSizes.headerIcon,
-                    strokeWidth: controlSizes.stroke,
-                  },
-                  [`@media ${learnerLayout.phoneWindow}`]: {
-                    display: 'grid',
-                    gridTemplateColumns: 'auto 1fr auto',
-                    rowGap: 0.75,
-                    '& > svg': { gridColumn: 3, gridRow: '1 / span 2' },
-                  },
-                  textAlign: 'start',
-                }}
+          {busy ? 'Exiting...' : warning ? 'Exit Anyway' : 'Exit lesson'}
+        </Button>
+      }
+      note={
+        <>
+          {!confirmed &&
+            !warning &&
+            !isWarning &&
+            // The frame says on every page that this is a test.
+            delivery !== 'testMode' && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                align="center"
               >
-                <Box
-                  component="span"
-                  aria-hidden
-                  sx={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    color: isFinished(slide)
-                      ? 'success.main'
-                      : slide.result === 'failed'
-                        ? 'error.main'
-                        : 'text.secondary',
-                  }}
-                >
-                  {slide.result && slide.result !== 'viewed' ? (
-                    marks[slide.result]
-                  ) : (
-                    <Circle size={controlSizes.smallIcon} />
-                  )}
-                </Box>
-                <Box
-                  component="span"
-                  sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
-                >
-                  {slide.title}
-                </Box>
-                <Typography
-                  component="span"
-                  variant="caption"
-                  color={isFinished(slide) ? 'success.main' : 'text.secondary'}
-                  sx={{
-                    maxWidth: '40%',
-                    overflowWrap: 'anywhere',
-                    fontSize: controlSizes.smallText,
-                    fontWeight: 500,
-                    lineHeight: controlSizes.leading,
-                    [`@media ${learnerLayout.phoneWindow}`]: {
-                      gridColumn: 2,
-                      maxWidth: '100%',
-                    },
-                  }}
-                >
-                  {slide.lockedReason || progressLabel(slide)}
-                </Typography>
-                <ChevronRight aria-hidden size={controlSizes.smallIcon} />
-              </ListItemButton>
-            </Box>
-          ))}
-        </Box>
-      )}
-      {confirmed && !isClosing && !isWarning ? (
-        <Alert
-          severity="info"
-          role="status"
-          sx={{ maxWidth: learnerLayout.summaryWidth }}
-        >
-          There is nothing left to wait for. You can leave now.
-        </Alert>
-      ) : warning && !isClosing ? (
-        <Alert severity="warning" sx={{ maxWidth: learnerLayout.summaryWidth }}>
-          {warning}
-        </Alert>
-      ) : isWarning ? (
-        // The toolbar announces the change, so this text does not do it again.
-        <Alert
-          severity="warning"
-          role="presentation"
-          sx={{ maxWidth: learnerLayout.summaryWidth }}
-        >
-          {text}
-        </Alert>
-      ) : null}
-      {!hasEnded && (
-        <Stack
-          direction="row"
-          flexWrap="wrap"
-          useFlexGap
-          gap={2}
-          justifyContent="center"
-          sx={{
-            // Wrapped actions would cover the focused row at high zoom.
-            position: 'sticky',
-            [`@media ${learnerLayout.shortWindow} and ${learnerLayout.smallWindow}`]:
-              { position: 'static' },
-            bottom: 0,
-            bgcolor: 'background.default',
-            py: 0,
-            width: '100%',
-          }}
-        >
-          {resume >= 0 && onSelect && canNavigate && (
-            <ToolbarButton
-              variant="contained"
-              Icon={Play}
-              label="Continue lesson"
-              onClick={() => onSelect(resume)}
-            />
-          )}
-          <Button
-            ref={exitRef}
-            variant="outlined"
-            startIcon={
-              busy ? (
-                <CircularProgress size={controlSizes.icon} color="inherit" />
-              ) : (
-                <LogOut
-                  size={controlSizes.headerIcon}
-                  strokeWidth={controlSizes.stroke}
-                />
-              )
-            }
-            sx={{
-              minHeight: controlSizes.target,
-              '@media (pointer: coarse)': { minHeight: controlSizes.touch },
-            }}
-            onClick={handleExit}
-            disabled={busy}
-          >
-            {busy ? 'Exiting...' : warning ? 'Exit Anyway' : 'Exit lesson'}
-          </Button>
-        </Stack>
-      )}
-      {!confirmed &&
-        !warning &&
-        !isWarning &&
-        // The frame says on every page that this is a test.
-        delivery !== 'testMode' && (
-          <Typography variant="caption" color="text.secondary" align="center">
-            {text}
-          </Typography>
-        )}
-    </Box>
+                {text}
+              </Typography>
+            )}
+        </>
+      }
+    />
   );
 }

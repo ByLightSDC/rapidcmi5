@@ -1,5 +1,5 @@
 import { openBlockActions } from './support/properties';
-import { chooseMoreTool } from '../screens';
+import { lessonPreview, chooseMoreTool } from '../screens';
 import { expect, Locator, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
 import {
@@ -416,7 +416,7 @@ test('the preview of a slide shows the tabs without their buttons', async ({
   await open(page, threeTabs);
   await expect(button(page, 'Rename tab')).toBeVisible();
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Stay' })).toBeVisible();
   for (const name of ['Rename', 'Add', 'Remove']) {
     await expect(button(page, `${name} tab`)).toHaveCount(0);

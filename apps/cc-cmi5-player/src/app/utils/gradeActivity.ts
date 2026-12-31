@@ -1,16 +1,16 @@
 import { httpStatus } from './httpStatus';
-import type {
-  ActivityCompletionPayload,
-  ActivityType,
-  SlideActivityScore,
+import {
+  type ActivityCompletionPayload,
+  type ActivityType,
+  type SlideActivityScore,
+  SlideActivityType,
+  type CourseAUProgress,
+  evaluateAttempt,
 } from '@rapid-cmi5/cmi5-build-common';
-import { SlideActivityType } from '@rapid-cmi5/cmi5-build-common';
 
 import { logger } from '../debug';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
 import { updateActivityStatus } from './ActivityStatusHelpers';
 import { nextQuizAttempt } from './Cmi5Helpers';
-import { doesScorePass } from './ScoreUtils';
 import {
   sendActivityCompletedVerb,
   sendActivityFailedVerb,
@@ -19,12 +19,6 @@ import {
 
 type CourseProgressForGrading = Pick<CourseAUProgress, 'slideActivitiesMeta'>;
 
-type CompletionPolicy = {
-  meetsCriteria: boolean;
-  sendCompletedVerb: boolean;
-  sendGradingVerb: boolean;
-};
-
 export type GradeActivityResult = {
   completed: boolean;
   passed: boolean;
@@ -32,76 +26,7 @@ export type GradeActivityResult = {
   attempt?: number;
 };
 
-/**
- * Creates the normalized score shape used by activity status and statements.
- */
-export function createSlideActivityScore(
-  raw: number,
-  min = 0,
-  max = 100,
-): SlideActivityScore {
-  return {
-    raw,
-    min,
-    max,
-    scaled: raw / max,
-  };
-}
-
-function determinePassed(
-  score?: SlideActivityScore,
-  passingScore?: number,
-): boolean {
-  if (!score) return false;
-  if (passingScore === undefined) return score.raw === score.max;
-  return doesScorePass(score, passingScore);
-}
-
-function getCompletionPolicy(
-  activityType: ActivityType,
-  completionRequired: string | undefined,
-  passed: boolean,
-): CompletionPolicy {
-  if (
-    activityType !== SlideActivityType.QUIZ &&
-    activityType !== SlideActivityType.CTF
-  ) {
-    return {
-      meetsCriteria: completionRequired === 'completed' || passed,
-      sendCompletedVerb: true,
-      sendGradingVerb: true,
-    };
-  }
-
-  switch (completionRequired) {
-    case 'attempted':
-    case 'completed':
-    case 'not-applicable':
-      return {
-        meetsCriteria: true,
-        sendCompletedVerb: true,
-        sendGradingVerb: false,
-      };
-    case 'passed':
-      return {
-        meetsCriteria: passed,
-        sendCompletedVerb: false,
-        sendGradingVerb: true,
-      };
-    case 'completed-and-passed':
-      return {
-        meetsCriteria: passed,
-        sendCompletedVerb: true,
-        sendGradingVerb: true,
-      };
-    default:
-      return {
-        meetsCriteria: passed,
-        sendCompletedVerb: true,
-        sendGradingVerb: true,
-      };
-  }
-}
+export { createSlideActivityScore } from '@rapid-cmi5/cmi5-build-common';
 
 function sendCompletedStatement(
   activityId: string,
@@ -176,12 +101,13 @@ export async function gradeActivity(
   try {
     const activityMetadata =
       courseAUProgress?.slideActivitiesMeta[slideGuid]?.[activityId];
-    const passed = determinePassed(score, passingScore);
-    const policy = getCompletionPolicy(
+    const policy = evaluateAttempt(
       activityType,
       activityMetadata?.completionRequired,
-      passed,
+      score,
+      passingScore,
     );
+    const { passed } = policy;
 
     const completionPayload: ActivityCompletionPayload = {
       activityId,

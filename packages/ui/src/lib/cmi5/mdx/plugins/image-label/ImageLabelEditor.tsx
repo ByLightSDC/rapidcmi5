@@ -3,6 +3,7 @@ import {
   readOnly$,
   syntaxExtensions$,
   useCellValues,
+  useRealm,
 } from '@mdxeditor/editor';
 import type { ContainerDirective } from 'mdast-util-directive';
 
@@ -11,7 +12,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Popper, { PopperPlacementType } from '@mui/material/Popper';
 import { createPortal } from 'react-dom';
-import { useSignalEffect } from '@preact/signals-react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 
 import {
@@ -31,7 +31,7 @@ import { CircleMinus, CirclePlus, Trash2 } from 'lucide-react';
 import { controlSizes } from '../../../../styles/theme/controls';
 
 import { ImageLabelDirectiveNode } from './types';
-import { imageLabelKeys$, imagePopper$ } from './vars';
+import { openLabels$ } from './vars';
 import { useSelector } from 'react-redux';
 import { ButtonIcon } from '../../../../utility/buttons';
 import { debugLog } from '../../../../utility/logger';
@@ -40,6 +40,7 @@ import { dividerColor } from '../../../../redux/commonAppReducer';
 import { onCheckClickOutsideImageLabel } from './methods';
 import { toolbarRect$ } from '../toolbar/vars';
 import { RC5NestedLexicalEditor } from '../shared/RC5NestedLexicalEditor';
+import { slideElement } from '../shared/slideElement';
 
 /**
  * Accordion Editor for accordion directives
@@ -51,7 +52,6 @@ export const ImageLabelEditor: React.FC<
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const popperRef = useRef<null | HTMLDivElement>(null);
   const [editor] = useLexicalComposerContext();
-  const [isOpen, setIsOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [placement, setPlacement] = useState<PopperPlacementType>();
   const [maxHeight, setMaxHeight] = useState<number>(999);
@@ -64,10 +64,12 @@ export const ImageLabelEditor: React.FC<
   const [sxProps, setSxProps] = useState<SxProps>({});
   const [title, setTitle] = useState(mdastNode.attributes.title);
 
-  const [isPlayback, readOnly, syntaxExtensions] = useCellValues(
+  const realm = useRealm();
+  const [isPlayback, readOnly, syntaxExtensions, openLabels] = useCellValues(
     editorInPlayback$,
     readOnly$,
     syntaxExtensions$,
+    openLabels$,
   );
 
   /**
@@ -105,6 +107,7 @@ export const ImageLabelEditor: React.FC<
     <Alert severity="error">{titleField.error}</Alert>
   );
   const transientId = lexicalNode.getKey();
+  const isOpen = openLabels.get(imageId) === transientId;
 
   /**
    * Label Position from attributes
@@ -131,7 +134,7 @@ export const ImageLabelEditor: React.FC<
    * @returns
    */
   const checkLabelPlacement = () => {
-    const imgEl = document.getElementById(imageId);
+    const imgEl = slideElement(parentEditor, imageId);
     if (imgEl) {
       const imageRect = imgEl.getBoundingClientRect();
 
@@ -181,6 +184,7 @@ export const ImageLabelEditor: React.FC<
   const handleMouseDown = (event: MouseEvent) => {
     // detect click in toolbar area
     if (
+      !isPlayback &&
       toolbarRect$.value &&
       event.clientX >= toolbarRect$.value.left &&
       event.clientY < toolbarRect$.value.bottom
@@ -197,7 +201,7 @@ export const ImageLabelEditor: React.FC<
 
     // detect click outside
     document.removeEventListener('mousedown', handleMouseDown);
-    onCheckClickOutsideImageLabel(imageId);
+    onCheckClickOutsideImageLabel(realm, imageId);
   };
 
   /**
@@ -205,10 +209,7 @@ export const ImageLabelEditor: React.FC<
    */
   const closeLabel = () => {
     document.removeEventListener('mousedown', handleMouseDown);
-    imageLabelKeys$.value = {
-      ...imageLabelKeys$.value,
-      [imageId]: null,
-    };
+    onCheckClickOutsideImageLabel(realm, imageId);
   };
 
   /**
@@ -222,10 +223,7 @@ export const ImageLabelEditor: React.FC<
       } else {
         checkLabelPlacement();
         setAnchorEl(event?.currentTarget);
-        imageLabelKeys$.value = {
-          ...imageLabelKeys$.value,
-          [imageId]: transientId,
-        };
+        realm.pub(openLabels$, new Map(openLabels).set(imageId, transientId));
         document.removeEventListener('mousedown', handleMouseDown);
         document.addEventListener('mousedown', handleMouseDown);
       }
@@ -239,31 +237,15 @@ export const ImageLabelEditor: React.FC<
   useEffect(() => {
     if (!isOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closeLabel();
-      }
+      // A label behind Preview stays open for the author.
+      if (event.key !== 'Escape' || portalTarget?.closest('[inert]')) return;
+      // One press closes the label and leaves what is around it open.
+      event.preventDefault();
+      closeLabel();
     };
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
-  }, [isOpen]);
-
-  /**
-   * Listen for image label open change
-   * synch with local state
-   */
-  useSignalEffect(() => {
-    const labels = imageLabelKeys$.value;
-
-    if (Object.prototype.hasOwnProperty.call(labels, imageId)) {
-      if (labels[imageId] === transientId) {
-        imagePopper$.value = popperRef.current;
-        setIsOpen(true);
-        return;
-      }
-    }
-
-    setIsOpen(false);
-  });
+    window.addEventListener('keydown', handleEscape, true);
+    return () => window.removeEventListener('keydown', handleEscape, true);
+  }, [isOpen, portalTarget]);
 
   /**
    * Find container div in ImageEditor to portal labels into
@@ -271,7 +253,7 @@ export const ImageLabelEditor: React.FC<
    */
   useEffect(() => {
     const interval = setInterval(() => {
-      const el = document.getElementById(`image-labels-${imageId}`);
+      const el = slideElement(parentEditor, `image-labels-${imageId}`);
       if (el) {
         setPortalTarget(el);
         clearInterval(interval);

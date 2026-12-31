@@ -1,7 +1,9 @@
-import { AdmonitionTypes } from '@rapid-cmi5/cmi5-build-common';
+import {
+  AdmonitionTypes,
+  type CourseAUProgress,
+} from '@rapid-cmi5/cmi5-build-common';
 import { findByText, waitFor } from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
-import type { CourseAUProgress } from '../types/CourseAUProgress';
 
 type Player = typeof import('./playbackFixture');
 let lesson: unknown;

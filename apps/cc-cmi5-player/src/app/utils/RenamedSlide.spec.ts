@@ -7,6 +7,7 @@ import {
   RC5ActivityTypeEnum,
   type SlideActivityStatus,
   SlideActivityType,
+  getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
 import Cmi5 from '@xapi/cmi5';
 
@@ -20,7 +21,6 @@ import { setCourseAUProgress } from '../redux/auReducer';
 import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
-import { getActivityStatusKey } from './ActivityStatusKey';
 import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
 import { beginCourseAUProgress } from './CourseAUProgressHelpers';
 import { handleActivityScoring } from './LmsStatementManager';

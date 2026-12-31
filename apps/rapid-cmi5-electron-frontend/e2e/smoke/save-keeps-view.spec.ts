@@ -1,4 +1,10 @@
-import { chooseMoreTool, chooseInsert, showTool } from '../screens';
+import {
+  chooseMoreTool,
+  chooseInsert,
+  showTool,
+  lessonPreview,
+  previewButton,
+} from '../screens';
 import { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 import { confirmSaveFiles, holdSave, readProjectFile } from './support/project';
@@ -323,7 +329,14 @@ for (const mode of ['source', 'code', 'preview']) {
     await openCourse(page, ['Start', 'Intro\n\n```js\nSample\n```']);
     await openSlide(page, 2, 2);
     if (mode === 'source') await chooseMoreTool(page, 'Edit Markdown');
-    if (mode === 'preview') await press(page, 'Preview');
+    if (mode === 'preview') {
+      await press(page, 'Preview');
+      await expect(lessonPreview(page)).toBeVisible();
+      await holdSave(page);
+      await expect(page.getByText('No changes to save')).toHaveCount(0);
+      await expect(page.getByRole('dialog')).toHaveCount(1);
+      return;
+    }
     if (mode === 'code')
       await page.locator('.cm-content:visible').first().click();
     await holdSave(page);
@@ -333,14 +346,22 @@ for (const mode of ['source', 'code', 'preview']) {
 }
 
 for (const view of ['Preview', 'Edit Markdown']) {
-  test(`Ctrl+S after clicking ${view} saves once and skips the dialog`, async ({
+  test(`Ctrl+S after clicking ${view} only saves in the editor`, async ({
     page,
   }) => {
     await openCourse(page, ['Start', 'Intro']);
     await openSlide(page, 2, 2);
     await typeAfter(page, 'Intro', ' revised');
-    if (view === 'Preview') await press(page, view);
-    else await chooseMoreTool(page, view);
+    if (view === 'Preview') {
+      await press(page, view);
+      await expect(lessonPreview(page)).toContainText('Intro revised');
+      await holdSave(page);
+      await expect(page.getByRole('dialog')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(previewButton(page)).toBeFocused();
+      await expect(saveButton(page)).toBeEnabled();
+      expect(await readProjectFile(page, slidePath(2))).toBe('Intro');
+    } else await chooseMoreTool(page, view);
     await holdSave(page);
     await expect(page.getByText('Saved', { exact: true })).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -4,7 +4,7 @@ import type {
   AcceptedFacts,
   CourseAUProgress,
   CourseStructure,
-} from '../types/CourseAUProgress';
+} from '@rapid-cmi5/cmi5-build-common';
 import { trackProgressLoad } from './CourseAUProgressHelpers';
 import { readScaledScore } from './PassedScore';
 

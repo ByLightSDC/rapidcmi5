@@ -1,0 +1,142 @@
+:where([data-reader], [data-reader-slide]) .mdxeditor {
+  overflow: visible;
+  --font-body: var(--rc-ui);
+  --baseTextContrast: var(--rc-text);
+  --baseText: var(--rc-text);
+  font-family: var(--rc-ui);
+}
+
+:where([data-reader], [data-reader-slide]) .mdxeditor.nested-editable-dark,
+:where([data-reader], [data-reader-slide]) .mdxeditor.nested-editable-light {
+  --basePageBg: transparent;
+}
+
+:where([data-reader], [data-reader-slide]) .admonition-header p {
+  margin: 0;
+  padding: 0;
+}
+
+:where([data-reader], [data-reader-slide]) [data-editor-block-type='image'] {
+  display: inline-block;
+  position: relative;
+}
+
+:where([data-reader], [data-reader-slide])
+  [data-editor-block-type='image']
+  img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Inline code in the Markdown renderer uses the Okaidia palette. */
+:where([data-reader], [data-reader-slide]) .inline-code {
+  display: inline-block;
+  padding: var(--rc-focus-width) calc(var(--rc-gap) / 2);
+  color: var(--rc-inline-code-ink);
+  background-color: var(--rc-inline-code-background);
+  border-radius: 0.1875rem;
+}
+
+[data-reader] button.MuiButtonBase-root:focus-visible,
+:where([data-reader], [data-reader-slide]) button:focus-visible,
+:where([data-reader], [data-reader-slide]) a:focus-visible,
+:where([data-reader], [data-reader-slide]) [role='tab']:focus-visible,
+:where([data-reader], [data-reader-slide]) input:focus-visible {
+  outline: var(--rc-focus-width) solid var(--rc-focus);
+  outline-offset: var(--rc-focus-width);
+}
+
+:where([data-reader], [data-reader-slide]) main:focus {
+  outline: none;
+}
+
+/* The reader renders course tables directly, including those saved by older releases. */
+:where([data-reader], [data-reader-slide])
+  .mdxeditor-root-contenteditable
+  .rc5-table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: var(--rc-panel-pad) 0;
+  font-size: 0.95em;
+  line-height: 1.5;
+}
+
+:where([data-reader], [data-reader-slide]) .rc5-table,
+:where([data-reader], [data-reader-slide]) .rc5-table tr {
+  border: 0;
+  border-radius: 0;
+}
+
+:where([data-reader], [data-reader-slide]) .rc5-table :is(th, td),
+:where([data-reader], [data-reader-slide]) .rc5-table :is(th, td):first-child {
+  padding: 0.625rem 0.875rem;
+  overflow-wrap: break-word;
+  text-align: left;
+  vertical-align: top;
+  border: 0;
+  border-bottom: var(--rc-learner-rule);
+}
+
+:where([data-reader], [data-reader-slide]) .rc5-table th {
+  font-size: 0.8em;
+  font-weight: var(--rc-heading-weight);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:where([data-reader], [data-reader-slide]) .rc5-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+:where([data-reader], [data-reader-slide])
+  .rc5-table[data-striped='true']
+  tbody
+  tr:nth-child(odd)
+  td {
+  background-color: var(--stripe-odd, var(--rc-tint));
+}
+
+:where([data-reader], [data-reader-slide])
+  .rc5-table[data-striped='true']
+  tbody
+  tr:nth-child(even)
+  td {
+  background-color: var(--stripe-even, var(--rc-panel));
+}
+
+/* Course blocks can supply their own compact button and input sizes. */
+@media (pointer: coarse) {
+  [data-reader] button.MuiButtonBase-root,
+  [data-reader] .mdxeditor-root-contenteditable button.MuiAccordionSummary-root,
+  [data-reader] a.MuiListItemButton-root,
+  [data-reader] .MuiFormControl-root .MuiInputBase-root {
+    min-height: var(--rc-touch-height);
+    min-width: var(--rc-touch-height);
+  }
+}
+
+:where([data-reader], [data-reader-slide]) a.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 0;
+  z-index: 10000;
+  min-height: var(--rc-control-height);
+  padding: var(--rc-gap) var(--rc-page-pad);
+  display: flex;
+  align-items: center;
+  background: var(--rc-action);
+  color: var(--rc-action-text);
+  font-family: var(--rc-ui);
+  font-size: var(--rc-prose-body);
+  font-weight: var(--rc-heading-weight);
+  white-space: nowrap;
+}
+
+:where([data-reader], [data-reader-slide]) a.skip-link:focus {
+  top: 0;
+  outline: var(--rc-focus-width) solid transparent;
+  box-shadow: 0 0 0 var(--skip-link-outline)
+    var(--skip-link-outline-color, var(--rc-focus));
+}

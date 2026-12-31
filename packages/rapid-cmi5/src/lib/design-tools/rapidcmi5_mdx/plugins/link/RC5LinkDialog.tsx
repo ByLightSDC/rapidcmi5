@@ -14,7 +14,6 @@ import {
   cancelLinkEdit$,
   EditLinkDialog,
   linkDialogState$,
-  PreviewLinkDialog,
   removeLink$,
   switchFromPreviewToLinkEdit$,
   updateLink$,
@@ -22,14 +21,12 @@ import {
 
 /* MUI */
 import Stack from '@mui/material/Stack';
-import Popper from '@mui/material/Popper';
 
 import { $setSelection } from 'lexical';
 import { useClickOutside } from './useClickOutside';
 import RC5LinkEditor from './RC5LinkEditor';
 import { useSelector } from 'react-redux';
 import {
-  editorInPlayback$,
   debugLog,
   ButtonModalCancelUi,
   ButtonModalMainUi,
@@ -43,19 +40,13 @@ import { currentSlideNum } from '../../../../state/store/courseBuilderReducer';
  * @returns
  */
 export const RC5LinkDialog: React.FC = () => {
-  const [
-    activeEditor,
-    linkDialogState,
-    isPlayback,
-    currentSelection,
-    viewMode,
-  ] = useCellValues(
-    activeEditor$,
-    linkDialogState$,
-    editorInPlayback$,
-    currentSelection$,
-    viewMode$,
-  );
+  const [activeEditor, linkDialogState, currentSelection, viewMode] =
+    useCellValues(
+      activeEditor$,
+      linkDialogState$,
+      currentSelection$,
+      viewMode$,
+    );
   const currentSlideIndex = useSelector(currentSlideNum); //would be better to detect lexical refresh
   const publishWindowChange = usePublisher(onWindowChange$);
   const updateLinkDialogState = usePublisher(linkDialogState$);
@@ -88,22 +79,6 @@ export const RC5LinkDialog: React.FC = () => {
     activeEditor?.update(() => {
       removeLink();
     });
-  };
-
-  /**
-   * Open link in playback mode
-   * Resets dialog state back to inactive
-   */
-  const onClickPlaybackLink = () => {
-    if (linkDialogState?.type === 'preview') {
-      const theURL = (linkDialogState as PreviewLinkDialog).url;
-      if (isPlayback && theURL && urlIsExternal) {
-        updateLinkDialogState({
-          type: 'inactive',
-        });
-        window.open(theURL, '_blank', 'noreferrer');
-      }
-    }
   };
 
   /**
@@ -208,7 +183,7 @@ export const RC5LinkDialog: React.FC = () => {
       )}
       {/* preview link */}
       <RC5LinkEditor
-        isOpen={linkDialogState.type === 'preview' && !isPlayback}
+        isOpen={linkDialogState.type === 'preview'}
         onEditLink={onEditLink}
         onRemoveLink={onRemoveLink}
         linkNodeKey={linkDialogState.linkNodeKey}
@@ -220,21 +195,6 @@ export const RC5LinkDialog: React.FC = () => {
           virtualElement
         }
       />
-      {/* playback link */}
-      <Popper
-        open={linkDialogState.type === 'preview' && isPlayback}
-        anchorEl={virtualElement}
-        autoFocus={true}
-        placement={'bottom-start'}
-      >
-        <div
-          style={{
-            width: '120px',
-            height: theRect.height,
-          }}
-          onMouseUp={onClickPlaybackLink}
-        />
-      </Popper>
     </>
   );
 };

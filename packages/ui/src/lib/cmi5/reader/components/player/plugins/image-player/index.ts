@@ -1,0 +1,48 @@
+import { ImagePlaceholder } from './ImagePlaceholder';
+import {
+  realmPlugin,
+  addExportVisitor$,
+  addImportVisitor$,
+  addLexicalNode$,
+} from '@mdxeditor/editor';
+import { Cell } from '@mdxeditor/gurx';
+import { ImageNode } from './ImageNode';
+import { LexicalImageVisitor } from './LexicalImageVisitor';
+import { MdastImageVisitor, MdastJsxImageVisitor } from './MdastImageVisitor';
+import { imagePreviewHandler$ } from '../../../../../mdx/plugins/image/methods';
+
+/**
+ * Holds the image placeholder.
+ * @group ImagePlayer
+ */
+export const imagePlaceholder$ = Cell<typeof ImagePlaceholder | null>(null);
+
+/**
+ * A plugin that adds support for displaying images in play mode (read-only).
+ * @group ImagePlayer
+ */
+export const imagePlayerPlugin = realmPlugin<{
+  imagePreviewHandler?: (imageSource: string) => Promise<string>;
+  imagePlaceholder?: () => JSX.Element | null;
+}>({
+  init(realm, params) {
+    realm.pubIn({
+      [addImportVisitor$]: [
+        MdastImageVisitor,
+        //REF MdastHtmlImageVisitor,
+        MdastJsxImageVisitor,
+      ],
+      [addLexicalNode$]: ImageNode,
+      [addExportVisitor$]: LexicalImageVisitor,
+      [imagePreviewHandler$]: params?.imagePreviewHandler ?? null,
+      [imagePlaceholder$]: params?.imagePlaceholder ?? ImagePlaceholder,
+    });
+  },
+
+  update(realm, params) {
+    realm.pubIn({
+      [imagePreviewHandler$]: params?.imagePreviewHandler ?? null,
+      [imagePlaceholder$]: params?.imagePlaceholder ?? ImagePlaceholder,
+    });
+  },
+});

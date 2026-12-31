@@ -4,7 +4,6 @@ import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
-import type { SxProps } from '@mui/material/styles';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
@@ -24,77 +23,11 @@ import {
 } from '@rapid-cmi5/ui';
 import { activityActionColour } from '../../../styles/activityAction';
 import TimeClock from '../TimeClock';
-import { type LabIcon } from './LabButton';
 import type { LabState } from './labStates';
 import { LabStateWord } from './LabStateWord';
 
-/** The frame of a lab in the lesson. The soft part on top names the lab. */
-export function LabCard({
-  Icon,
-  overline,
-  header,
-  children,
-  sx,
-  testId,
-}: {
-  Icon: LabIcon;
-  overline: string;
-  header: ReactNode;
-  children: ReactNode;
-  sx?: SxProps;
-  testId?: string;
-}) {
-  return (
-    <Box
-      data-testid={testId}
-      sx={{
-        ...sx,
-        '--rc-task-icon': `${controlSizes.headerIcon}px`,
-        padding: 0,
-        borderRadius: `${learnerLayout.labRadius}px`,
-        overflow: 'hidden',
-        border: 'var(--rc-learner-rule)',
-        boxShadow: 'var(--rc-shadow)',
-      }}
-    >
-      <Box
-        sx={{
-          paddingInline: { xs: 2, sm: `${learnerLayout.labInset}px` },
-          paddingBlock: { xs: 2, sm: 2.875 },
-          borderBottom: 1,
-          borderColor: 'divider',
-          backgroundColor: 'var(--rc-tint)',
-        }}
-      >
-        <Typography
-          color="var(--rc-link)"
-          variant="body2"
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-            marginBottom: 1.875,
-            fontSize: controlSizes.text,
-            lineHeight: 'var(--rc-prose-leading)',
-            fontWeight: 600,
-          }}
-        >
-          <Icon size={controlSizes.headerIcon} />
-          {overline}
-        </Typography>
-        {header}
-      </Box>
-      <Box
-        sx={{
-          paddingInline: { xs: 2, sm: `${learnerLayout.labInset}px` },
-          paddingBlock: { xs: 2, sm: 2.75 },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
-  );
-}
+import { LabName } from '@rapid-cmi5/ui/reader';
+export { LabCard, LabName } from '@rapid-cmi5/ui/reader';
 
 /** The name of the lab, its state and its clock. */
 export function LabHead({
@@ -157,21 +90,6 @@ export function LabHead({
       </Box>
       {state?.detail && <LabDetail>{state.detail}</LabDetail>}
     </Box>
-  );
-}
-
-export function LabName({ name }: { name: string }) {
-  return (
-    <Typography
-      color="text.primary"
-      variant="h3"
-      component="h2"
-      fontSize={learnerLayout.lab.nameText}
-      lineHeight={learnerLayout.lab.nameLeading}
-      sx={{ fontWeight: 600, overflowWrap: 'anywhere', mb: 1.125 }}
-    >
-      {name}
-    </Typography>
   );
 }
 

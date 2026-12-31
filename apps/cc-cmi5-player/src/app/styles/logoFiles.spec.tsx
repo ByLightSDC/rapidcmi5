@@ -7,7 +7,7 @@ import {
   CoursePresentationProvider,
   useCoursePresentation,
 } from '@rapid-cmi5/ui';
-import CourseLogo from '../components/Menu/CourseLogo';
+import { CourseLogo } from '@rapid-cmi5/ui/reader';
 import { useOverrideConfigs } from '../hooks/useOverrideConfig';
 import auReducer from '../redux/auReducer';
 

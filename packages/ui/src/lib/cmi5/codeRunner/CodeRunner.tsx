@@ -134,7 +134,7 @@ export function CodeRunner({
   };
 
   const handleSubmit = async () => {
-    if (isRunning) return;
+    if (isRunning || !isCodeRunnerEnabled) return;
     auProps.dismissResult?.();
 
     setSuccessStr('');
@@ -345,7 +345,9 @@ export function CodeRunner({
                           event.preventDefault();
                         }
                       }}
-                      aria-disabled={isRunning || undefined}
+                      aria-disabled={
+                        isRunning || !isCodeRunnerEnabled || undefined
+                      }
                       sx={{
                         ...activityLayout.target,
                         // The repeated & outweighs the colors that the theme gives to

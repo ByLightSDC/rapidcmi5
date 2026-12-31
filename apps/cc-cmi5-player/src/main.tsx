@@ -1,11 +1,10 @@
 import * as ReactDOM from 'react-dom/client';
-import { playerBase } from './app/playerBase';
+import { playerBase } from '@rapid-cmi5/ui/reader';
 import AppWrapper from './app/AppWrapper';
 import { worker } from './mocks/browser';
 import { http } from 'msw';
 import './assets/fonts/stylesheet.css';
 import './styles.css';
-import './app/components/player/rc5-styles.css';
 import { debugLog } from './app/debug';
 import { config } from '@rapid-cmi5/ui';
 import { setRangeGraphQLConfig } from '@rapid-cmi5/range-data-access';

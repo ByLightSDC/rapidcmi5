@@ -5,6 +5,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { useContext, type ComponentProps, type ContextType } from 'react';
 import { Provider } from 'react-redux';
 import {
+  AppNotificationsProvider,
   commonAppReducer,
   commonAppTransReducer,
   modal,
@@ -57,9 +58,28 @@ jest.mock('../design-tools/rapidcmi5_mdx/drawers/FileDrawer', () => ({
 jest.mock('../design-tools/rapidcmi5_mdx/drawers/GitDrawer', () => ({
   GitDrawer: () => <p>Branches</p>,
 }));
-jest.mock('../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor', () => () => (
-  <p>Slide</p>
-));
+jest.mock('../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor', () => {
+  const { OpenPreview } = jest.requireActual<
+    typeof import('./preview/OpenPreview')
+  >('./preview/OpenPreview');
+  const { useContext } = jest.requireActual<typeof import('react')>('react');
+  return () => {
+    const preview = useContext(OpenPreview);
+    return (
+      <>
+        <p>Slide</p>
+        <input aria-label="Slide text" />
+        <button onClick={(event) => preview(event.currentTarget)}>
+          Preview
+        </button>
+      </>
+    );
+  };
+});
+// After an update of the app its older files are gone.
+jest.mock('./preview/LessonPreview', () => {
+  throw new Error('Loading chunk failed');
+});
 jest.mock('../design-tools/rapidcmi5_mdx/editors/RC5FileEditor', () => () => (
   <p>File text</p>
 ));
@@ -161,7 +181,9 @@ function open(props: ComponentProps<typeof Session> = {}, repo = browserRepo) {
   const subject = (next: ComponentProps<typeof Session>) => (
     <Provider store={store}>
       <ProductThemeProvider preference="light">
-        <Session {...next} />
+        <AppNotificationsProvider>
+          <Session {...next} />
+        </AppNotificationsProvider>
       </ProductThemeProvider>
     </Provider>
   );
@@ -197,6 +219,27 @@ beforeEach(() => mockMedia(wideWindow));
 afterEach(() => {
   Reflect.deleteProperty(window, 'fsApi');
   jest.restoreAllMocks();
+});
+
+it('returns to the text of the author when Preview cannot be loaded', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  open();
+  const text = screen.getByLabelText('Slide text');
+  act(() => text.focus());
+  await userEvent.keyboard('Lake');
+  // A second attempt ends in the same way.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await press(control('Preview'));
+    expect(
+      await screen.findByText(
+        'Preview could not be opened. Save your work and reload the app.',
+      ),
+    ).toBeInTheDocument();
+    expect(text).toBeInTheDocument();
+    expect(text).toHaveValue('Lake');
+    expect(text.closest('[inert]')).toBeNull();
+    await waitFor(() => expect(control('Preview')).toHaveFocus());
+  }
 });
 
 describe('the tools of the frame', () => {

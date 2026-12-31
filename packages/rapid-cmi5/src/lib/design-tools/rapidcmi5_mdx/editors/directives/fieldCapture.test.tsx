@@ -197,6 +197,12 @@ async function open(markdown: string) {
   const root = editor.createRoot(container);
   ref = editor.createRef<Editor.MDXEditorMethods>();
   await editor.act(async () => root.render(editor.slide(ref)));
+  if (markdown.includes('imageId="pic"')) {
+    // An image draws the layer on the slide that its texts and labels are placed in.
+    const layer = document.createElement('div');
+    layer.id = 'image-labels-pic';
+    container.querySelector('.mdxeditor')?.append(layer);
+  }
   await editor.act(async () => ref.current?.setMarkdown(markdown));
   // A block loads its form from the content over a few renders.
   for (let tick = 0; tick < 5; tick++) {
@@ -555,62 +561,46 @@ describe('a form after Undo and Redo', () => {
   );
 
   /** Closes the form of the block and opens a new one. */
-  const reopen = {
-    Preview: async () => {
-      await editor.act(async () => editor.setPreview(true));
-      await wait(20);
-      expect(screen.queryByTestId('field-title')).toBeNull();
-      await editor.act(async () => editor.setPreview(false));
-      await wait(20);
-    },
-    'an undone deletion': async () => {
-      const slide = slideEditor();
-      await editor.act(async () => {
-        slide.update(() => editor.$getRoot().getFirstChild()?.remove(), {
-          discrete: true,
-          tag: 'history-push',
-        });
+  const reopen = async () => {
+    const slide = slideEditor();
+    await editor.act(async () => {
+      slide.update(() => editor.$getRoot().getFirstChild()?.remove(), {
+        discrete: true,
+        tag: 'history-push',
       });
-      expect(screen.queryByTestId('field-title')).toBeNull();
-      await press('UNDO_COMMAND');
-      await wait(20);
-    },
+    });
+    expect(screen.queryByTestId('field-title')).toBeNull();
+    await press('UNDO_COMMAND');
+    await wait(20);
   };
-  const ways = ['Preview', 'an undone deletion'] as const;
 
-  it.each(ways)(
-    'replaces a score out of range after %s opened a new form',
-    async (way) => {
-      await open(quiz);
-      const before = ref.current?.getMarkdown();
-      await type('field-passingScore', '101');
-      await wait(600);
-      await reopen[way]();
-      expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
-      await press('UNDO_COMMAND');
-      expect(field('field-passingScore')).toBe('80');
-      expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
-      await capture();
-      expect(ref.current?.getMarkdown()).toBe(before);
-    },
-  );
+  it('replaces a score out of range after undoing a deletion', async () => {
+    await open(quiz);
+    const before = ref.current?.getMarkdown();
+    await type('field-passingScore', '101');
+    await wait(600);
+    await reopen();
+    expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
+    await press('UNDO_COMMAND');
+    expect(field('field-passingScore')).toBe('80');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
+    await capture();
+    expect(ref.current?.getMarkdown()).toBe(before);
+  });
 
-  it.each(ways)(
-    'keeps a title that was never saved after %s opened a new form',
-    async (way) => {
-      await open(quiz);
-      await type('field-passingScore', '101');
-      await wait(600);
-      await type('field-title', 'River');
-      await reopen[way]();
-      await press('UNDO_COMMAND');
-      expect(editor.getFieldDrafts(slideEditor())).toEqual([
-        expect.objectContaining({
-          values: expect.objectContaining({ title: 'River' }),
-        }),
-      ]);
-    },
-  );
+  it('keeps a title that was never saved after undoing a deletion', async () => {
+    await open(quiz);
+    await type('field-passingScore', '101');
+    await wait(600);
+    await type('field-title', 'River');
+    await reopen();
+    await press('UNDO_COMMAND');
+    expect(editor.getFieldDrafts(slideEditor())).toEqual([
+      expect.objectContaining({
+        values: expect.objectContaining({ title: 'River' }),
+      }),
+    ]);
+  });
 
   it.each(['left open', 'opened again'])(
     'keeps a refused score in a form %s when Undo takes back the width',
@@ -619,7 +609,7 @@ describe('a form after Undo and Redo', () => {
       await type('field-passingScore', '101');
       await wait(600);
       if (form === 'opened again') {
-        await reopen.Preview();
+        await reopen();
         await editor.act(async () => {
           fireEvent.click(
             screen.getByRole('button', { name: 'Quiz settings' }),
@@ -716,7 +706,7 @@ describe('a form after Undo and Redo', () => {
       await wait(ms);
       expect(await flush()).toMatch(/"passingScore": ?80/);
       expect(editor.getFieldDrafts(slideEditor())).toHaveLength(1);
-      if (form === 'opened again') await reopen.Preview();
+      if (form === 'opened again') await reopen();
       await press('UNDO_COMMAND');
       expect(field('field-passingScore')).toBe('80');
       expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
@@ -876,21 +866,14 @@ it('captures the title of a tip that still has focus', async () => {
 });
 
 it('captures the text over an image that still has focus', async () => {
-  // The image draws the layer that its text is placed in.
-  const layer = document.body.appendChild(document.createElement('div'));
-  layer.id = 'image-labels-pic';
-  try {
-    await open(':::imageText{imageId="pic" x="0" y="0"}\nLake\n:::');
-    await wait(100);
-    await typeInNested('Image text overlay', ' shore');
+  await open(':::imageText{imageId="pic" x="0" y="0"}\nLake\n:::');
+  await wait(100);
+  await typeInNested('Image text overlay', ' shore');
 
-    expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
-    await capture();
-    expect(ref.current?.getMarkdown()).toContain('Lake shore');
-    expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
-  } finally {
-    layer.remove();
-  }
+  expect(ref.current?.getMarkdown()).not.toContain('Lake shore');
+  await capture();
+  expect(ref.current?.getMarkdown()).toContain('Lake shore');
+  expect(editor.getFieldDrafts(slideEditor())).toEqual([]);
 });
 
 describe('the other blocks with a field of their own', () => {
@@ -1135,18 +1118,13 @@ describe('the question before the page closes', () => {
 });
 
 describe('an image label', () => {
-  // The image draws the layer that its labels are placed in, and the label's
-  // editors stay mounted while it is closed.
-  let layer: HTMLElement;
+  // The label's editors stay mounted while it is closed.
   beforeEach(async () => {
-    layer = document.body.appendChild(document.createElement('div'));
-    layer.id = 'image-labels-pic';
     await open(
       ':::imageLabel{title="Step" imageId="pic" x="0" y="0"}\nLake\n:::',
     );
     await wait(100);
   });
-  afterEach(() => layer.remove());
 
   it('captures a title that still has focus', async () => {
     await typeInNested('Image label title', ' two');
@@ -1257,14 +1235,6 @@ describe('a scenario form when its type changes', () => {
 });
 
 describe('a field of each block on the slide', () => {
-  // The images draw the layer that their texts and labels are placed in.
-  let layer: HTMLElement;
-  beforeEach(() => {
-    layer = document.body.appendChild(document.createElement('div'));
-    layer.id = 'image-labels-pic';
-  });
-  afterEach(() => layer.remove());
-
   const element = (label: string) => {
     const found = Array.from(
       document.querySelectorAll<HTMLElement>('[contenteditable=true]'),

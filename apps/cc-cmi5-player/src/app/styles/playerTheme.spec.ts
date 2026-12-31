@@ -227,7 +227,7 @@ describe('the letter spacing of headings', () => {
 describe('the player style sheets', () => {
   it.each([
     'styles.css',
-    'app/components/player/rc5-styles.css',
+    '../../../packages/ui/src/lib/cmi5/reader/components/player/rc5-styles.css',
     readingSheet,
     'app/components/scenario/console/virtual-keyboard/osk.css',
   ])('read only product variables that exist in %s', (file) => {

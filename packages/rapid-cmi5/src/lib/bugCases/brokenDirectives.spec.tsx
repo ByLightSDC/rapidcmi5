@@ -19,7 +19,7 @@ type Bundle = typeof Editor &
     descriptorNames: string[];
     slide: (
       ref: React.RefObject<Editor.MDXEditorMethods>,
-      preview: boolean,
+      previewed?: string,
     ) => React.ReactElement;
   };
 
@@ -28,6 +28,7 @@ function loadEditor(): Bundle {
   const options = {
     stdin: {
       contents: `
+        import { useState } from 'react';
         import { MDXEditor, directivesPlugin, realmPlugin, codeBlockPlugin, listsPlugin, linkPlugin } from '@mdxeditor/editor';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { Provider } from 'react-redux';
@@ -35,6 +36,8 @@ function loadEditor(): Bundle {
         import * as ui from '@rapid-cmi5/ui';
         import { videoPlugin } from '../../index';
         import { store } from '../state/store/store';
+        import { visitLesson } from '../app/preview/visit';
+        import { previewLab } from '../app/preview/previewLab';
         import { ErrorBoundary } from '../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
         import { ActivityDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/ActivityDirectiveDescriptor';
         import { LayoutBoxDirectiveDescriptor } from '../design-tools/rapidcmi5_mdx/editors/directives/layout-box/LayoutBoxDirectiveDescriptor';
@@ -53,13 +56,27 @@ function loadEditor(): Bundle {
           if (descriptor === ActivityDirectiveDescriptor) return 'quiz';
           return descriptor.name;
         });
-        export function slide(ref, preview) {
-          const mode = realmPlugin({ init: realm => realm.pub(ui.editorInPlayback$, preview) });
+        const authoring = realmPlugin({ init: realm => realm.pub(ui.editorInPlayback$, false) });
+        // Preview reads the text while the editor stays open behind it.
+        function Preview({ text }) {
+          const lesson = {
+            auName: 'Lakes', dirPath: 'lakes',
+            slides: [{ slideTitle: 'Lakes', filepath: 'lakes.md', content: text }],
+          };
+          const [visit] = useState(() => visitLesson(lesson, store.dispatch));
+          return <ui.CoursePresentationProvider themeMode="light"><section aria-label="Preview"><ui.LessonSlide session={{
+            ...visit, lesson, unit: visit.get(), activeTab: 0, slideData: text,
+            setActiveTab: () => undefined, isAuthenticated: true, isTestMode: false,
+            record: 'known', assets: { mediaPlugins: [] }, preferences: { mode: 'light' },
+            lab: previewLab, setProgress: null, submitScore: () => undefined,
+          }} /></section></ui.CoursePresentationProvider>;
+        }
+        export function slide(ref, previewed) {
           return <ThemeProvider theme={ui.lightTheme}>
             <Provider store={store}><QueryClientProvider client={new QueryClient()}>
               <ErrorBoundary>
-                <MDXEditor ref={ref} markdown="Ready" readOnly={preview} plugins={[
-                  mode(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
+                <MDXEditor ref={ref} markdown="Ready" plugins={[
+                  authoring(), directivesPlugin({ directiveDescriptors, escapeUnknownTextDirectives: true }),
                   ui.animationDirectivePlugin(), ui.keepBlockPlugin(), videoPlugin(),
                   ui.htmlPlugin(), listsPlugin(), linkPlugin(), ui.headingsPlugin(),
                   codeBlockPlugin({codeBlockEditorDescriptors: [
@@ -67,6 +84,7 @@ function loadEditor(): Bundle {
                   ]}),
                 ]} />
               </ErrorBoundary>
+              {previewed !== undefined && <Preview text={previewed} />}
             </QueryClientProvider></Provider>
           </ThemeProvider>;
         }
@@ -136,6 +154,7 @@ beforeAll(() => {
     }),
   });
   document.queryCommandSupported = () => false;
+  HTMLElement.prototype.scrollTo = () => undefined;
   editor = loadEditor();
   expect(editor.descriptorNames.sort()).toEqual([...names].sort());
   Object.assign(window, {
@@ -182,13 +201,15 @@ async function open(
   };
   window.addEventListener('error', checkError);
   try {
-    await editor.act(async () =>
-      root.render(editor.slide(ref, action === 'preview')),
-    );
+    await editor.act(async () => root.render(editor.slide(ref)));
     expect(container.textContent).toBe('Ready');
     expect(ref.current).toBeTruthy();
     await editor.act(async () => ref.current?.setMarkdown(frame(block)));
     expect(container.textContent).not.toBe('Ready');
+    if (action === 'preview') {
+      const text = ref.current?.getMarkdown();
+      await editor.act(async () => root.render(editor.slide(ref, text)));
+    }
     if (action === 'remove') {
       await click(screen.getByLabelText('Remove step'));
     }
@@ -256,7 +277,11 @@ async function open(
         );
       });
     }
-    const body = container.querySelector('[data-lexical-editor=true]');
+    const body = container.querySelector(
+      action === 'preview'
+        ? '[aria-label="Preview"] [data-lexical-editor=true]'
+        : '[data-lexical-editor=true]',
+    );
     return {
       text: body?.textContent ?? '',
       blockText:
@@ -498,17 +523,17 @@ it('allows adding questions to a quiz missing its question list', async () => {
 });
 it('previews an empty quiz', async () => {
   const slide = await open(goodQuiz, 'preview');
-  expect(slide.blockText).toContain('no questions');
+  // The learner gets the same words and cannot pass such a quiz either.
+  expect(slide.blockText).toContain('could not be shown');
   expect(slide.text).toMatch(/Opening[\s\S]*Ending/);
   expect(slide.saved).toBe(frame(goodQuiz));
 });
 describe('previewing a quiz missing its question list', () => {
   let slide: Slide;
   beforeEach(async () => {
-    slide = await open(incomplete, 'preview', "reading 'length'");
+    slide = await open(incomplete, 'preview');
   });
-  // Previewing the quiz hides the rest of the slide.
-  it.failing('shows both neighbouring paragraphs', () => {
+  it('shows both neighbouring paragraphs', () => {
     expect(slide.text).toMatch(/Opening[\s\S]*Ending/);
   });
   // The author gets no local explanation for the missing quiz.
@@ -517,8 +542,7 @@ describe('previewing a quiz missing its question list', () => {
       /could not be read|cannot be shown|missing questions/i,
     );
   });
-  // The crash makes the original quiz source unavailable.
-  it.failing('keeps the full slide source', () => {
+  it('keeps the full slide source', () => {
     expect(slide.saved).toBe(frame(incomplete));
   });
 });

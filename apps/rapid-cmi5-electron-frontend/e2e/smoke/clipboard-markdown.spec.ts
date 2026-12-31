@@ -1,3 +1,4 @@
+import { lessonPreview } from '../screens';
 import { readProjectFile } from './support/project';
 import { expect, type Page } from '@playwright/test';
 import {
@@ -506,8 +507,7 @@ test('the editor and Preview keep stored frame and text attributes out of the pa
     '<iframe src="custom:sample" title="Map" onload="sample"></iframe>';
   const text = '<span lang="fr" onmouseover="sample">Bonjour</span>';
   await openSlide(page, 'Intro\n\n' + frame + '\n\n' + text + '\n\nOutro');
-  async function checkPage() {
-    const root = editor(page).first();
+  async function checkPage(root = editor(page).first()) {
     const map = root.locator('iframe[title="Map"]');
     await expect(map).toHaveCount(1);
     await expect(map).not.toHaveAttribute('src');
@@ -526,8 +526,7 @@ test('the editor and Preview keep stored frame and text attributes out of the pa
   expect(stored).toContain('onload="sample"');
   expect(stored).toContain('onmouseover="sample"');
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
-  await checkPage();
+  await checkPage(lessonPreview(page).getByRole('main'));
 });
 
 for (const kind of ['audio', 'video']) {
@@ -743,7 +742,9 @@ test('script text stays in the file and outside the editor and Preview page', as
   await save(page);
   expect(await readProjectFile(page, slidePath)).toContain(source);
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
-  await expect(root.getByText('Outro', { exact: true })).toBeVisible();
-  await expect(root.locator('script')).toHaveCount(0);
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
+  await expect(
+    lessonPreview(page).getByText('Outro', { exact: true }),
+  ).toBeVisible();
+  await expect(lessonPreview(page).locator('script')).toHaveCount(0);
 });

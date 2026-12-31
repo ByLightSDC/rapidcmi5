@@ -22,7 +22,6 @@ import { ActivityEditor } from './ActivityEditor';
 const mockProps: Record<string, any> = {};
 const mockUpdateMdastNode = jest.fn();
 const mockSetBlockAppearanceOpen = jest.fn();
-let mockIsPlayback = false;
 let mockHasRealForm = false;
 
 /** Stands in for a heavy child and records the props of its last render. */
@@ -38,8 +37,7 @@ jest.mock('@mdxeditor/editor', () => ({
   $isDirectiveNode: () => false,
   rootEditor$: 'rootEditor',
   // The block is outside a slide editor, so its forms have no field.
-  useCellValue: (cell: unknown) =>
-    cell === 'rootEditor' ? null : mockIsPlayback,
+  useCellValue: () => null,
   // The real updater merges onto the node of the render that created it.
   useMdastNodeUpdater: () => mockUpdateMdastNode,
 }));
@@ -53,14 +51,10 @@ jest.mock('@rapid-cmi5/ui', () => ({
     '../../../../../../../ui/src/lib/cmi5/mdx/components/DeleteIconButton',
   ),
 
-  ...jest.requireActual('../../../../../../../ui/src/lib/cmi5/LabPlayback'),
-  AuCTF: mockStub('AuCTF'),
-  AuQuiz: mockStub('AuQuiz'),
   BlockAppearanceForm: mockStub('BlockAppearanceForm'),
   removeBlock: ({ parentEditor, lexicalNode }: any) =>
     parentEditor.update(() => lexicalNode.remove()),
   BlockTools: ({ children }: { children: React.ReactNode }) => children,
-  CodeRunner: mockStub('CodeRunner'),
   FormCrudType: { edit: 'edit', view: 'view', preview: 'preview' },
   debugLog: jest.fn(),
   debugLogError: jest.fn(),
@@ -79,9 +73,7 @@ jest.mock('@rapid-cmi5/ui', () => ({
 jest.mock('../../../../features/scenarios/useLessonLabs', () => ({
   useLessonLabs: () => ({ individual: 1, team: 0 }),
 }));
-jest.mock('../../../../state/course/useAuContext', () => ({
-  useAuContext: () => ({}),
-}));
+
 jest.mock('../../../../features/codeRunner/components/CodeRunnerForm', () => ({
   CodeRunnerForm: mockStub('CodeRunnerForm'),
 }));
@@ -127,10 +119,6 @@ jest.mock(
 );
 jest.mock('./DownloadFilesForm', () => ({
   DownloadFilesForm: mockStub('DownloadFilesForm'),
-}));
-jest.mock('./ScenarioMock', () => ({
-  __esModule: true,
-  default: mockStub('ScenarioMock'),
 }));
 
 const theme = createTheme({ activity: { backgroundColor: '#fff' } } as any);
@@ -194,7 +182,6 @@ describe('ActivityEditor', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Object.keys(mockProps).forEach((name) => delete mockProps[name]);
-    mockIsPlayback = false;
     mockHasRealForm = false;
     store = createStore();
     // The block is a paragraph in a real editor, so that it can be removed.
@@ -246,133 +233,53 @@ describe('ActivityEditor', () => {
     });
   });
 
-  it('explains how to repair unreadable JSON in both modes and allows deletion in edit mode', () => {
+  it('explains how to repair unreadable JSON and allows deletion', () => {
     const activity = directive('quiz', A);
     activity.children[0].value = '{"title":';
-    const { rerender } = render(element(activity));
+    render(element(activity));
     const message = /activity could not be read.*Edit Markdown/i;
     expect(screen.getByRole('alert').textContent).toMatch(message);
     expect(screen.getByRole('button', { name: 'delete' })).toBeTruthy();
 
-    mockIsPlayback = true;
-    rerender(element(activity));
-    expect(screen.getByRole('alert').textContent).toMatch(message);
-    expect(screen.queryByRole('button', { name: 'delete' })).toBeNull();
-
-    mockIsPlayback = false;
-    rerender(element(activity));
     fireEvent.click(screen.getByRole('button', { name: 'delete' }));
     expect(parentEditor.read(() => lexicalNode.isAttached())).toBe(false);
   });
 
-  describe('preview', () => {
-    it('shows Delete only in edit mode for a block mounted in Preview', () => {
-      const activity = directive('scenario', { name: 'Scenario' });
-      mockIsPlayback = true;
-      const { rerender } = render(element(activity));
-      expect(
-        screen.queryByRole('button', { name: 'More block actions' }),
-      ).toBeNull();
+  it.each([
+    ['quiz', 'QuizForm'],
+    ['ctf', 'QuizForm'],
+    ['codeRunner', 'CodeRunnerForm'],
+    ['download', 'DownloadFilesForm'],
+  ])('preserves the %s form as the author types', (name, form) => {
+    const a = { ...A, questions: [{ question: 'A' }] };
+    const b = { ...B, questions: [{ question: 'B' }] };
+    const { rerender } = render(element(directive(name, a)));
+    const firstFormData = mockProps[form].defaultFormData;
+    expect(firstFormData).toEqual(a);
 
-      mockIsPlayback = false;
-      rerender(element(activity));
-      expect(
-        screen.getByRole('button', { name: 'More block actions' }),
-      ).toBeTruthy();
-
-      mockIsPlayback = true;
-      rerender(element(activity));
-      expect(
-        screen.queryByRole('button', { name: 'More block actions' }),
-      ).toBeNull();
-    });
-
-    it.each([
-      ['quiz', 'QuizForm', 'AuQuiz', 'content'],
-      ['ctf', 'QuizForm', 'AuCTF', 'content'],
-      ['codeRunner', 'CodeRunnerForm', 'CodeRunner', 'content'],
-      ['download', 'DownloadFilesForm', 'DownloadFilesForm', 'defaultFormData'],
-    ])(
-      'shows the saved %s and loads its form from it afterwards',
-      (name, form, preview, previewProp) => {
-        const a = { ...A, questions: [{ question: 'A' }] };
-        const b = { ...B, questions: [{ question: 'B' }] };
-        const { rerender } = render(element(directive(name, a)));
-        const firstFormData = mockProps[form].defaultFormData;
-        expect(firstFormData).toEqual(a);
-
-        // A save must not reset the form that the author is typing in.
-        rerender(element(directive(name, b)));
-        expect(mockProps[form].defaultFormData).toBe(firstFormData);
-
-        mockIsPlayback = true;
-        rerender(element(directive(name, b)));
-        expect(mockProps[preview][previewProp]).toEqual(b);
-
-        mockIsPlayback = false;
-        rerender(element(directive(name, b)));
-        expect(mockProps[form].defaultFormData).toEqual(b);
-      },
+    // A save must not reset the form that the author is typing in.
+    rerender(element(directive(name, b)));
+    expect(mockProps[form].defaultFormData).toBe(firstFormData);
+  });
+  it('reads content saved as a paragraph by older versions', () => {
+    const text = { type: 'text', value: JSON.stringify(A) };
+    render(
+      element({
+        ...directive('quiz', A),
+        children: [{ type: 'paragraph', children: [text] }],
+      }),
     );
 
-    it('shows content that is saved while the preview is already open', () => {
-      const { rerender } = render(element(directive('quiz', A)));
-      mockIsPlayback = true;
-      rerender(element(directive('quiz', A)));
-      rerender(element(directive('quiz', B)));
-
-      expect(mockProps['AuQuiz'].content).toEqual(B);
-    });
-
-    it('keeps the same content object while the saved text is unchanged', () => {
-      mockIsPlayback = true;
-      const { rerender } = render(element(directive('quiz', A)));
-      const content = mockProps['AuQuiz'].content;
-      rerender(element(directive('quiz', A)));
-
-      expect(mockProps['AuQuiz'].content).toBe(content);
-    });
-
-    it('reads content saved as a paragraph by older versions', () => {
-      mockIsPlayback = true;
-      const text = { type: 'text', value: JSON.stringify(A) };
-      render(
-        element({
-          ...directive('quiz', A),
-          children: [{ type: 'paragraph', children: [text] }],
-        }),
-      );
-
-      expect(mockProps['AuQuiz'].content).toEqual(A);
-    });
-
-    it.each([
-      {},
-      { questions: null },
-      { questions: 'none' },
-      { questions: [] },
-    ])('shows the empty state for a CTF with %j', (json) => {
-      mockIsPlayback = true;
-      render(element(directive('ctf', json)));
-
-      expect(screen.getByText('CTF has no questions.')).toBeTruthy();
-    });
+    expect(mockProps['QuizForm'].defaultFormData).toEqual(A);
   });
 
-  it('previews an empty optional lab without a console and still allows setup', () => {
+  it('allows setup of an empty optional lab', () => {
     const lab = directive('scenario', {
       name: '',
       uuid: '',
       moveOnCriteria: 'not-applicable',
     });
-    mockIsPlayback = true;
-    const { rerender } = render(element(lab));
-    expect(screen.getByRole('status').textContent).toBe(
-      'No lab service is connected.',
-    );
-    expect(screen.queryByTestId('ScenarioMock')).toBeNull();
-    mockIsPlayback = false;
-    rerender(element(lab));
+    render(element(lab));
     expect(screen.getByTestId('ScenarioActivityForm')).toBeTruthy();
   });
 

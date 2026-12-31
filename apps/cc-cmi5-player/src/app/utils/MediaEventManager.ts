@@ -12,7 +12,7 @@ import { logger } from '../debug';
  *   import { mediaEventManager } from './MediaEventManager';
  *
  *   // After content renders:
- *   mediaEventManager.attachMediaEventListeners();
+ *   mediaEventManager.attachMediaEventListeners(root);
  *
  * Events Tracked:
  *   Audio: play, pause, ended, progress (25%, 50%, 75%)
@@ -25,20 +25,18 @@ export class MediaEventManager {
    * Attach event listeners to all audio/video elements in the DOM
    * Safe to call multiple times - prevents duplicate listener attachment
    */
-  public attachMediaEventListeners(): void {
+  public attachMediaEventListeners(root: HTMLElement): void {
     // Find all audio and video elements with tracking IDs
-    const audioElements = document.querySelectorAll<HTMLAudioElement>(
+    const audioElements = root.querySelectorAll<HTMLAudioElement>(
       'audio[data-audio-id]',
     );
-    const videoElements = document.querySelectorAll<HTMLVideoElement>(
+    const videoElements = root.querySelectorAll<HTMLVideoElement>(
       'video[data-video-id]',
     );
 
     // Also check for audio elements without data-audio-id (fallback)
-    const allAudioElements =
-      document.querySelectorAll<HTMLAudioElement>('audio');
-    const allVideoElements =
-      document.querySelectorAll<HTMLVideoElement>('video');
+    const allAudioElements = root.querySelectorAll<HTMLAudioElement>('audio');
+    const allVideoElements = root.querySelectorAll<HTMLVideoElement>('video');
 
     logger.debug(
       `Found ${audioElements.length} audio elements with data-audio-id`,

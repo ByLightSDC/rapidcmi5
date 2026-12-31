@@ -2,7 +2,7 @@ import { Stack, Typography } from '@mui/material';
 import { Info } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { courseDataSel } from '../../redux/auReducer';
-import CourseLogo from './CourseLogo';
+import { CourseLogo } from '@rapid-cmi5/ui/reader';
 import { InformationDialog } from './InformationDialog';
 
 export default function BuildInfoButton() {

@@ -1,7 +1,7 @@
 import { ComponentProps } from 'react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import SlideControlBar from './SlideControlBar';
+import { SlideControlBar } from '@rapid-cmi5/ui/reader';
 
 jest.mock(
   '@rapid-cmi5/ui',

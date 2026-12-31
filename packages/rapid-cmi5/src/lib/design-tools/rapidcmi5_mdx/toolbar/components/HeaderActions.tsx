@@ -5,12 +5,10 @@ import { SaveSlideButton } from './SaveSlideButton';
 
 export function HeaderActions({
   compact,
-  playing,
   preview,
 }: {
   compact: boolean;
-  playing: boolean;
-  preview: () => void;
+  preview: (button: HTMLButtonElement) => void;
 }) {
   const [editor] = useLexicalComposerContext();
   return (
@@ -21,9 +19,9 @@ export function HeaderActions({
         Icon={Play}
         label="Preview"
         iconOnly={compact}
-        disabled={playing}
+        data-open-preview=""
         onMouseDown={(event) => event.preventDefault()}
-        onClick={preview}
+        onClick={(event) => preview(event.currentTarget)}
       />
     </>
   );

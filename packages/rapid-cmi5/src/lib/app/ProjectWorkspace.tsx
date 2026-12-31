@@ -1,13 +1,23 @@
 import { ExportButton } from '../design-tools/rapidcmi5_mdx/toolbar/components/ExportButton';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { focusPreviewButton, OpenPreview } from './preview/OpenPreview';
+import type { RootState } from '../state/store/store';
 import { useSelector } from 'react-redux';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import { debugLogError, useToaster } from '@rapid-cmi5/ui';
+import { debugLogError, LoadingUi, useToaster } from '@rapid-cmi5/ui';
 import { FileDrawer } from '../design-tools/rapidcmi5_mdx/drawers/FileDrawer';
 import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
+import { ErrorBoundary } from '../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
 import RC5FileEditor from '../design-tools/rapidcmi5_mdx/editors/RC5FileEditor';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
@@ -33,6 +43,9 @@ import { GitContext } from '../state/session/GitContext';
 import { useKeepText } from '../state/session/useKeepText';
 import {
   courseHiddenMessage,
+  courseDataCache,
+  currentBlock,
+  currentAu,
   isDisplayDirty,
   hasPendingStage,
   isFirstSaveNeeded,
@@ -99,11 +112,14 @@ function useDestination(name: string): ProjectDestination {
   return { kind: 'desktop', folderName: name, fullPath };
 }
 
+const LessonPreview = lazy(() => import('./preview/LessonPreview'));
+
 /** The open project in the frame, with the tools and editors of today inside it. */
 export function ProjectWorkspace({
   closeProject,
 }: Pick<EditorActions, 'closeProject'>) {
   const host = useShellHost();
+  const [preview, setPreview] = useState<HTMLButtonElement>();
   const leave = useLeaveStep();
   const course = useCourseMenu();
   const askFile = useFileStep();
@@ -126,6 +142,13 @@ export function ProjectWorkspace({
   } = useContext(GitContext);
   const repo = useSelector(currentRepoAccessObjectSel);
   const hiddenMessage = useSelector(courseHiddenMessage);
+  const hasLesson = useSelector((state: RootState) =>
+    Boolean(
+      courseDataCache(state)?.blocks[currentBlock(state)]?.aus[
+        currentAu(state)
+      ],
+    ),
+  );
   // Text typed without a slide would have no file to go to.
   const hasNoSlide =
     !!currentCourse && !hiddenMessage && lessonSlides.length === 0;
@@ -205,7 +228,19 @@ export function ProjectWorkspace({
     outline: hasNoSlide ? (
       <>
         <CourseSettings />
-        <Alert severity="info">
+        <Alert
+          severity="info"
+          action={
+            hasLesson && (
+              <Button
+                data-open-preview=""
+                onClick={(event) => setPreview(event.currentTarget)}
+              >
+                Preview
+              </Button>
+            )
+          }
+        >
           There is no slide to edit. Add a slide, choose one in another lesson
           or course, or check RC5.yaml in Project Files.
         </Alert>
@@ -222,100 +257,143 @@ export function ProjectWorkspace({
   };
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        width: '100%',
-        height: '100%',
-        minHeight: 0,
-      }}
-    >
-      {/* In a low window the notice scrolls, so that the frame keeps its half. */}
-      <Box sx={{ flex: 'none', maxHeight: '50%', overflowY: 'auto' }}>
-        {storageEnd === 'lost' && (
-          <StorageLostNotice
-            reason="lost"
-            onCopy={copyText}
-            onDownload={downloadText}
-          />
-        )}
-        {folderTrouble && !storageEnd && (
-          <FolderTroubleNotice
-            trouble={folderTrouble}
-            access={folderAccess}
-            onGrant={restoreAccess}
-            onDownload={downloadText}
-          />
-        )}
-        {waitingField && <Alert severity="warning">{waitingField}</Alert>}
-        {pullReview.status !== 'none' && activeTool !== 'changes' && (
-          <Alert
-            severity="warning"
-            action={
-              <Button
-                size="small"
-                color="inherit"
-                onClick={() => showTool('changes')}
+    <OpenPreview.Provider value={setPreview}>
+      <Box
+        {...(preview ? { inert: '', 'aria-hidden': true } : {})}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          width: '100%',
+          height: '100%',
+          minHeight: 0,
+        }}
+      >
+        {/* In a low window the notice scrolls, so that the frame keeps its half. */}
+        <Box sx={{ flex: 'none', maxHeight: '50%', overflowY: 'auto' }}>
+          {storageEnd === 'lost' && (
+            <StorageLostNotice
+              reason="lost"
+              onCopy={copyText}
+              onDownload={downloadText}
+            />
+          )}
+          {folderTrouble && !storageEnd && (
+            <FolderTroubleNotice
+              trouble={folderTrouble}
+              access={folderAccess}
+              onGrant={restoreAccess}
+              onDownload={downloadText}
+            />
+          )}
+          {waitingField && <Alert severity="warning">{waitingField}</Alert>}
+          {pullReview.status !== 'none' && activeTool !== 'changes' && (
+            <Alert
+              severity="warning"
+              action={
+                <Button
+                  size="small"
+                  color="inherit"
+                  onClick={() => showTool('changes')}
+                >
+                  Open Changes
+                </Button>
+              }
+            >
+              {pullReview.status === 'outdated' && !pullReview.isHalfway
+                ? outdatedReviewMessage
+                : openReviewMessage}
+            </Alert>
+          )}
+        </Box>
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <WorkspaceFrame
+            host={host}
+            projectId={repo ? getRepoPath(repo) : ''}
+            project={describeProject(displayName, destination)}
+            backupAction={null}
+            closeProject={closeProject}
+            closeRisk={closeRisk}
+            actions={{
+              course,
+              onRecentProjects: () => leave(ViewModeEnum.RepoSelector),
+              onCloseProject: closeProject,
+              onProjectSettings: promptGitConfig,
+              onDeleteProject: async () => {
+                if (currentRepo && (await askFile())) {
+                  promptDeleteRepo(currentRepo);
+                }
+              },
+            }}
+            git={gitIndicator({
+              isRepoConnectedToRemote,
+              noPushConfirmed,
+              unpushedCommits,
+            })}
+            exportAction={
+              activeTool === 'outline' &&
+              currentCourse?.basePath &&
+              !hiddenMessage ? (
+                <ExportButton />
+              ) : null
+            }
+            activeTool={activeTool}
+            panelOpen={panelOpen}
+            onShowTool={showTool}
+            onHidePanel={() => {
+              setWanted(undefined);
+              setPanelOpen(false);
+            }}
+            panel={panels[activeTool]}
+          >
+            {(activeTool === 'outline' || waitingField) && (
+              <Box sx={{ display: waitingField ? 'none' : 'contents' }}>
+                {editors.outline}
+              </Box>
+            )}
+            {activeTool !== 'outline' && editors[activeTool]}
+          </WorkspaceFrame>
+        </Box>
+      </Box>
+      {preview && (
+        <ErrorBoundary
+          fallback={<></>}
+          onCrash={() => {
+            setPreview(undefined);
+            focusPreviewButton(preview);
+            notify({
+              severity: 'error',
+              message:
+                'Preview could not be opened. Save your work and reload the app.',
+            });
+          }}
+        >
+          <Suspense
+            fallback={
+              <Box
+                role="status"
+                sx={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: (theme) => theme.zIndex.drawer - 1,
+                  display: 'grid',
+                  placeItems: 'center',
+                  bgcolor: 'background.default',
+                }}
               >
-                Open Changes
-              </Button>
+                <LoadingUi
+                  message="Opening Preview"
+                  sxProps={{ width: 'auto' }}
+                />
+              </Box>
             }
           >
-            {pullReview.status === 'outdated' && !pullReview.isHalfway
-              ? outdatedReviewMessage
-              : openReviewMessage}
-          </Alert>
-        )}
-      </Box>
-      <Box sx={{ flex: 1, minHeight: 0 }}>
-        <WorkspaceFrame
-          host={host}
-          projectId={repo ? getRepoPath(repo) : ''}
-          project={describeProject(displayName, destination)}
-          backupAction={null}
-          closeProject={closeProject}
-          closeRisk={closeRisk}
-          actions={{
-            course,
-            onRecentProjects: () => leave(ViewModeEnum.RepoSelector),
-            onCloseProject: closeProject,
-            onProjectSettings: promptGitConfig,
-            onDeleteProject: async () => {
-              if (currentRepo && (await askFile())) {
-                promptDeleteRepo(currentRepo);
-              }
-            },
-          }}
-          git={gitIndicator({
-            isRepoConnectedToRemote,
-            noPushConfirmed,
-            unpushedCommits,
-          })}
-          exportAction={
-            activeTool === 'outline' &&
-            currentCourse?.basePath &&
-            !hiddenMessage ? (
-              <ExportButton />
-            ) : null
-          }
-          activeTool={activeTool}
-          panelOpen={panelOpen}
-          onShowTool={showTool}
-          onHidePanel={() => {
-            setWanted(undefined);
-            setPanelOpen(false);
-          }}
-          panel={panels[activeTool]}
-        >
-          {(activeTool === 'outline' || waitingField) && (
-            <Box sx={{ display: waitingField ? 'none' : 'contents' }}>
-              {editors.outline}
-            </Box>
-          )}
-          {activeTool !== 'outline' && editors[activeTool]}
-        </WorkspaceFrame>
-      </Box>
-    </Box>
+            <LessonPreview
+              trigger={preview}
+              close={() => setPreview(undefined)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+    </OpenPreview.Provider>
   );
 }

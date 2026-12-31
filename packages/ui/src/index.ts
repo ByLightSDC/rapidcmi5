@@ -169,3 +169,5 @@ export * from './lib/utility/keyboard';
 export * from './lib/api/scenarios/useRangeApi';
 export * from './lib/api/quizBank/useQuizBankApi';
 export * from './lib/api/codeRunner/useCodeRunnerApi';
+export { LessonSlide } from './lib/cmi5/reader/components/player/LessonSlide';
+export type { ReaderSession } from './lib/cmi5/reader/ReaderSession';

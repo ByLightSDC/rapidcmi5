@@ -9,7 +9,7 @@ import {
   TextEditorContext,
   type TextEditorProps,
 } from '@rapid-cmi5/ui';
-import { playerBase } from './playerBase';
+import { playerBase } from '@rapid-cmi5/ui/reader';
 
 function PlayerTextEditor(props: TextEditorProps) {
   return <AppTextEditor {...props} playerBase={playerBase()} />;

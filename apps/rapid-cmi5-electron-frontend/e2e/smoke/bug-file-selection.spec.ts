@@ -1,4 +1,7 @@
 import {
+  previewButton,
+  lessonPreview,
+  backToEditor,
   courseButton,
   openCourseList,
   saveCourse,
@@ -966,6 +969,24 @@ for (const level of ['slides', 'blocks'] as const) {
     });
   }
 }
+
+test('Preview opens an empty lesson without creating a slide', async ({
+  page,
+}) => {
+  await emptyBeforeReopening(page, 'slides');
+  await expect(noSlide(page)).toBeVisible();
+  const before = await readFile(page, courseFile);
+  await previewButton(page).click();
+  await expect(lessonPreview(page).getByRole('main')).toHaveText(
+    'This lesson has no slides.',
+  );
+  await expect(backToEditor(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(previewButton(page)).toBeFocused();
+  await expect(noSlide(page)).toBeVisible();
+  expect(await readFile(page, courseFile)).toBe(before);
+  expect(await slideOnDisk(page)).toBe('# Slide');
+});
 
 test('Add Slide gives a lesson without slides a new file to type in', async ({
   page,

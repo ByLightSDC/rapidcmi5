@@ -17,11 +17,15 @@ import {
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
 import { CircleUserRound, Info, List, ListChecks } from 'lucide-react';
 import { RapidCmi5Icon, RapidCmi5Title } from '@rapid-cmi5/ui';
-import { FramePlacesContext, InFrame } from './FramePlaces';
-import PlayerFrame, { PlayerFrameProps } from './PlayerFrame';
-import SlideControlBar from '../player/SlideControlBar';
-import { watchSlideEnd } from '../player/watchSlideEnd';
-import type { SlideEntry } from './ContentsList';
+import {
+  FramePlacesContext,
+  InFrame,
+  PlayerFrame,
+  PlayerFrameProps,
+  SlideControlBar,
+  watchSlideEnd,
+  type SlideEntry,
+} from '@rapid-cmi5/ui/reader';
 
 const noop = () => undefined;
 
@@ -73,7 +77,11 @@ function SlideEnd() {
 /** A made-up outline button, drawn where the real one goes. */
 function Outline() {
   const [place, setPlace] = useState<HTMLElement | null>(null);
-  useEffect(() => setPlace(document.getElementById('toc-portal-target')), []);
+  useEffect(
+    () =>
+      setPlace(document.querySelector<HTMLElement>('[data-contents-panel]')),
+    [],
+  );
   return (
     place &&
     createPortal(

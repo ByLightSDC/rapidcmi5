@@ -4,19 +4,18 @@ import type { InteractionComponent, LanguageMap } from '@xapi/xapi';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
-  gradeQuestion,
-  QuestionGrading,
+  answerSuccess,
+  getInteractionData,
+  scoreAnswers,
+  type ActivityQuestion,
   QuestionResponse,
   SlideActivityType,
-} from '@rapid-cmi5/cmi5-build-common';
-import type {
-  AnswerType,
-  CTFQuestion,
-  CTFState,
-  CTFStateKey,
-  QuizQuestion,
-  QuizState,
-  SlideActivityScore,
+  type AnswerType,
+  type CTFState,
+  type CTFStateKey,
+  type QuizQuestion,
+  type QuizState,
+  type SlideActivityScore,
 } from '@rapid-cmi5/cmi5-build-common';
 import { logger } from '../debug';
 import { keepNewest, type PendingWrite } from '../delivery/keepNewest';
@@ -32,12 +31,6 @@ import { httpStatus } from './httpStatus';
 import { checkForDevMode } from './DevMode';
 import { isMissingDocument } from './isMissingDocument';
 
-type ActivityQuestion = QuizQuestion | CTFQuestion;
-type InteractionContent = {
-  cmi5QuizId: string;
-  questions: ActivityQuestion[];
-};
-type InteractionScoreData = { allAnswers: AnswerType[] };
 type Cmi5Statement = Parameters<
   NonNullable<typeof cmi5Instance.xapi>['sendStatement']
 >[0]['statement'];
@@ -53,76 +46,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function getInteractionData(
-  activityContent: unknown,
-  scoreData: unknown,
-): { content: InteractionContent; score: InteractionScoreData } | null {
-  if (!isRecord(activityContent) || !isRecord(scoreData)) return null;
-  if (
-    typeof activityContent.cmi5QuizId !== 'string' ||
-    !Array.isArray(activityContent.questions) ||
-    !Array.isArray(scoreData.allAnswers)
-  ) {
-    return null;
-  }
-
-  return {
-    content: activityContent as InteractionContent,
-    score: scoreData as InteractionScoreData,
-  };
-}
-
-function answerSuccess(
-  question: ActivityQuestion,
-  answer: AnswerType | undefined,
-  activityType: SlideActivityType,
-): boolean | undefined {
-  if (!isGradedQuestion(question)) return undefined;
-  if (activityType === SlideActivityType.CTF) {
-    return answer === question.typeAttributes.correctAnswer;
-  }
-  return gradeQuestion(question as QuizQuestion, answer);
-}
-
-function isGradedQuestion(question: ActivityQuestion): boolean {
-  return question.typeAttributes.grading !== QuestionGrading.None;
-}
-
 export function calculateQuizScore(
   activityContent: unknown,
   scoreData: unknown,
   activityType = SlideActivityType.QUIZ,
 ): SlideActivityScore {
-  const data = getInteractionData(activityContent, scoreData);
-  if (!data) return { raw: 0, min: 0, max: 100 };
-
-  try {
-    const gradedQuestions = data.content.questions.filter(isGradedQuestion);
-    if (gradedQuestions.length === 0) {
-      return { raw: 100, min: 0, max: 100 };
-    }
-
-    const correctAnswers = data.content.questions.reduce(
-      (total, question, index) =>
-        answerSuccess(question, data.score.allAnswers[index], activityType)
-          ? total + 1
-          : total,
-      0,
-    );
-
-    return {
-      raw: Math.round((correctAnswers / gradedQuestions.length) * 100),
-      min: 0,
-      max: 100,
-    };
-  } catch (error) {
+  return scoreAnswers(activityContent, scoreData, activityType, (error) => {
     logger.error(
       'Error calculating quiz score, returning default score',
       { error },
       'auManager',
     );
-    return { raw: 0, min: 0, max: 100 };
-  }
+  });
 }
 
 function choiceAnswerIds(

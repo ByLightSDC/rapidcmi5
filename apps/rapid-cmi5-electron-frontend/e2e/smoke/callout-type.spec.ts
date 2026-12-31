@@ -1,4 +1,4 @@
-import { chooseMoreTool, chooseInsert } from '../screens';
+import { lessonPreview, chooseMoreTool, chooseInsert } from '../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   append,
@@ -352,6 +352,7 @@ test('the list fits a narrow window, and Preview has no button', async ({
   await expect(typeButton(page, 'Quote')).toBeFocused();
   if (size) await page.setViewportSize(size);
   await button(page, 'Preview').click();
+  await expect(lessonPreview(page).getByRole('main')).toBeVisible();
   await expect(typeButton(page, 'Quote')).toHaveCount(0);
 });
 

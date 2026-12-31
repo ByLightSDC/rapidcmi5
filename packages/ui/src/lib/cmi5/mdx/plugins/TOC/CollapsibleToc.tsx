@@ -1,7 +1,6 @@
 import { contentsLayout } from '../../../../styles/theme/blocks';
 import { productTokens } from '../../../../styles/theme/tokens';
 import { MouseEvent, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 import {
   Accordion,
@@ -163,9 +162,7 @@ export const TOCComponent = ({
     setTopPosition(rect?.bottom || defaultTopOffset);
   });
 
-  const portalTarget = document.getElementById('toc-portal-target');
-
-  const toc = (
+  return (
     <nav aria-label="Table of Contents">
       <Accordion
         slots={{ heading: 'div' }}
@@ -360,6 +357,4 @@ export const TOCComponent = ({
       </Accordion>
     </nav>
   );
-
-  return portalTarget ? createPortal(toc, portalTarget) : toc;
 };

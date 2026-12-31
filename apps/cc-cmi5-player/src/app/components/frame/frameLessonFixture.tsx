@@ -5,7 +5,7 @@ import { auJsonSel } from '../../redux/auReducer';
 import { activeTabSel, setActiveTab } from '../../redux/navigationReducer';
 import { store } from '../../redux/store';
 import RC5Player from '../player/RC5Player';
-import PlayerFrame from './PlayerFrame';
+import { PlayerFrame } from '@rapid-cmi5/ui/reader';
 
 const Lab = ({ children }: { children: ReactNode }) => <div>{children}</div>;
 let setHasLab: (hasLab: boolean) => void;

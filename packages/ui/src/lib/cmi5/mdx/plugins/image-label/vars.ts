@@ -1,16 +1,11 @@
+import { Cell } from '@mdxeditor/editor';
 import { signal } from '@preact/signals-react';
 
 /**
- * Maps image IDs to an open image label
- *
- * - Key: image ID (string)
- * - Value: label ID (string) or `null` if no label is open
- *
- * Used to track label ↔ image associations during labeling workflows.
+ * Maps the id of an image to the key of its open label. It belongs to one editor,
+ * because Preview and the editor behind it can show the same image.
  */
-export const imageLabelKeys$ = signal<Record<string, string | null>>({});
-
-export const imagePopper$ = signal<any>(null);
+export const openLabels$ = Cell<ReadonlyMap<string, string>>(new Map());
 
 /**
  * Indicates whether a label is currently being dragged/dropped.

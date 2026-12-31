@@ -24,11 +24,10 @@ import {
 import { activeTabSel } from '../../redux/navigationReducer';
 import { store } from '../../redux/store';
 import { cmi5Instance } from '../../session/cmi5';
-import { useSlideFocus } from '../frame/useSlideFocus';
+import { setUnitResult, useSlideFocus } from '@rapid-cmi5/ui/reader';
 import { LabDockContext } from '../scenario/lab/LabDock';
 import MenuLayout from './MenuLayout';
 import UnitResultDialog from '../UnitResultDialog';
-import { setUnitResult } from '../../redux/progressNotificationReducer';
 
 // The package entry loads every editor plugin, which Jest cannot parse. The theme,
 // the store and the button behind it are the real ones.

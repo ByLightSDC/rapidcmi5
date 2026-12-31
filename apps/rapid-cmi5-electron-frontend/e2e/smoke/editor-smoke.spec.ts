@@ -12,6 +12,8 @@ import {
   showTool,
   slideNavigation,
   openMoreTools,
+  lessonPreview,
+  backToEditor,
   courseInFolder,
 } from '../screens';
 import { test, expect, Page } from './support/test';
@@ -205,16 +207,21 @@ test('a slide whose frontmatter cannot be read is kept and can be repaired', asy
   const source = page.locator('.cm-content').first();
   await expect(source).toContainText(marker);
 
-  // The preview opens the same text as rich text does.
+  // The player can still read the body below a damaged header.
   await source.fill(`---\ntitle: one: two\n---\n\n${marker}\n`);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(warning).toContainText('bad indentation');
+  await expect(lessonPreview(page)).toContainText(
+    'This part of the slide could not be shown.',
+  );
+  await expect(lessonPreview(page)).toContainText(marker);
   await expect(slideEditor(page)).toBeHidden();
 
   await page
     .getByRole('button', { name: 'Back to editor', exact: true })
     .click();
-  await replaceSlideMarkdown(page, `---\ntitle: fixed\n---\n\n${marker}\n`);
+  await expect(source).toContainText('title: one: two');
+  await source.fill(`---\ntitle: fixed\n---\n\n${marker}\n`);
+  await backToEditor(page).click();
   await expect(slideEditor(page)).toContainText(marker);
   await expect(warning).toBeHidden();
 });
@@ -446,13 +453,17 @@ test('deleting the open slide keeps Undo and the view as they were', async ({
     );
   });
 
-  await test.step('the preview stays open', async () => {
-    const preview = page.getByRole('button', { name: 'Preview', exact: true });
-    await preview.click();
-    await expect(preview).toBeDisabled();
+  await test.step('the outline allows deletion only after returning from Preview', async () => {
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(lessonPreview(page).getByRole('main')).toContainText(
+      'Second slide',
+    );
+    await expect(
+      page.getByTestId('course-tree').getByRole('treeitem'),
+    ).toHaveCount(0);
+    await backToEditor(page).click();
     await deleteFromTree(page, 'Slide 2');
     await expect(slideNavigation(page, 1, 1)).toBeVisible();
-    await expect(preview).toBeDisabled();
   });
 });
 

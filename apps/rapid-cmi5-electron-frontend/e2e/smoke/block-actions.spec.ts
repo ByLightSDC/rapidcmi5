@@ -1,3 +1,4 @@
+import { lessonPreview } from '../screens';
 import { clickGrip, reachGrip } from './support/properties';
 import { openCourse } from './support/slides';
 import { expect, type Page } from '@playwright/test';
@@ -215,8 +216,7 @@ test('the last empty paragraph keeps a place to write and Preview has no action 
   await page.keyboard.type('Begin');
   await expect(root).toHaveText('Begin');
   await button(page, 'Preview').click();
-  await expect(button(page, 'Preview')).toBeDisabled();
-  await page.getByText('Begin', { exact: true }).hover();
+  await lessonPreview(page).getByText('Begin', { exact: true }).hover();
   await expect(grip(page)).toHaveCount(0);
 });
 

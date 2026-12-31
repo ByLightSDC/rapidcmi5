@@ -2,9 +2,13 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { RootState } from './store';
 
 import { rangeDataType, rangeConsoleDataType } from '../types/AuState';
-import { CourseAU, CourseData, Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseAU,
+  CourseData,
+  Rc5Theme,
+  type CourseAUProgress,
+} from '@rapid-cmi5/cmi5-build-common';
 import { defaultCourseAuData } from '../session/constants';
-import { CourseAUProgress } from '../types/CourseAUProgress';
 import { initializeCourseAUProgress as createCourseAUProgress } from '../utils/CourseAUProgressHelpers';
 import { logger } from '../debug';
 import { ScenarioAccessIssue } from '../utils/accessErrors';

@@ -3,10 +3,9 @@ import { store } from '../redux/store';
 import {
   ActivityCompletionPayload,
   SlideActivityStatus,
+  getActivityStatusKey,
+  keepEarnedPass,
 } from '@rapid-cmi5/cmi5-build-common';
-import { getActivityStatusKey } from './ActivityStatusKey';
-import { acceptsAnyAttempt } from './CourseAUProgressHelpers';
-import { readPassedScore } from './PassedScore';
 
 export async function updateActivityStatus(
   payload: ActivityCompletionPayload,
@@ -38,22 +37,12 @@ export async function updateActivityStatus(
       ...(passed && { passedAt: new Date().toISOString() }), // Add passedAt if passed is true
     };
 
-    // The first pass stays, so a lower retake only changes the latest attempt.
-    // An activity that needs no pass counts with its latest attempt alone.
-    const before = courseAUProgress.progress.activityStatus[activityStatusKey];
-    const needs = courseAUProgress.slideActivitiesMeta[slideGuid]?.[activityId];
-    const needsPass = !needs || !acceptsAnyAttempt(needs);
-    if (before?.passed && !passed && needsPass) {
-      activityStatus.passed = true;
-      activityStatus.meetsCriteria = true;
-      activityStatus.passedAt = before.passedAt;
-      activityStatus.passedScore = readPassedScore(before) ?? before.score;
-    }
+    const credit = keepEarnedPass(courseAUProgress, activityId, activityStatus);
 
     // Update the Redux state
     store.dispatch({
       type: 'au/updateActivityStatus',
-      payload: { activityId, activityStatusKey, activityStatus },
+      payload: { activityId, activityStatusKey, activityStatus: credit },
     });
   }
 }

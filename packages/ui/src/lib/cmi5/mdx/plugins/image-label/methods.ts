@@ -1,20 +1,17 @@
-import { imageLabelKeys$ } from './vars';
+import type { Realm } from '@mdxeditor/editor';
+import { openLabels$ } from './vars';
 
 /**
- * Checks to see ifimage id has content open
- * imageLabelKeys maps imageIds to labelIds
- * Triggers closing open label if click is outside label area, but within the image
- * this click outside handling enables use of tool bar buttons when content is open
+ * Closes the open label of an image and tells whether there was one.
+ * A click on the image closes the label first. The tool bar stays usable while
+ * a label is open, because clicks on it are not checked here.
  */
-export const onCheckClickOutsideImageLabel = (imageId: string) => {
-  let wasActive = false;
-  if (Object.prototype.hasOwnProperty.call(imageLabelKeys$.value, imageId)) {
-    wasActive = imageLabelKeys$.value[imageId] !== null;
-    imageLabelKeys$.value = {
-      ...imageLabelKeys$.value,
-      [imageId]: null,
-    };
-    return wasActive;
-  }
-  return false;
+export const onCheckClickOutsideImageLabel = (
+  realm: Realm,
+  imageId: string,
+) => {
+  const open = new Map(realm.getValue(openLabels$));
+  if (!open.delete(imageId)) return false;
+  realm.pub(openLabels$, open);
+  return true;
 };

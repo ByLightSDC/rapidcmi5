@@ -31,6 +31,11 @@
           "apps/rapid-cmi5-electron-frontend/src/favicon.ico",
           "apps/rapid-cmi5-electron-frontend/src/assets",
           {
+            "input": "apps/cc-cmi5-player/src/assets/bylight",
+            "glob": "RapidCMI5_Wordmark_*.svg",
+            "output": "assets/bylight"
+          },
+          {
             "input": "apps/rapid-cmi5-electron-frontend/src/assets/fonts",
             "glob": "**/*",
             "output": "assets/fonts"
