@@ -117,8 +117,7 @@ describe('colour and bold text', () => {
       );
     });
 
-    // Saving the reopened slide removes the colour of the bold word.
-    it.failing('keeps the colour after the slide is reopened', () => {
+    it('keeps the colour after the slide is reopened', () => {
       expect(second).toBe(createSlide(paragraph, 'Other!!'));
     });
   });
@@ -134,8 +133,7 @@ describe('colour and bold text', () => {
       );
     });
 
-    // Editing other text on the slide makes the red word lose its bold format.
-    it.failing('keeps the word bold', () => {
+    it('keeps the word bold', () => {
       expect(first).toBe(
         createSlide(`Mind ${color(RED, '**Danger**')} signs`, 'Other!'),
       );
@@ -161,8 +159,7 @@ describe('colour and bold text', () => {
       expect(getWords(first)).toBe(createSlide('Stop Go now', 'Other!'));
     });
 
-    // The learner sees four stars between the two coloured words.
-    it.failing('saves no visible marks between the words', () => {
+    it('saves no visible marks between the words', () => {
       expect(first).toBe(
         createSlide(
           `${color(RED, '**Stop**')} ${color(GREEN, '**Go**')} now`,
@@ -220,13 +217,11 @@ describe('bold key labels', () => {
       expect(shown.labels.map(({ text }) => text)).toEqual(['Ctrl', 'C']);
     });
 
-    // The learner sees four stars between the two key labels.
-    it.failing('shows no marks between the labels', () => {
+    it('shows no marks between the labels', () => {
       expect(shown.text).toBe('Press Ctrl C to stop');
     });
 
-    // The learner sees plain key labels where the author made them bold.
-    it.failing('keeps the labels bold', () => {
+    it('keeps the labels bold', () => {
       expect(shown.labels).toEqual(boldLabels);
     });
   });
@@ -261,9 +256,115 @@ describe('a subscript inside formatted text', () => {
       expect(getWords(first)).toBe(createSlide('Use H2O here', 'Other!'));
     });
 
-    // The learner sees tildes on both sides of the subscript.
-    it.failing('saves no visible marks around the subscript', () => {
+    it('saves no visible marks around the subscript', () => {
       expect(first).toBe(createSlide('Use ~~H<sub>2</sub>O~~ here', 'Other!'));
     });
   });
+});
+
+it.each([
+  '<span style="background-color: yellow;"><u>Dry</u></span>',
+  '<u><span style="background-color: yellow;">Dry</span></u>',
+])('retains both formats of %s across edits', async (word) => {
+  const { second } = await saveTwice('Observe ' + word);
+  expect(second).toContain(
+    '<span style="background-color: yellow;"><u>Dry</u></span>',
+  );
+});
+
+it.each([
+  ['**~~Dry~~**', '**~~Dry~~**'],
+  ['*`Dry`*', '*`Dry`*'],
+  [
+    '<u>:fx[<span style="color: red;">Dry</span>]{type="circle"}</u>',
+    ':fx[<span style="color: red;"><u>Dry</u></span>]{type="circle"}',
+  ],
+])('keeps the marks of %s on reopening', async (source, expected) => {
+  const { first, second } = await saveTwice('Observe ' + source + ' now');
+  expect(first).toContain(expected);
+  expect(second).toContain(expected);
+});
+
+it.each(['**bold *it* more**', '**bold `code` x**', '**(note)**'])(
+  'keeps readable Markdown for %s',
+  async (source) => {
+    const { first, second } = await saveTwice('Observe ' + source + ' now');
+    expect(first).toContain(source);
+    expect(second).toContain(source);
+  },
+);
+it('keeps a background outside a language span with a foreground', async () => {
+  const source =
+    '<span style="background-color: yellow"><span lang="fr" style="color: red">Sec</span></span>';
+  const { first, second } = await saveTwice('Observe ' + source + ' now');
+  for (const saved of [first, second]) {
+    expect(saved).toContain('background-color: yellow');
+    expect(saved).toContain('lang="fr"');
+    expect(saved).toContain('color: red');
+  }
+  expect(second.split('\n')[0]).toBe(first.split('\n')[0]);
+});
+
+it('keeps text and formats with every pair of neighbours', async () => {
+  const neighbours = [
+    'word',
+    ' ',
+    '(a)',
+    '`cmd`',
+    '[link](https://example.com)',
+    '*Note*',
+    '',
+  ];
+  const runs = ['<strong>*Run*`ls`</strong>', '<strong>(max)</strong>'];
+  const cases = runs.flatMap((run) =>
+    neighbours.flatMap((left) =>
+      neighbours.map(
+        (right) =>
+          (left === ' ' ? 'before ' : left) +
+          run +
+          (right === ' ' ? ' after' : right),
+      ),
+    ),
+  );
+  const inspect = (source: string) =>
+    withSlide(source, async ({ container, getMarkdown }) => {
+      const element = container.querySelector(EDITABLE);
+      const paragraphs = getLexicalEditor(element).read(() =>
+        editor
+          .$getRoot()
+          .getChildren()
+          .slice(0, -1)
+          .map((block) => {
+            if (!editor.$isElementNode(block))
+              throw new Error('Missing paragraph');
+            return block
+              .getAllTextNodes()
+              .map((node) => [
+                node.getTextContent(),
+                node.getFormat(),
+                node.getParent()?.getType(),
+              ]);
+          }),
+      );
+      await edit(element, () => {
+        editor.$getRoot().selectEnd().insertText('!');
+      });
+      return { paragraphs, saved: getMarkdown() };
+    });
+  const initial = await inspect(createSlide(cases.join('\n\n')));
+  const reopened = await inspect(initial.saved);
+  expect(initial.paragraphs).toHaveLength(cases.length);
+  cases.forEach((source, i) => {
+    expect({ source, text: reopened.paragraphs[i] }).toEqual({
+      source,
+      text: initial.paragraphs[i],
+    });
+  });
+});
+
+it('keeps readable nested emphasis at the start of a run', async () => {
+  const source = '***a** b*';
+  const { first, second } = await saveTwice(source);
+  expect(first).toContain(source);
+  expect(second).toContain(source);
 });

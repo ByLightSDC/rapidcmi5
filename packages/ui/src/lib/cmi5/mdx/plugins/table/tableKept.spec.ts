@@ -260,7 +260,10 @@ describe.each(places)('a table %s', (_, place) => {
 /** Changes the table on an open slide. */
 const changeTable = (container: Element, how: (node: TableNode) => void) =>
   edit(container.querySelector(EDITABLE), () => {
-    how(editor.$getRoot().getFirstChildOrThrow<TableNode>());
+    how(
+      editor.$getRoot().getFirstDescendant<TableNode>() ??
+        editor.$getRoot().getFirstChildOrThrow<TableNode>(),
+    );
   });
 
 /** Changes the table on the slide and returns what is stored. */
@@ -435,4 +438,203 @@ describe('the column menu', () => {
       expect(getMarkdown()).toBe(centred);
     });
   });
+});
+
+describe('editing through a merged heading', () => {
+  const heading =
+    '<thead><tr><th colspan="2">Station</th><th>Time</th></tr></thead>';
+  const first = '<tr><th rowspan="2">A</th><td>Dry</td><td>5 s</td></tr>';
+  const second = '<tr><td>Rain</td><td>4 s</td></tr>';
+  const original = createTable(
+    heading + '<tbody>' + first + second + '</tbody>',
+  );
+
+  it('deletes only the measurements when deleting the third column', async () => {
+    expect(await change(original, (table) => table.deleteColumnAt(2))).toBe(
+      original
+        .replace('<th>Time</th>', '')
+        .replace('<td>5 s</td>', '')
+        .replace('<td>4 s</td>', ''),
+    );
+  });
+  it('extends the heading when adding a column inside it', async () => {
+    expect(await change(original, (table) => table.insertColumnAt(1))).toBe(
+      original
+        .replace('colspan="2"', 'colspan="3"')
+        .replace('<td>Dry', '<td></td><td>Dry')
+        .replace('<td>Rain', '<td></td><td>Rain'),
+    );
+  });
+  it('keeps the shared row label when removing its first row', async () => {
+    expect(await change(original, (table) => table.deleteRowAt(1))).toBe(
+      original.replace(first, '').replace('<td>Rain', '<th>A</th><td>Rain'),
+    );
+  });
+  it('extends the row label when adding a row inside it', async () => {
+    expect(await change(original, (table) => table.insertRowAt(2))).toBe(
+      original
+        .replace('rowspan="2"', 'rowspan="3"')
+        .replace(second, '<tr><td></td><td></td></tr>' + second),
+    );
+  });
+});
+
+describe('the first row of a simple table', () => {
+  const rows = '<tbody><tr><td>Lake</td></tr><tr><td>Como</td></tr></tbody>';
+  it('promotes the next row when the heading is deleted', async () => {
+    expect(await change(plain, (table) => table.deleteRowAt(0))).toBe(
+      createTable('<thead><tr><th>Como</th></tr></thead>'),
+    );
+  });
+  it('makes an inserted first row the heading', async () => {
+    expect(
+      await change(createTable(rows), (table) => table.insertRowAt(0)),
+    ).toBe(createTable('<thead><tr><th></th></tr></thead>' + rows));
+  });
+  it('retains data cells in a merged table without headings', async () => {
+    const stored = createTable(
+      '<tbody><tr><td colspan="2">Lake</td></tr><tr><td>North</td><td>South</td></tr></tbody>',
+    );
+    expect(await saveAfterEdit(stored)).toBe(stored);
+  });
+});
+
+it('uses the grid column for copied alignment beside a shared label', async () => {
+  const stored = createTable(
+    '<tbody><tr><th rowspan="2">A</th><td>B</td></tr><tr><td>C</td></tr></tbody>',
+  );
+  const saved = await change(stored, (table) => {
+    const copy = table.exportJSON();
+    copy.mdastNode.align = ['center', 'right'];
+    const node = table.constructor as typeof TableNode;
+    table.replace(node.importJSON(copy));
+  });
+  expect(saved).toContain('<td style="text-align: right">C</td>');
+});
+it.each([0, 99])(
+  'ends rowspan %i at the former group boundary when adding a row',
+  async (span) => {
+    const stored = createTable(
+      `<tbody><tr><td rowspan="${span}">A</td><td>B</td></tr><tr><td>C</td></tr></tbody>`,
+    );
+    expect(await change(stored, (table) => table.addRowToBottom())).toBe(
+      stored
+        .replace(`rowspan="${span}"`, 'rowspan="2"')
+        .replace('</tbody>', '<tr><td></td><td></td></tr></tbody>'),
+    );
+    expect(await change(stored, (table) => table.insertColumnAt(1))).toContain(
+      'rowspan="2"',
+    );
+  },
+);
+it('appends a body row before a footer', async () => {
+  const footer = '<tfoot><tr><td>Total</td></tr></tfoot>';
+  const stored = createTable(head + body + footer);
+  expect(await change(stored, (table) => table.addRowToBottom())).toBe(
+    stored.replace('</tbody>', '<tr><td></td></tr></tbody>'),
+  );
+});
+
+it.each([100, 1000])(
+  'limits an excessive span of %i to the columns below it',
+  async (count) => {
+    const stored = createTable(
+      `<thead><tr><th colspan="${count}">Water</th><th>Time</th></tr></thead><tbody><tr><td>A</td><td>B</td><td>C</td></tr></tbody>`,
+    );
+    await withSlide(stored, async ({ container, getMarkdown }) => {
+      expect(container.querySelectorAll('[data-col-trigger]')).toHaveLength(3);
+      await changeTable(container, (table) => table.addRowToBottom());
+      expect(getMarkdown()).toContain(
+        '<th colspan="2">Water</th><th>Time</th>',
+      );
+      expect(getMarkdown()).toContain('<tr><td></td><td></td><td></td></tr>');
+    });
+  },
+);
+
+describe.each([
+  [
+    [3, 3],
+    [2, 2, 2],
+  ],
+  [
+    [2, 2],
+    [3, 1],
+  ],
+])('staggered merges %j over %j', (upper, lower) => {
+  const row = (widths: number[], tag: string) =>
+    '<tr>' +
+    widths
+      .map(
+        (width, i) =>
+          `<${tag}${width > 1 ? ` colspan="${width}"` : ''}>${tag}${i}</${tag}>`,
+      )
+      .join('') +
+    '</tr>';
+  const first = row(upper, 'th');
+  const second = row(lower, 'td');
+  const stored = createTable(`<thead>${first}</thead><tbody>${second}</tbody>`);
+  it('keeps every span on an unrelated edit', async () => {
+    expect(await saveAfterEdit(stored)).toBe(stored);
+  });
+  it('changes only the affected spans on each row and column command', async () => {
+    const width = upper.reduce((sum, size) => sum + size, 0);
+    const added = '<tr>' + '<td></td>'.repeat(width) + '</tr>';
+    for (const action of [
+      (node: TableNode) => node.addRowToBottom(),
+      (node: TableNode) => node.insertRowAt(1),
+    ]) {
+      const saved = await change(stored, action);
+      expect(saved.replace(added, '')).toBe(stored);
+    }
+    expect(await change(stored, (node) => node.deleteRowAt(1))).toBe(
+      stored.replace(`<tbody>${second}</tbody>`, ''),
+    );
+    expect(await change(stored, (node) => node.addColumnToRight())).toBe(
+      stored
+        .replace('</tr>', '<th></th></tr>')
+        .replace('</tr></tbody>', '<td></td></tr></tbody>'),
+    );
+    for (const step of [1, -1]) {
+      const resize = ([start, ...rest]: number[]) => [start + step, ...rest];
+      const saved = await change(stored, (node) => {
+        if (step === 1) node.insertColumnAt(1);
+        else node.deleteColumnAt(1);
+      });
+      expect(saved).toBe(
+        stored
+          .replace(first, row(resize(upper), 'th'))
+          .replace(second, row(resize(lower), 'td')),
+      );
+    }
+  });
+});
+
+it('keeps an excessive stored span until the table structure changes', async () => {
+  const stored = createTable(head.replace('<th>', '<th colspan="100">') + body);
+  expect(await saveAfterEdit(stored)).toBe(stored);
+});
+
+it('treats unit spans like ordinary cells for headings', async () => {
+  const unit = '<td rowspan="1" colspan="1">Lake</td>';
+  const saved = await saveAfterEdit(
+    createTable('<tbody><tr>' + unit + '</tr><tr><td>Como</td></tr></tbody>'),
+  );
+  expect(saved).toMatch(/<thead><tr><th[^>]*>Lake<\/th><\/tr><\/thead>/);
+});
+it('moves a simple heading on inserting above it after reopening', async () => {
+  const reopened = await saveAfterEdit(plain);
+  expect(await change(reopened, (table) => table.insertRowAt(0))).toBe(
+    createTable(
+      '<thead><tr><th></th></tr></thead><tbody><tr><td>Lake</td></tr><tr><td>Como</td></tr></tbody>',
+    ),
+  );
+});
+
+it('appends to the body when the source places the footer first', async () => {
+  const footer = '<tfoot><tr><td>Total</td></tr></tfoot>';
+  const stored = createTable(head + footer + body);
+  expect(await change(stored, (table) => table.addRowToBottom())).toBe(
+    stored.replace('</tbody>', '<tr><td></td></tr></tbody>'),
+  );
 });

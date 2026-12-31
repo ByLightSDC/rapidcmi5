@@ -225,3 +225,17 @@ describe('a note that is cited in a cell and below the table', () => {
     });
   });
 });
+
+it.each(['**b** x[^1]', '# **b** x[^1]', '**b** x[^1] and y[^2] again[^1]'])(
+  'keeps the Markdown beside citations in %s after an unrelated edit',
+  async (block) => {
+    const definitions = block.includes('[^2]')
+      ? '[^1]: North\n\n[^2]: South'
+      : '[^1]: North';
+    const slide = await open(block + '\n\nOther\n\n' + definitions);
+    await slide.type('Other');
+    const [first, edited, ...notes] = slide.save().split('\n').filter(Boolean);
+    expect([first, edited]).toEqual([block, 'Other!']);
+    expect(notes.sort()).toEqual(definitions.split('\n\n'));
+  },
+);

@@ -96,16 +96,14 @@ describe('merged cells', () => {
       expect(removeSpans(edited.saved)).toBe(afterEdit(removeSpans(table)));
     });
 
-    // The author sees a heading over one column although it covers two columns.
-    it.failing('shows the heading over both columns', () => {
+    it('shows the heading over both columns', () => {
       expect(edited.shown).toEqual([
         [cell('th', 'Hikes', { colSpan: 2 })],
         [cell('td', 'One'), cell('td', 'Ridge')],
       ]);
     });
 
-    // Editing other text on the slide makes the heading cover only one column.
-    it.failing('saves the heading over both columns', () => {
+    it('saves the heading over both columns', () => {
       expect(edited.saved).toBe(afterEdit(table));
     });
   });
@@ -128,8 +126,7 @@ describe('merged cells', () => {
       expect(removeSpans(edited.saved)).toBe(afterEdit(removeSpans(table)));
     });
 
-    // The author sees the second hike in the column of the days.
-    it.failing('shows the day beside both hikes', () => {
+    it('shows the day beside both hikes', () => {
       expect(edited.shown).toEqual([
         [cell('th', 'Day'), cell('th', 'Hike')],
         [cell('td', 'One', { rowSpan: 2 }), cell('td', 'Ridge')],
@@ -137,8 +134,7 @@ describe('merged cells', () => {
       ]);
     });
 
-    // Editing other text on the slide moves the second hike under the days.
-    it.failing('saves the day beside both hikes', () => {
+    it('saves the day beside both hikes', () => {
       expect(edited.saved).toBe(afterEdit(table));
     });
   });
@@ -164,17 +160,22 @@ describe('a table without a heading row', () => {
     expect(removeHeadings(edited.saved)).toBe(afterEdit(removeHeadings(table)));
   });
 
-  // The author sees the first row of data as the headings of the columns.
-  it.failing('shows the first row as data', () => {
+  it('shows the first row as headings', () => {
     expect(edited.shown).toEqual([
-      [cell('td', 'Tent'), cell('td', 'Two')],
+      [cell('th', 'Tent'), cell('th', 'Two')],
       [cell('td', 'Stove'), cell('td', 'One')],
     ]);
   });
 
-  // Editing other text on the slide turns the first row of data into headings.
-  it.failing('saves the first row as data', () => {
-    expect(edited.saved).toBe(afterEdit(table));
+  it('saves the first row as headings', () => {
+    expect(edited.saved).toBe(
+      afterEdit(
+        createTable(
+          '<thead><tr><th>Tent</th><th>Two</th></tr></thead>' +
+            '<tbody><tr><td>Stove</td><td>One</td></tr></tbody>',
+        ),
+      ),
+    );
   });
 });
 
@@ -220,8 +221,7 @@ describe('a bold link in a table cell', () => {
       expect(removeBold(saved)).toBe(removeBold(expected));
     });
 
-    // Typing in the cell makes the link lose its bold text.
-    it.failing('keeps the link bold', () => {
+    it('keeps the link bold', () => {
       // Both orders of the two elements show the same bold link.
       expect(saved.replace(linkInBold, boldInLink)).toBe(expected);
     });

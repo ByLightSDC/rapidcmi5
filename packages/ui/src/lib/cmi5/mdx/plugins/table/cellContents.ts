@@ -48,6 +48,9 @@ const cellElements = new Set(
   ).split(' '),
 );
 
+const isTablePart = (node: JsxElement) =>
+  /^(table|caption|thead|tbody|tfoot|tr|th|td)$/.test(node.name ?? '');
+
 const isMedia = (node: JsxElement) => /^(video|audio)$/.test(node.name ?? '');
 const isMediaFile = (node: JsxElement) =>
   /^(source|track)$/.test(node.name ?? '');
@@ -76,6 +79,16 @@ const isMediaAttribute = (
  * its names in small letters, and a browser uses the first of two with one name.
  */
 export const cellAttributes = (node: JsxElement): JsxAttribute[] => {
+  if (isTablePart(node)) {
+    return node.attributes.filter(
+      (attr) =>
+        attr.type === 'mdxJsxAttribute' &&
+        typeof attr.value === 'string' &&
+        /^(class|style|scope|rowspan|colspan|id|aria-label|data-[a-z-]+)$/.test(
+          attr.name,
+        ),
+    );
+  }
   if (node.name === 'img') {
     return node.attributes.filter((attribute) => !isEventAttribute(attribute));
   }
@@ -115,6 +128,11 @@ const isPlayable = (node: JsxElement) =>
 /** Whether a cell can hold the element, which for a file depends on its parent. */
 export const isCellElement = (node: JsxElement, parent?: Mdast.Nodes) =>
   (!!node.name && cellElements.has(node.name)) ||
+  (isTablePart(node) &&
+    (node.name !== 'table' ||
+      node.children.some(
+        (child) => isJsxElement(child) && isTablePart(child),
+      ))) ||
   isPlayable(node) ||
   (isMediaFile(node) &&
     hasFile(node) &&
@@ -273,6 +291,8 @@ function replaceNodes(
 /** Returns one entry for each line of text in the block. */
 function getLines(block: Mdast.RootContent): Mdast.PhrasingContent[][] {
   switch (block.type) {
+    case 'html':
+      return block.value.startsWith('<table') ? [[block]] : [];
     case 'list':
     case 'listItem':
     case 'blockquote':

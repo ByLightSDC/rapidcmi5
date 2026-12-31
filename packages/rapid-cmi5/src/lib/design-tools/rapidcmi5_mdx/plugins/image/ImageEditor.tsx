@@ -1,3 +1,4 @@
+import { useMediaPreview } from '../useMediaPreview';
 import React, { useEffect, useRef, useState } from 'react';
 
 import type { BaseSelection, LexicalEditor } from 'lexical';
@@ -104,15 +105,13 @@ function LazyImage({
   style?: React.CSSProperties;
   id?: string;
 }) {
-  const [url, setUrl] = useState<string>(src);
+  const [local, setLocal] = useState<{ src: string; url: string }>();
+  const isLocal = src.startsWith('./') || src.startsWith('../');
 
   const { getLocalFileBlobUrl } = useLessonAssets();
 
-  // if images are local, handle that situation
   useEffect(() => {
-    setUrl(src);
-
-    if (!src.startsWith('./') && !src.startsWith('../')) {
+    if (!isLocal) {
       return;
     }
 
@@ -125,9 +124,11 @@ function LazyImage({
         if (!blobUrl && attempt < 2) {
           retry = setTimeout(() => void loadImage(attempt + 1), 100);
         } else {
-          setUrl(blobUrl ?? '');
+          setLocal({ src, url: blobUrl ?? BROKEN_IMG_URI });
         }
       } catch (err) {
+        if (cancelled) return;
+        setLocal({ src, url: BROKEN_IMG_URI });
         debugLogError(`Could not load image ${err}`);
       }
     };
@@ -137,7 +138,10 @@ function LazyImage({
       cancelled = true;
       clearTimeout(retry);
     };
-  }, [src, getLocalFileBlobUrl]);
+  }, [src, isLocal, getLocalFileBlobUrl]);
+
+  const url = isLocal ? (local?.src === src ? local.url : undefined) : src;
+  if (!url) return null;
 
   return (
     <img
@@ -198,7 +202,13 @@ export function ImageEditor({
   const [hasToolFocus, setHasToolFocus] = React.useState(false);
   const activeEditorRef = React.useRef<LexicalEditor | null>(null);
   const [isResizing, setIsResizing] = React.useState<boolean>(false);
-  const [imageSource, setImageSource] = React.useState<string | null>(null);
+  const preview = useMediaPreview(
+    typeof src === 'string' && src && isSlideAddress(src, 'media')
+      ? src
+      : BROKEN_IMG_URI,
+    imagePreviewHandler,
+  );
+  const imageSource = preview === null ? BROKEN_IMG_URI : preview;
   const [isUrlShowing, setIsUrlShowing] = React.useState<boolean>(false);
   const anchorRef = useRef(null);
   const { generateId } = useTimeStampUUID();
@@ -425,41 +435,6 @@ export function ImageEditor({
   );
 
   useEffect(() => {
-    if (!isSlideAddress(src, 'media')) {
-      setImageSource(BROKEN_IMG_URI);
-      return;
-    }
-    if (!src || !imagePreviewHandler) {
-      setImageSource(src || BROKEN_IMG_URI);
-      return;
-    }
-
-    let current = true;
-    let objectUrl: string | undefined;
-    setImageSource(null);
-    const loadPreview = async () => {
-      const url = await imagePreviewHandler(src);
-      // The editor creates a new object URL only for local lesson paths.
-      if (src.startsWith('./') && url.startsWith('blob:')) {
-        if (!current) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        objectUrl = url;
-      }
-      if (current) setImageSource(url);
-    };
-    loadPreview().catch(() => {
-      if (current) setImageSource(BROKEN_IMG_URI);
-    });
-
-    return () => {
-      current = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [src, imagePreviewHandler]);
-
-  useEffect(() => {
     let isMounted = true;
     const unregister = mergeRegister(
       editor.registerUpdateListener(({ editorState }) => {
@@ -593,7 +568,7 @@ export function ImageEditor({
     }
   }, [viewMode]);
 
-  return imageSource !== null ? (
+  return imageSource !== undefined ? (
     <React.Suspense
       fallback={
         ImagePlaceholderComponent ? <ImagePlaceholderComponent /> : null

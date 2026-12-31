@@ -1,5 +1,6 @@
 import { tableDefaults } from '../../../../styles/theme/tables';
 import * as Mdast from 'mdast';
+import { hasImplicitHeading } from './tableGrid';
 import { TableNode, $isTableNode } from './TableNode';
 import { escapeCellBreaks } from '../html/attributeWhitespace';
 import { cellToHastOptions } from './cellContents';
@@ -45,7 +46,11 @@ const captionToHast = ({ style, children }: TableCaption): ElementContent => ({
  * Manually converts a Table Row Mdast node to a HAST <tr> element
  * preserving styles and structure.
  */
-function rowToHast(row: Mdast.TableRow, tagName: 'td' | 'th'): Element {
+function rowToHast(
+  row: Mdast.TableRow,
+  tagName: 'td' | 'th',
+  heading: boolean,
+): Element {
   return {
     type: 'element',
     tagName: 'tr',
@@ -56,7 +61,12 @@ function rowToHast(row: Mdast.TableRow, tagName: 'td' | 'th'): Element {
       const textAlign = (cell.data?.hProperties as any)?.['data-text-align'] as
         | string
         | undefined;
-      const properties: any = {};
+      const properties: Element['properties'] = {};
+      if (cell.data?.colSpan !== undefined)
+        properties['colSpan'] = cell.data.colSpan;
+      if (cell.data?.rowSpan !== undefined)
+        properties['rowSpan'] = cell.data.rowSpan;
+      if (cell.data?.scope) properties['scope'] = cell.data.scope;
 
       // Strip transparent background-color so it doesn't override CSS stripe rules in the player
       if (style) {
@@ -80,13 +90,13 @@ function rowToHast(row: Mdast.TableRow, tagName: 'td' | 'th'): Element {
         .join('; ');
 
       if (styleWithAlign) {
-        properties.style = styleWithAlign;
+        properties['style'] = styleWithAlign;
       }
 
       // 3. Create the TH/TD element
       return {
         type: 'element',
-        tagName: tagName,
+        tagName: heading ? 'th' : (cell.data?.tag ?? tagName),
         properties: properties,
         children: contentToHast(cell.children),
       };
@@ -100,6 +110,7 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
     visitLexicalNode({ actions, mdastParent, lexicalNode }) {
       const mdastNode = lexicalNode.getMdastNode();
       const rows = mdastNode.children;
+      const implicitHeading = hasImplicitHeading(rows);
 
       if (rows.length === 0) return;
 
@@ -110,31 +121,28 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
       const caption = mdastNode.data?.caption;
       if (caption) tableChildren.push(captionToHast(caption));
 
-      // 1. Handle Header (First Row)
-      if (rows.length > 0) {
-        const headerRow = rows[0];
-        const headerHast = rowToHast(headerRow, 'th');
-
-        tableChildren.push({
-          type: 'element',
-          tagName: 'thead',
-          properties: {},
-          children: [headerHast],
-        });
-      }
-
-      // 2. Handle Body (Remaining Rows)
-      if (rows.length > 1) {
-        const bodyRows = rows.slice(1);
-        const bodyHastChildren = bodyRows.map((row) => rowToHast(row, 'td'));
-
-        tableChildren.push({
-          type: 'element',
-          tagName: 'tbody',
-          properties: {},
-          children: bodyHastChildren,
-        });
-      }
+      let section: Element | undefined;
+      rows.forEach((row, index) => {
+        const heading = implicitHeading && index === 0;
+        const tagName = heading
+          ? 'thead'
+          : (row.data?.section ??
+            (index === 0 &&
+            !row.children.some((cell) => cell.data?.tag === 'td')
+              ? 'thead'
+              : 'tbody'));
+        if (
+          !section ||
+          section.tagName !== tagName ||
+          row.data?.startsSection
+        ) {
+          section = { type: 'element', tagName, properties: {}, children: [] };
+          tableChildren.push(section);
+        }
+        section.children.push(
+          rowToHast(row, tagName === 'thead' ? 'th' : 'td', heading),
+        );
+      });
 
       // 3. Build hProperties without contentWidth (don't put it on the <table> element)
       const hProps = { ...(mdastNode.data?.hProperties || {}) } as Record<

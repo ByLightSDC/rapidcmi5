@@ -455,87 +455,18 @@ function SlideEditor() {
     };
   }, [noteAuthorAction, uploadHandlers]);
 
-  // Preview handlers convert GitFS paths to blob URLs for browser display
-  const imagePreviewHandler = useCallback(
-    async (imageSrc: string) => {
-      if (!isFsLoaded || !currentRepoAccessObject) {
-        debugLogError('Cant return image');
-        debugLog('isFsLoaded', isFsLoaded);
-        debugLog('currentRepoAccessObject', currentRepoAccessObject);
-        return imageSrc;
-      }
+  const mediaPreviewHandler = useCallback(
+    async (source: string) => {
+      if (!source.startsWith('./')) return source;
+      if (!isFsLoaded || !currentRepoAccessObject) return '';
 
-      if (!imageSrc.startsWith('./')) {
-        debugLog('Cant return blob, check url', imageSrc);
-        return imageSrc;
-      }
-
-      const fullPath = `${currentAuPathSel}/${imageSrc.slice(2)}`;
-
+      const fullPath = `${currentAuPathSel}/${source.slice(2)}`;
       const blob = await handleBlobImageFile(
         currentRepoAccessObject,
         fullPath,
-        'image/*',
+        mediaType(source),
       );
-
-      if (blob) {
-        return URL.createObjectURL(blob);
-      }
-      debugLog('No blob found');
-      return imageSrc;
-    },
-    [
-      currentRepoAccessObject,
-      currentAuPathSel,
-      handleBlobImageFile,
-      isFsLoaded,
-    ],
-  );
-
-  const audioPreviewHandler = useCallback(
-    async (audioSrc: string) => {
-      if (!isFsLoaded || !currentRepoAccessObject) return audioSrc;
-
-      if (!audioSrc.startsWith('./')) return audioSrc;
-
-      const fullPath = `${currentAuPathSel}/${audioSrc.slice(2)}`;
-
-      const blob = await handleBlobImageFile(
-        currentRepoAccessObject,
-        fullPath,
-        'audio/mpeg',
-      );
-
-      if (blob) {
-        return URL.createObjectURL(blob);
-      }
-
-      return audioSrc;
-    },
-    [
-      currentRepoAccessObject,
-      currentAuPathSel,
-      handleBlobImageFile,
-      isFsLoaded,
-    ],
-  );
-
-  const videoPreviewHandler = useCallback(
-    async (videoSrc: string) => {
-      if (!isFsLoaded || !currentRepoAccessObject) return videoSrc;
-      if (!videoSrc.startsWith('./')) return videoSrc;
-
-      const fullPath = `${currentAuPathSel}/${videoSrc.slice(2)}`;
-      const blob = await handleBlobImageFile(
-        currentRepoAccessObject,
-        fullPath,
-        'video/*',
-      );
-
-      if (blob) {
-        return URL.createObjectURL(blob);
-      }
-      return videoSrc;
+      return blob ? URL.createObjectURL(blob) : '';
     },
     [
       currentAuPathSel,
@@ -601,15 +532,15 @@ function SlideEditor() {
       slideHistoryPlugin(),
       imagePlugin({
         imageUploadHandler: imageUploadHandler,
-        imagePreviewHandler: imagePreviewHandler,
+        imagePreviewHandler: mediaPreviewHandler,
       }),
       videoPlugin({
         videoUploadHandler: videoUploadHandler,
-        videoPreviewHandler: videoPreviewHandler,
+        videoPreviewHandler: mediaPreviewHandler,
       }),
       audioPlugin({
         audioUploadHandler: audioUploadHandler,
-        audioPreviewHandler: audioPreviewHandler,
+        audioPreviewHandler: mediaPreviewHandler,
       }),
       animationPlugin({
         initialAnimations: initialAnimationsForSlide,
@@ -691,12 +622,10 @@ function SlideEditor() {
       }),
     );
   }, [
+    mediaPreviewHandler,
     imageUploadHandler,
-    imagePreviewHandler,
     videoUploadHandler,
-    videoPreviewHandler,
     audioUploadHandler,
-    audioPreviewHandler,
     currentSlideIndex,
     initialAnimationsForSlide,
     getMarkdownCb,
@@ -1190,3 +1119,24 @@ function RC5VisualEditor() {
 }
 
 export default RC5VisualEditor;
+
+const mediaTypes = new Map([
+  ['svg', 'image/svg+xml'],
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+  ['vtt', 'text/vtt'],
+  ['mp3', 'audio/mpeg'],
+  ['wav', 'audio/wav'],
+  ['ogg', 'audio/ogg'],
+  ['m4a', 'audio/mp4'],
+  ['mp4', 'video/mp4'],
+  ['webm', 'video/webm'],
+]);
+
+function mediaType(source: string) {
+  const extension = source.slice(source.lastIndexOf('.') + 1).toLowerCase();
+  return mediaTypes.get(extension) ?? 'application/octet-stream';
+}

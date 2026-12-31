@@ -159,8 +159,6 @@ const canPlay = (media: Element) =>
 interface Options {
   /** Where the unreadable part sits when it is not the whole block. */
   within?: string;
-  /** The error that takes the slide out of the editor today. */
-  error?: string;
 }
 
 /** Opens a slide around the block, adds "!" at its end and reads the result. */
@@ -170,8 +168,7 @@ async function editAround(block: string, options: Options = {}) {
   const ref = editor.createRef<Editor.MDXEditorMethods>();
   const unexpected: string[] = [];
   const checkError = ({ error }: ErrorEvent) => {
-    const message = String(error);
-    if (message !== options.error) unexpected.push(message);
+    unexpected.push(String(error));
   };
   window.addEventListener('error', checkError);
   try {
@@ -349,14 +346,12 @@ const unreadableCaptions = [
     block: '<video src="./lake.mp4" data-caption-src={captions} />',
     shown: around,
     names: ['video'],
-    error: 'TypeError: source?.startsWith is not a function',
   },
   {
     name: 'audio with an expression as its transcript file',
     block: '<audio src="./lake.mp3" data-caption-src={captions} />',
     shown: around,
     names: ['audio'],
-    error: 'TypeError: captionSrc.startsWith is not a function',
   },
 ];
 
@@ -365,46 +360,43 @@ const unreadableTranscript =
 
 type Slide = Awaited<ReturnType<typeof editAround>>;
 
-// Each of these takes the whole slide out of the editor.
+// Invalid media addresses must not stop the surrounding text from opening.
 describe.each([
   {
     name: 'a video with an expression as its source',
     block: '<video src={clip} />',
     shown: around,
     names: ['video'],
-    error: 'TypeError: src.startsWith is not a function',
   },
   {
     name: 'audio in a sentence with an expression as its source',
     block: 'Before <audio src={song}>Fallback words</audio> after',
     shown: aroundAudio,
     names: ['audio'],
-    error: 'TypeError: src.startsWith is not a function',
   },
   ...unreadableCaptions,
   {
-    name: 'a table without rows',
-    block: '<table></table>',
-    shown: around,
-    names: ['table'],
-    error:
-      "TypeError: Cannot read properties of undefined (reading 'children')",
+    name: 'a video in a tip with an expression as its source',
+    block: tip('<video src={clip} />'),
+    within: tipBody,
+    shown: aroundLine,
+    names: ['video'],
   },
-])('$name', ({ block, shown, names, error }) => {
+])('$name', (example) => {
+  const { block, shown, names } = example;
   let slide: Slide;
   beforeAll(async () => {
-    slide = await editAround(block, { error });
+    const within = 'within' in example ? example.within : undefined;
+    slide = await editAround(block, { within });
   });
-  // The author can no longer see or edit the text around the block.
-  it.failing('leaves the surrounding text in the editor', () => {
+  it('leaves the surrounding text in the editor', () => {
     expect(slide.text).toMatch(shown);
   });
   // The author cannot save an edit of the slide together with the original block.
   it.failing('keeps the exact source of the block', () => {
     expect(slide.saved).toBe(frame(block) + '!');
   });
-  // The author is not told which block is broken or how to repair it.
-  it.failing('shows repair instructions in place of the block', () => {
+  it('shows repair instructions in place of the block', () => {
     expect(slide.message).toMatch(repairHelp(names));
   });
 });
@@ -412,12 +404,10 @@ describe.each([
 // The slide opens with each of these, but leaving the block and editing after it damages it.
 describe.each([
   {
-    name: 'a video in a tip with an expression as its source',
-    block: tip('<video src={clip} />'),
-    within: tipBody,
-    shown: aroundLine,
-    names: ['video'],
-    error: 'TypeError: src.startsWith is not a function',
+    name: 'a table without rows',
+    block: '<table></table>',
+    shown: around,
+    names: ['table'],
   },
   {
     name: 'a video in a table cell with an expression as its source',
@@ -425,8 +415,6 @@ describe.each([
     within: firstCell,
     shown: aroundCells,
     names: ['video'],
-    // A cell drops every video today. Once it keeps them, this one also crashes.
-    error: 'TypeError: src.startsWith is not a function',
   },
   {
     name: 'audio with an expression as its written transcript',
@@ -458,10 +446,10 @@ describe.each([
     shown: around,
     names: ['picture', 'image', 'link'],
   },
-])('$name', ({ block, within, shown, names, error }) => {
+])('$name', ({ block, within, shown, names }) => {
   let slide: Slide;
   beforeAll(async () => {
-    slide = await editAround(block, { within, error });
+    slide = await editAround(block, { within });
   });
   it('leaves the surrounding text in the editor', () => {
     expect(slide.text).toMatch(shown);
@@ -476,9 +464,8 @@ describe.each([
   });
 });
 
-// The slide cannot open with these today, so the check guards a repair that stops halfway.
-it.each(unreadableCaptions)('does not play $name', async ({ block, error }) => {
-  expect((await editAround(block, { error })).plays).toBe(false);
+it.each(unreadableCaptions)('does not play $name', async ({ block }) => {
+  expect((await editAround(block)).plays).toBe(false);
 });
 
 describe('playing audio with an expression as its written transcript', () => {

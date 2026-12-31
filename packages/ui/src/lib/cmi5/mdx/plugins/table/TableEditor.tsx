@@ -95,12 +95,12 @@ import {
 import { linkOnFill } from '../../../../styles/theme/adapters';
 import { ContentWidthEnum } from '@rapid-cmi5/cmi5-build-common';
 import { useCoursePresentation } from '../../contexts/PresentationContext';
-import { MdastCellSpanVisitor } from './MdastCellSpanVisitor';
 import {
   createHistory$,
   historyState$ as fieldHistoryState$,
 } from '../history/vars';
 import { tellSteps } from '../history/steps';
+import { hasImplicitHeading, tableGrid } from './tableGrid';
 import { TableNode } from './TableNode';
 
 import {
@@ -307,6 +307,20 @@ export const TableEditor: React.FC<TableEditorProps> = ({
   );
 
   const [readOnly, isPlayback] = useCellValues(readOnly$, editorInPlayback$);
+  const rows = mdastNode.children;
+  const implicitHeading = useMemo(() => hasImplicitHeading(rows), [rows]);
+  const grid = useMemo(() => tableGrid(rows), [rows]);
+  const displayToaster = useToaster();
+  const warned = useRef(false);
+  useEffect(() => {
+    if (mdastNode.data?.flattened && !warned.current && !readOnly) {
+      warned.current = true;
+      displayToaster({
+        message: 'Some table content was pasted as text. Check the cells.',
+        severity: 'info',
+      });
+    }
+  }, [displayToaster, mdastNode, readOnly]);
   const { rc5Theme } = useCoursePresentation();
 
   const resolvedThemeCSS = resolveLessonThemeCSS(rc5Theme);
@@ -346,7 +360,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
 
   const setActiveCellWithBoundaries = React.useCallback(
     (cell: [number, number] | null) => {
-      const colCount = lexicalTable.getColCount();
+      const rows = lexicalTable.getMdastNode().children;
 
       if (cell === null) {
         setActiveCell(null);
@@ -355,15 +369,19 @@ export const TableEditor: React.FC<TableEditorProps> = ({
       let [colIndex, rowIndex] = cell;
 
       // overflow columns
-      if (colIndex > colCount - 1) {
+      while (
+        rowIndex >= 0 &&
+        rowIndex < rows.length &&
+        colIndex >= rows[rowIndex].children.length
+      ) {
         colIndex = 0;
         rowIndex++;
       }
 
       // underflow columns
-      if (colIndex < 0) {
-        colIndex = colCount - 1;
+      while (colIndex < 0 && rowIndex > 0) {
         rowIndex -= 1;
+        colIndex = rows[rowIndex].children.length - 1;
       }
 
       if (rowIndex > lexicalTable.getRowCount() - 1) {
@@ -381,7 +399,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
         return;
       }
 
-      if (rowIndex < 0) {
+      if (rowIndex < 0 || colIndex < 0) {
         setActiveCell(null);
         parentEditor.update(() => {
           lexicalTable.getLatest().selectPrevious();
@@ -431,8 +449,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     (e: React.MouseEvent) => {
       e.preventDefault();
       updateTable(parentEditor, () => {
-        lexicalTable.addRowToBottom();
-        setActiveCell([0, lexicalTable.getRowCount()]);
+        setActiveCell([0, lexicalTable.addRowToBottom()]);
       });
     },
     [parentEditor, lexicalTable],
@@ -697,16 +714,13 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                   <colgroup>
                     {isReadOnly ? null : <col />}
 
-                    {Array.from(
-                      { length: mdastNode.children[0].children.length },
-                      (_, colIndex) => {
-                        const align = mdastNode.align ?? [];
-                        const currentColumnAlign = align[colIndex] ?? 'left';
-                        const className =
-                          AlignToTailwindClassMap[currentColumnAlign];
-                        return <col key={colIndex} className={className} />;
-                      },
-                    )}
+                    {Array.from({ length: grid.width }, (_, colIndex) => {
+                      const align = mdastNode.align ?? [];
+                      const currentColumnAlign = align[colIndex] ?? 'left';
+                      const className =
+                        AlignToTailwindClassMap[currentColumnAlign];
+                      return <col key={colIndex} className={className} />;
+                    })}
 
                     {isReadOnly ? null : <col />}
                   </colgroup>
@@ -715,27 +729,23 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                     <thead>
                       <tr>
                         <th className={styles['tableToolsColumn']}></th>
-                        {Array.from(
-                          { length: mdastNode.children[0].children.length },
-                          (_, colIndex) => {
-                            return (
-                              <th key={colIndex} data-col-trigger={colIndex}>
-                                <ColumnEditor
-                                  {...{
-                                    setActiveCellWithBoundaries,
-                                    parentEditor,
-                                    colIndex,
-                                    colCount:
-                                      mdastNode.children[0].children.length,
-                                    highlightedCoordinates,
-                                    lexicalTable,
-                                    align: (mdastNode.align ?? [])[colIndex],
-                                  }}
-                                />
-                              </th>
-                            );
-                          },
-                        )}
+                        {Array.from({ length: grid.width }, (_, colIndex) => {
+                          return (
+                            <th key={colIndex} data-col-trigger={colIndex}>
+                              <ColumnEditor
+                                {...{
+                                  setActiveCellWithBoundaries,
+                                  parentEditor,
+                                  colIndex,
+                                  colCount: grid.width,
+                                  highlightedCoordinates,
+                                  lexicalTable,
+                                  align: (mdastNode.align ?? [])[colIndex],
+                                }}
+                              />
+                            </th>
+                          );
+                        })}
 
                         <th
                           className={styles['tableToolsColumn']}
@@ -755,7 +765,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({
                   )}
 
                   <tbody>
-                    {mdastNode.children.map((row, rowIndex) => {
+                    {rows.map((row, rowIndex) => {
                       const CellElement = getCellType(rowIndex);
                       // Identify row edges for border application
                       const isFirstRow = rowIndex === 0;
@@ -854,7 +864,19 @@ export const TableEditor: React.FC<TableEditorProps> = ({
 
                             return (
                               <Cell
-                                align={mdastNode.align?.[colIndex]}
+                                cellData={
+                                  isFirstRow && implicitHeading
+                                    ? { ...mdastCell.data, tag: 'th' }
+                                    : mdastCell.data
+                                }
+                                rowSpan={
+                                  grid.positions[rowIndex][colIndex].height
+                                }
+                                align={
+                                  mdastNode.align?.[
+                                    grid.positions[rowIndex][colIndex].column
+                                  ]
+                                }
                                 textAlign={cellTextAlign}
                                 cellBackgroundColor={dynamicColor}
                                 perimeterStyle={perimeterStyle}
@@ -906,6 +928,8 @@ export const TableEditor: React.FC<TableEditorProps> = ({
 };
 
 export interface CellProps {
+  cellData?: Mdast.TableCellData;
+  rowSpan: number;
   cellBackgroundColor: string;
   perimeterStyle?: React.CSSProperties;
   parentEditor: LexicalEditor;
@@ -962,7 +986,7 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
   const currentColor = previewColor ?? props.cellBackgroundColor;
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
-  const CellElement = getCellType(props.rowIndex);
+  const CellElement = props.cellData?.tag ?? getCellType(props.rowIndex);
 
   // Changes the table and leaves the cursor in the cell. The Undo button listens to
   // the editor with the cursor, which does not hear of a step around the cell.
@@ -1047,6 +1071,9 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
 
   return (
     <CellElement
+      rowSpan={props.rowSpan > 1 ? props.rowSpan : undefined}
+      colSpan={props.cellData?.colSpan}
+      scope={props.cellData?.scope}
       ref={focusRef as any}
       className={className}
       data-active={isActive}
@@ -1159,7 +1186,7 @@ const CellEditor: React.FC<CellProps> = ({
             },
           ],
         },
-        visitors: [...importVisitors, MdastCellSpanVisitor],
+        visitors: importVisitors,
         jsxComponentDescriptors,
         directiveDescriptors,
         codeBlockEditorDescriptors,

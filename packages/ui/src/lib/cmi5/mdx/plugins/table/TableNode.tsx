@@ -12,7 +12,13 @@ import * as Mdast from 'mdast';
 import React from 'react';
 import { TableEditor } from './TableEditor';
 //import { TableCell, TableRow } from 'mdast-util-gfm-table/lib'
-import type { TableRow, TableCell } from 'mdast';
+import {
+  changeColumn,
+  changeRowSpans,
+  hasSimpleHeading,
+  tableGrid,
+} from './tableGrid';
+import { pasteTable } from './pasteTable';
 import { noop } from '@mdxeditor/editor';
 
 /**
@@ -47,15 +53,20 @@ function withTextAlign(
   return { ...cell, data: { ...cell.data, hProperties } };
 }
 
-const getColumnCells = (rows: Mdast.TableRow[], colIndex: number) =>
-  rows.flatMap(({ children }) => children[colIndex] ?? []);
+function columns(rows: Mdast.TableRow[]) {
+  const result: Mdast.TableCell[][] = [];
+  for (const row of tableGrid(rows).positions) {
+    for (const { cell, column } of row) (result[column] ??= []).push(cell);
+  }
+  return result;
+}
 
 /**
  * Returns the alignment of a column. The file holds it only as the alignment of
  * each cell, and a cell that is aligned to the left is an exception to it.
  */
-function getColumnAlign(rows: Mdast.TableRow[], colIndex: number) {
-  const [first, ...others] = getColumnCells(rows, colIndex)
+function getColumnAlign(cells: Mdast.TableCell[] = []) {
+  const [first, ...others] = cells
     .map(getTextAlign)
     .filter((align) => align !== 'left');
   return (first === 'center' || first === 'right') &&
@@ -69,8 +80,8 @@ function getColumnAlign(rows: Mdast.TableRow[], colIndex: number) {
  * one only if all of its cells share it, because it would cover other ones.
  */
 const getSharedAligns = (rows: Mdast.TableRow[]) =>
-  (rows[0]?.children ?? []).map((_, colIndex): Mdast.AlignType => {
-    const [first, ...others] = getColumnCells(rows, colIndex).map(getTextAlign);
+  columns(rows).map((cells): Mdast.AlignType => {
+    const [first, ...others] = cells.map(getTextAlign);
     return (first === 'left' || first === 'center' || first === 'right') &&
       others.every((align) => align === first)
       ? first
@@ -159,7 +170,7 @@ export class TableNode extends DecoratorNode<JSX.Element> {
    * Returns the number of columns in the table.
    */
   getColCount(): number {
-    return this.__mdastNode.children[0]?.children.length || 0;
+    return tableGrid(this.__mdastNode.children).width;
   }
 
   /**
@@ -243,15 +254,21 @@ export class TableNode extends DecoratorNode<JSX.Element> {
   ): void {
     const table = this.getWritable().__mdastNode;
     // Cells are on the left by default, so only a centred column needs it written.
+    const { positions } = tableGrid(table.children);
+    const logical =
+      onlyRow === undefined ? colIndex : positions[onlyRow][colIndex].column;
     const isWritten =
-      align !== 'left' || getColumnAlign(table.children, colIndex) === 'center';
+      align !== 'left' ||
+      getColumnAlign(columns(table.children)[logical]) === 'center';
     table.children = table.children.map((row, rowIndex) =>
       onlyRow !== undefined && onlyRow !== rowIndex
         ? row
         : {
             ...row,
             children: row.children.map((cell, index) =>
-              index === colIndex
+              (onlyRow === undefined
+                ? positions[rowIndex][index].column
+                : index) === colIndex
                 ? withTextAlign(cell, isWritten ? align : undefined)
                 : cell,
             ),
@@ -355,48 +372,54 @@ export class TableNode extends DecoratorNode<JSX.Element> {
   insertColumnAt(colIndex: number): void {
     const self = this.getWritable();
     const table = self.__mdastNode;
-    for (let rowIndex = 0; rowIndex < table.children.length; rowIndex++) {
-      const row = table.children[rowIndex];
-      const cells = row.children;
-      const cellsClone = Array.from(cells);
-      const rowClone = { ...row, children: cellsClone };
-      cellsClone.splice(colIndex, 0, structuredClone(EMPTY_CELL));
-      table.children[rowIndex] = rowClone;
-    }
+    changeColumn(table, colIndex, true);
     table.align = getSharedAligns(table.children);
   }
 
   deleteColumnAt(colIndex: number): void {
     const self = this.getWritable();
     const table = self.__mdastNode;
-    for (let rowIndex = 0; rowIndex < table.children.length; rowIndex++) {
-      const row = table.children[rowIndex];
-      const cells = row.children;
-      const cellsClone = Array.from(cells);
-      const rowClone = { ...row, children: cellsClone };
-      cellsClone.splice(colIndex, 1);
-      table.children[rowIndex] = rowClone;
-    }
+    changeColumn(table, colIndex, false);
     table.align = getSharedAligns(table.children);
   }
 
-  insertRowAt(y: number): void {
+  insertRowAt(y: number): number {
     const self = this.getWritable();
     const table = self.__mdastNode;
+    const byColumn = columns(table.children);
+    let end = table.children.length;
+    while (table.children[end - 1]?.data?.section === 'tfoot') end--;
+    y = Math.min(y, end);
+    const section =
+      table.children[y]?.data?.section === 'tfoot'
+        ? 'tbody'
+        : (table.children[y]?.data?.section ??
+          (table.children[0]?.data?.section ? 'tbody' : undefined));
     const newRow: Mdast.TableRow = {
+      data: section ? { section } : undefined,
       type: 'tableRow',
       children: Array.from({ length: this.getColCount() }, (_, colIndex) => {
         const cell = structuredClone(EMPTY_CELL);
         // A heading alone does not show how the author wants the rows below it.
         const align =
           table.children.length > 1
-            ? getColumnAlign(table.children, colIndex)
+            ? getColumnAlign(byColumn[colIndex])
             : undefined;
         return align ? withTextAlign(cell, align) : cell;
       }),
     };
+    // After reopening, the first row may carry the heading tags from our last save.
+    if (y === 0 && hasSimpleHeading(table.children)) {
+      const first = table.children[0];
+      if (first.data?.section === 'thead') first.data.section = 'tbody';
+      for (const cell of first.children) {
+        if (cell.data?.tag === 'th') cell.data.tag = 'td';
+      }
+    }
+    changeRowSpans(table, y, newRow);
     table.children.splice(y, 0, newRow);
     table.align = getSharedAligns(table.children);
+    return y;
   }
 
   deleteRowAt(rowIndex: number): void {
@@ -405,13 +428,14 @@ export class TableNode extends DecoratorNode<JSX.Element> {
       this.remove();
     } else {
       const table = this.getWritable().__mdastNode;
+      changeRowSpans(table, rowIndex);
       table.children.splice(rowIndex, 1);
       table.align = getSharedAligns(table.children);
     }
   }
 
-  addRowToBottom(): void {
-    this.insertRowAt(this.getRowCount());
+  addRowToBottom(): number {
+    return this.insertRowAt(this.getRowCount());
   }
 
   addColumnToRight(): void {
@@ -465,10 +489,11 @@ export function $isTableNode(
  */
 export function $createTableNode(mdastNode: Mdast.Table): TableNode {
   // Markdown aligns whole columns, but HTML and the player align each cell.
-  const children = mdastNode.children.map((row) => ({
+  const { positions } = tableGrid(mdastNode.children);
+  const children = mdastNode.children.map((row, y) => ({
     ...row,
     children: row.children.map((cell, colIndex) => {
-      const align = mdastNode.align?.[colIndex];
+      const align = mdastNode.align?.[positions[y][colIndex].column];
       return (align === 'center' || align === 'right') && !getTextAlign(cell)
         ? withTextAlign(cell, align)
         : cell;
@@ -493,37 +518,10 @@ export function $createTableNode(mdastNode: Mdast.Table): TableNode {
 export function $convertTableElement(
   element: HTMLElement,
 ): DOMConversionOutput {
-  const rows = element.querySelectorAll('tr');
-  // The editor cannot show a table without rows. Lexical would paste the caption
-  // of the table in its place, so nothing of the table is passed on.
-  if (rows.length === 0) return { node: null, after: () => [] };
-  const children = Array.from(rows).map((row) => {
-    return {
-      type: 'tableRow',
-      children: Array.from(row.querySelectorAll('td, th')).map((cell) => {
-        // map DOM styles to mdast data
-        const el = cell as HTMLElement;
-        const style = el.getAttribute('style');
-        const data = style ? { hProperties: { style } } : undefined;
-
-        return {
-          type: 'tableCell' as const,
-          children: [
-            {
-              type: 'text' as const,
-              value: cell.textContent ?? '',
-            },
-          ],
-          data: data,
-        } satisfies TableCell;
-      }),
-    } satisfies TableRow;
-  });
-
+  const table = pasteTable(element);
+  // Lexical would otherwise paste a caption as the entire table.
   return {
-    node: new TableNode({
-      type: 'table',
-      children,
-    }),
+    node: table.children.length ? $createTableNode(table) : null,
+    after: () => [],
   };
 }
