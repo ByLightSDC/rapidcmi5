@@ -80,6 +80,7 @@ import {
   OpenDialogsContext,
   useToaster,
   withLineFeeds,
+  withSavedHeader,
   WriteCheck,
   writeCheckPlugin,
 } from '@rapid-cmi5/ui';
@@ -245,6 +246,10 @@ function SlideEditor() {
   const hadScenarioRef = useRef(false);
   // A block can still show the text from before an Undo on the slide.
   const hasUndoneRef = useRef(false);
+  // The last save that wrote another header than the one it was given.
+  const rewritingSaveRef = useRef<{ before: string; saved: string } | null>(
+    null,
+  );
 
   const store = useStore<RootState>();
   const slideTitle = useSelector(openSlide)?.slideTitle ?? '';
@@ -360,18 +365,22 @@ function SlideEditor() {
   // A save can write out parts of the header, such as a repeated name. The slide
   // keeps the old header so that its selection stays, but in the source a later
   // note on the old header would not reach the file.
-  const showSavedHeader = useCallback((savedText: string) => {
-    const shownText = ref.current?.getMarkdown();
-    if (shownText === undefined) return;
-    const written = writeOutFrontmatter(shownText);
-    if (written === shownText || !differsOnlyInTargetKeys(savedText, written)) {
-      return;
+  const showSavedHeader = useCallback(() => {
+    const check = writeCheckRef.current;
+    const text = ref.current?.getMarkdown();
+    const save = rewritingSaveRef.current;
+    if (!save || text === undefined || !check?.isSourceOpen()) return;
+    const shownText = withSavedHeader(text, save.before, save.saved);
+    if (shownText === text) return;
+    // The header of a save is no edit, so it also counts as shown before.
+    if (shownTextRef.current !== null) {
+      shownTextRef.current = withSavedHeader(
+        shownTextRef.current,
+        save.before,
+        save.saved,
+      );
     }
-    // This is a load, so nothing counts as an edit before the next action.
-    shownTextRef.current = null;
-    hasReplacedTextRef.current = false;
-    hasUndoneRef.current = false;
-    ref.current?.setMarkdown(savedText);
+    check.showHeader(shownText);
   }, []);
 
   const onAnimationsChangeCb = useCallback(
@@ -915,8 +924,10 @@ function SlideEditor() {
         const shownText = ref.current.getMarkdown();
         // Replacing a slide just to refresh the header loses the selection
         // in the slide and in its fields. The source shows the saved header.
+        // A load while it is open takes away the cursor and the steps of Undo.
         const isOwnSave = () =>
-          (hasReplacedTextRef.current ||
+          (writeCheckRef.current?.isSourceOpen() ||
+            hasReplacedTextRef.current ||
             (!hasUndoneRef.current &&
               (differsOnlyInTargetKeys(content, shownText) ||
                 writeOutFrontmatter(shownText) === content))) &&
@@ -930,8 +941,17 @@ function SlideEditor() {
           shownTextRef.current = null;
           hasReplacedTextRef.current = false;
           hasUndoneRef.current = false;
-        } else if (shownTextRef.current !== null) {
-          shownTextRef.current = shownText;
+          rewritingSaveRef.current = null;
+        } else {
+          if (shownTextRef.current !== null) shownTextRef.current = shownText;
+          // Another key of an animation alone is nothing to show.
+          if (
+            content !== shownText &&
+            writeOutFrontmatter(shownText) !== shownText
+          ) {
+            rewritingSaveRef.current = { before: shownText, saved: content };
+            showSavedHeader();
+          }
         }
         if (isLoadNeeded) {
           debugLog(
@@ -1016,6 +1036,7 @@ function SlideEditor() {
     dispatch,
     followTeamScenario,
     getEditedText,
+    showSavedHeader,
     shownSlideMark,
     store,
   ]);

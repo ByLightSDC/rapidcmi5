@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { githubLight, githubDark } from '@uiw/codemirror-theme-github';
 import { useTheme } from '@mui/material';
 import { cmExtensions$ } from '.';
+import { savedHeaderExtension } from './savedHeader';
 import { sourceSetup, storedTextExtension } from './storedText';
 import { sourceView$ } from './vars';
 import {
@@ -50,6 +51,7 @@ export const SourceEditor = () => {
           // custom extensions should come first so that you can override the default extensions
           sourceSetup.of([...cmExtensions, ...COMMON_STATE_CONFIG_EXTENSIONS]),
           storedTextExtension,
+          savedHeaderExtension,
           themeCompartment.of(cmTheme), // Initialize with a theme
           EditorView.updateListener.of(({ state }) => {
             updateMarkdown(state.doc.toString());

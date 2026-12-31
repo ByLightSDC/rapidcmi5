@@ -44,7 +44,9 @@ const sourceLines = (page: Page) => page.locator('.cm-content .cm-line');
 /** Expects the source view to show the text that the file holds. */
 async function expectSourceOfFile(page: Page) {
   const file = await readProjectFile(page, slidePath(2));
-  await expect(sourceLines(page)).toHaveText((file ?? '').trim().split('\n'));
+  await expect(sourceLines(page)).toHaveText(
+    (file ?? '').trimEnd().split('\n'),
+  );
 }
 
 test('a save keeps the view at the line that was typed', async ({ page }) => {

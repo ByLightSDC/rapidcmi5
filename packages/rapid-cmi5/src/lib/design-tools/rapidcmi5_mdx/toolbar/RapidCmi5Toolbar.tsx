@@ -192,7 +192,7 @@ export const RapidCmi5Toolbar = ({
   onPlaybackChange?: (playing: boolean) => void;
   slideFieldsRef?: React.Ref<SlideFields>;
   /** Shows the header as the save wrote it, unless the text has a later edit. */
-  showSavedHeader?: (savedText: string) => void;
+  showSavedHeader?: () => void;
 }) => {
   const changeViewMode = usePublisher(viewMode$);
   const { askAboutUnsavedField, getMarkdownData, saveSlide } =
@@ -269,10 +269,10 @@ export const RapidCmi5Toolbar = ({
     }
   }, [content, editor, getMarkdownData]);
 
-  // This covers a save that runs while the source is open as well.
+  // The slide keeps its old header at a save, but the source has to show it.
   useEffect(() => {
-    if (viewMode === 'source') showSavedHeader?.(content);
-  }, [content, showSavedHeader, viewMode]);
+    if (viewMode === 'source') showSavedHeader?.();
+  }, [showSavedHeader, viewMode]);
 
   useTextFxRefresh();
   const panels = useWorkspacePanels();

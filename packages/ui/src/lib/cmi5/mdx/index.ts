@@ -39,6 +39,7 @@ export { mermaidErrorLocation } from './plugins/code/mermaidSource';
 export * from './plugins/code/vars';
 export * from './plugins/diff-source';
 export * from './plugins/diff-source/changedLines';
+export { withSavedHeader } from './plugins/diff-source/savedHeader';
 export * from './plugins/footnote';
 export * from './plugins/footnote/FootnoteDefinitionDescriptor';
 export * from './plugins/footnote/FootnoteDefinitionEditor';
