@@ -614,6 +614,25 @@ export function stateOf(entry: string | null | undefined) {
   return `is at ${gitBlobId(bytes).slice(0, 7)}`;
 }
 
+/**
+ * What is at a path, where the copy that a commit keeps beside the index is
+ * named by its files. Its bytes hold file times, which differ from run to run.
+ * Any copy that is damaged or holds other files keeps the id of its bytes.
+ */
+function stateAt(
+  path: string,
+  entry: string | null | undefined,
+  after: ProjectSnapshot,
+) {
+  if (!entry || !path.endsWith('/index.next')) return stateOf(entry);
+  const { entries, damage } = readGitIndex(
+    Uint8Array.from(atob(entry), (char) => char.charCodeAt(0)),
+  );
+  return !damage && indexText(entries) === indexText(after.index)
+    ? 'holds the index of the save'
+    : stateOf(entry);
+}
+
 function describeIndex(snapshot: ProjectSnapshot, path: string) {
   return snapshot.indexDamage ?? snapshot.index[path] ?? 'nothing';
 }
@@ -635,7 +654,7 @@ function entryDifference(
   expected: ProjectSnapshot,
 ): Problem {
   return {
-    subject: `${path} ${stateOf(actual.entries[path])}`,
+    subject: `${path} ${stateAt(path, actual.entries[path], expected)}`,
     text: `${path} is ${describeEntry(actual.entries[path])} instead of ${describeEntry(expected.entries[path])}`,
   };
 }
@@ -750,12 +769,16 @@ function changedPaths(
   return [...paths].sort();
 }
 
-function indexText(snapshot: ProjectSnapshot) {
-  return JSON.stringify(Object.entries(snapshot.index).sort());
+function indexText(index: ProjectSnapshot['index']) {
+  return JSON.stringify(Object.entries(index).sort());
 }
 
 function sameIndex(a: ProjectSnapshot, b: ProjectSnapshot) {
-  return !a.indexDamage && !b.indexDamage && indexText(a) === indexText(b);
+  return (
+    !a.indexDamage &&
+    !b.indexDamage &&
+    indexText(a.index) === indexText(b.index)
+  );
 }
 
 /**
@@ -1059,7 +1082,7 @@ export function untouchedProblems(
           snapshot.entries[path] !== before.entries[path],
       )
       .map((path) => ({
-        subject: `${path} ${stateOf(snapshot.entries[path])}`,
+        subject: `${path} ${stateAt(path, snapshot.entries[path], after)}`,
         text: `reopen ${i + 1} finds ${path} as ${describeEntry(snapshot.entries[path])} instead of ${describeEntry(before.entries[path])}`,
       })),
   );

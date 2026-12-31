@@ -69,6 +69,20 @@ it('writes what the next page reads', async () => {
   expect(next.store.getState().commonApp.themeColor).toBe('dark');
 });
 
+it('starts without the dialog of the last page', async () => {
+  const first = await openPage();
+  first.store.dispatch({ type: 'commonApp/setTheme', payload: 'dark' });
+  first.store.dispatch({
+    type: 'commonApp/setModal',
+    payload: { type: 'saveCourseFile', id: null, name: null },
+  });
+  await first.persistor.flush();
+
+  const { commonApp } = (await openPage()).store.getState();
+
+  expect(commonApp).toMatchObject({ themeColor: 'dark', modal: { type: '' } });
+});
+
 it('starts with its defaults when an entry is damaged', async () => {
   localStorage.setItem(settingsEntry, '{"commonApp":');
 
