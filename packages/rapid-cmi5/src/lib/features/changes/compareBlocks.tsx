@@ -95,7 +95,7 @@ function words(left: string, right: string, notes: Notes): Drawing | undefined {
       added = b.slice(j, y).join('');
     if (removed.trim() || added.trim())
       edits.push({ left: removed, right: added });
-    else if (removed.replace('\r', '') !== added.replace('\r', ''))
+    else if (removed.replaceAll('\r', '') !== added.replaceAll('\r', ''))
       notes.unseen = true;
     if (!removed && added.trimStart() !== added) {
       const spaces = added.slice(0, added.length - added.trimStart().length);
