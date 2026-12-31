@@ -612,7 +612,8 @@ test('bright terminal colours stay legible in light AI Tools', async ({
   for (const word of ['White', 'Yellow']) {
     const ink = output.locator('span').filter({ hasText: word }).first();
     await expect(ink).toBeVisible();
-    expect(await contrast(ink)).toBeGreaterThanOrEqual(4.5);
+    // The terminal corrects its colours a moment after it writes the text.
+    await expect.poll(() => contrast(ink)).toBeGreaterThanOrEqual(4.5);
   }
 });
 
