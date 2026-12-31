@@ -263,7 +263,20 @@ describe('the player in its frame', () => {
           auTitle: 'Lakes',
           scoredActivityCount: 1,
           gradePercent: 90,
-          activities: [],
+          activities: [
+            {
+              id: 'lake',
+              slideLabel: 'Slide 1',
+              title: 'Slide 1',
+              scoreLabel: '90%',
+            },
+            {
+              id: 'river',
+              slideLabel: 'Slide 2',
+              title: 'Rivers',
+              scoreLabel: '90%',
+            },
+          ],
         }),
       ),
     );
@@ -275,6 +288,9 @@ describe('the player in its frame', () => {
       </Provider>,
     );
     const result = screen.getByRole('dialog');
+    expect(within(result).getByText('Lesson passed')).toBeTruthy();
+    expect(within(result).getAllByText('Slide 1')).toHaveLength(1);
+    expect(within(result).getByText('Rivers')).toBeTruthy();
     await visit.step(() => fireEvent.keyDown(result, { key: 'Escape' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(activeTabSel(store.getState())).toBe(slide);
@@ -285,7 +301,7 @@ describe('the player in its frame', () => {
     expect(button('Slide 2, passed')).toBeTruthy();
     expect(
       screen
-        .getByRole('progressbar', { name: 'Slide progress' })
+        .getByRole('progressbar', { name: 'Lesson progress' })
         .getAttribute('aria-valuenow'),
     ).toBe('13');
   });
@@ -316,7 +332,7 @@ describe('the player in its frame', () => {
     expect(button('Slide 2, Reading left')).toBeTruthy();
     expect(button('Slide 3, completed')).toBeTruthy();
     expect(button('Slide 4')).toBeTruthy();
-    await click('Course summary');
+    await click('Lesson summary');
     const summary = within(main()).getByRole('list', {
       name: 'Slide progress',
     });
@@ -352,8 +368,8 @@ describe('the player in its frame', () => {
   });
 
   it('shows the exit page as the main landmark with the focus', async () => {
-    button('Course summary').focus();
-    await click('Course summary');
+    button('Lesson summary').focus();
+    await click('Lesson summary');
     await visit.wait(focusDelayMs);
     expect(main().id).toBe('main-content');
     expect(main().contains(screen.getByTestId('player-exit-slide'))).toBe(true);
@@ -416,7 +432,7 @@ describe('the player in a narrow window', () => {
     isCompact = true;
     openPlayer();
     await openUnit();
-    for (const name of ['Slide 2', 'Course summary']) {
+    for (const name of ['Slide 2', 'Lesson summary']) {
       await click('Course navigation');
       await click(name);
       await visit.wait(1000);
@@ -513,6 +529,7 @@ describe('the save status in the frame', () => {
 
     expect(region()).toBe(before);
     expect(region().textContent).toBe(notSaved);
+    expect(getComputedStyle(region()).position).toBe('absolute');
     expect(screen.getByTestId('player-exit-slide').textContent).toContain(
       'Your latest lesson progress could not be confirmed.',
     );

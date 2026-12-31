@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   auDisplayInitializedSel,
@@ -27,14 +20,7 @@ import { useCMI5Session } from '../hooks/useCMI5Session';
 import { useOverrideConfigs } from '../hooks/useOverrideConfig';
 import { logger, refreshLoggingConfig } from '../debug';
 import { useAuContent } from '../hooks/useAuContent';
-import {
-  Alert,
-  AlertTitle,
-  Box,
-  CircularProgress,
-  Stack,
-  Typography,
-} from '@mui/material';
+
 import {
   ActivityCacheGetState,
   ActivityCacheSetState,
@@ -48,7 +34,7 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import MenuLayout from '../components/Menu/MenuLayout';
 import LabSettingsNotice from '../components/LabSettingsNotice';
-import SlowConnectionNotice from '../components/SlowConnectionNotice';
+import { LaunchScreen } from '../components/LaunchScreen';
 
 import { ButtonInfoField, modal, setModal } from '@rapid-cmi5/ui';
 import CourseModals, {
@@ -56,11 +42,10 @@ import CourseModals, {
   classPromptModalId,
 } from '../components/CourseModals';
 import { debugLogError } from '../debug';
-import { productTokens, config } from '@rapid-cmi5/ui';
+import { config } from '@rapid-cmi5/ui';
 import { useActivitySession } from '../hooks/useActivitySession';
 import { handleActivityScoring } from '../utils/LmsStatementManager';
 import { debugLog } from '@rapid-cmi5/ui';
-import { createPortal } from 'react-dom';
 
 /**
  * Context for Building CMI5 Course
@@ -109,7 +94,6 @@ function AuManager() {
     };
   }, []);
   const [auManagerState, setAuManagerState] = useState(AuManagerState.waiting);
-  const [portalTarget, setPortalTarget] = useState<any>(null);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [cmi5ReadyAttempts, setCmi5ReadyAttempts] = useState(0);
 
@@ -272,34 +256,6 @@ function AuManager() {
   };
 
   //#endregion
-
-  const getReadyDisplay = useCallback(() => {
-    if (auManagerState === AuManagerState.error) {
-      // The toolbar is not always on the page, so the error does not depend on it.
-      return (
-        <Alert severity="error" sx={{ alignSelf: 'flex-start', margin: 2 }}>
-          <AlertTitle>{loadingMessage}</AlertTitle>
-        </Alert>
-      );
-    }
-    if (auManagerState !== AuManagerState.ready) {
-      if (portalTarget) {
-        return createPortal(
-          <Stack direction="row" sx={{ padding: 1, width: '70%' }}>
-            <CircularProgress size={productTokens.font.size.s} />
-            <Typography color="text.primary" sx={{ marginLeft: 1 }}>
-              {auManagerState + loadingMessage}
-            </Typography>
-            <Box sx={{ minWidth: (theme) => theme.spacing(6) }} />
-          </Stack>,
-          portalTarget, // Render the children into the portalTarget DOM node
-        );
-      } else {
-        return null;
-      }
-    }
-    return null;
-  }, [auManagerState, loadingMessage, portalTarget]);
 
   const shouldRequireClassId = auJson.promptClassId
     ? auJson.promptClassId
@@ -547,23 +503,6 @@ function AuManager() {
 
   const hasFailed = auManagerState === AuManagerState.error;
 
-  /**
-   * Find toolbar div to port the loading status into
-   * Retrieved with imageId
-   * The toolbar cannot mount after an error, so the search ends there
-   */
-  useEffect(() => {
-    if (hasFailed) return;
-    const interval = setInterval(() => {
-      const el = document.getElementById('error-portal');
-      if (el) {
-        setPortalTarget(el);
-        clearInterval(interval);
-      }
-    }, 50);
-    return () => clearInterval(interval);
-  }, [hasFailed]);
-
   // Everything that writes progress runs inside the lesson: the dwell and scroll timers,
   // the activities, the media events and the exit slide. The lesson waits for the
   // connection, so a connection that fails leaves nothing behind that can write.
@@ -589,19 +528,13 @@ function AuManager() {
       }}
     >
       <>
-        {getReadyDisplay()}
         {usingDefaults &&
           canShowLesson &&
           (auHasScenario || auHasTeamScenario) && <LabSettingsNotice />}
         {!hasFailed && <CourseModals onClassScenarios={acceptClassScenarios} />}
         {canShowLesson && <MenuLayout />}
-        {!canShowLesson && !hasFailed && (
-          <Box>
-            <Typography color="textPrimary">Authenticating...</Typography>
-            <SlowConnectionNotice>
-              close this unit and launch it again from the LMS
-            </SlowConnectionNotice>
-          </Box>
+        {!canShowLesson && (
+          <LaunchScreen error={hasFailed ? loadingMessage : undefined} />
         )}
       </>
     </AuManagerContext.Provider>

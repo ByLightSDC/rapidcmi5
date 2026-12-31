@@ -177,6 +177,48 @@ function RC5Player() {
     });
     return () => observer.disconnect();
   }, [activeTab, page?.slideTitle]);
+
+  // The Markdown editor owns the wrappers. Only overflowing tables need a
+  // keyboard stop, and a change of reading size can change which ones do.
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const area =
+          target instanceof HTMLTableElement ? target.parentElement : target;
+        if (!area) continue;
+        if (area.scrollWidth > area.clientWidth) {
+          area.setAttribute('role', 'region');
+          area.setAttribute('aria-label', 'Scrollable table');
+          area.setAttribute('tabindex', '0');
+        } else {
+          area.removeAttribute('role');
+          area.removeAttribute('aria-label');
+          area.removeAttribute('tabindex');
+        }
+      }
+    });
+    const observeTables = () => {
+      sizes.disconnect();
+      main
+        .querySelectorAll(
+          '.mdxeditor-root-contenteditable div > table:not([data-editing])',
+        )
+        .forEach((table) => {
+          if (table.parentElement) sizes.observe(table.parentElement);
+          sizes.observe(table);
+        });
+    };
+    const changes = new MutationObserver(observeTables);
+    changes.observe(main, { childList: true, subtree: true });
+    observeTables();
+    return () => {
+      changes.disconnect();
+      sizes.disconnect();
+    };
+  }, [activeTab]);
+
   // marks the end of the slide; seeing it credits a slide without activities
   const slideEndRef = useRef<HTMLDivElement>(null);
   useSlideEngagement(activeTab, slideData, slideEndRef);

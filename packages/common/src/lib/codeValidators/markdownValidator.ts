@@ -67,7 +67,7 @@ function parseMarkdown(content: string) {
  * A directive body is a fenced code block (or, for legacy content, a bare
  * paragraph) holding JSON. `ok: false` means there was nothing parseable.
  */
-function getDirectiveJson(
+export function getDirectiveJson(
   node: ContainerDirective,
 ): { ok: true; value: unknown } | { ok: false } {
   const firstChild = node.children[0];

@@ -1,6 +1,8 @@
 import {
   type ActivityScore,
   type CourseAU,
+  type CTFContent,
+  CTFContentSchema,
   QuestionGrading,
   QuestionResponse,
   QuizCompletionEnum,
@@ -16,6 +18,7 @@ import {
   createStoreClient,
 } from '../delivery/testSupport/fakeStore';
 import { setCourseAUProgress } from '../redux/auReducer';
+import { dismissResult } from '../redux/progressNotificationReducer';
 import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
@@ -35,12 +38,25 @@ jest.mock('@rapid-cmi5/ui', () => ({
   ctfReducer: (state = {}) => state,
 }));
 
+// Jest replaces the Markdown parser. Supply the schema-checked flags at its boundary.
+jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
+  ...jest.requireActual('@rapid-cmi5/cmi5-build-common'),
+  getValidDirectiveMap: (content: string) => ({
+    quiz: [],
+    ctf: JSON.parse(content),
+    codeRunner: [],
+    consoles: [],
+    scenario: [],
+  }),
+}));
+
 type MoveOn = NonNullable<CourseAU['moveOn']>;
 type Kind = 'quiz' | 'ctf' | 'codeRunner';
 interface Activity {
   id: string;
   kind: Kind;
   needs: QuizCompletionEnum;
+  flag?: CTFContent;
 }
 /** The activities of each slide by the name of the slide. */
 type Lesson = Record<string, Activity[]>;
@@ -142,6 +158,7 @@ function startLearner(
       slides: slides.map((name) => ({
         slideTitle: name,
         filepath: pathOf(name),
+        content: JSON.stringify(next[name].flatMap(({ flag }) => flag ?? [])),
       })),
     };
   };
@@ -189,7 +206,8 @@ function startLearner(
       const blank = beginCourseAUProgress({ auJson: unit });
       slides.forEach((name, slideIndex) => {
         const slideGuid = pathOf(name);
-        for (const { id, kind, needs } of lesson[name]) {
+        for (const { id, kind, needs, flag } of lesson[name]) {
+          if (flag) continue;
           const type = slideTypes[kind];
           blank.slideActivitiesMeta[slideGuid][id] = {
             type,
@@ -224,14 +242,15 @@ function startLearner(
       );
       await clock.settle();
     },
-    /** Submits an attempt with this many of the four questions right. */
+    /** Flags receive the same typed text for every prompt. Other activities use the requested number right. */
     answer: async (id: string, right: number) => {
-      const { kind, needs, slideGuid, index } = find(id);
+      const { kind, needs, slideGuid, index, flag } = find(id);
       const content = { cmi5QuizId: id, title: 'Water' };
       const activityData = {
         activityType: labels[kind],
         activityContent:
-          kind === 'codeRunner'
+          flag ??
+          (kind === 'codeRunner'
             ? content
             : {
                 ...content,
@@ -246,9 +265,10 @@ function startLearner(
                     grading: QuestionGrading.Exact,
                   },
                 })),
-              },
-        scoreData:
-          kind === 'codeRunner'
+              }),
+        scoreData: flag
+          ? { allAnswers: flag.questions.map(() => 'Nile') }
+          : kind === 'codeRunner'
             ? { isSuccess: right === 4 }
             : { allAnswers: [0, 1, 2, 3].map((n) => (n < right ? 1 : 5)) },
       } as ActivityScore;
@@ -300,6 +320,121 @@ function startLearner(
 
 let learner: ReturnType<typeof startLearner>;
 afterEach(() => learner.end());
+
+describe('flag credit with a blank answer key', () => {
+  function flags(keys: string, passingScore = 70, needs = Passed): Activity {
+    const flag = CTFContentSchema.parse({
+      cmi5QuizId: 'flags',
+      passingScore,
+      completionRequired: needs,
+      questions: Array.from(keys, (key, index) => ({
+        cmi5QuestionId: `question-${index}`,
+        question: 'Name a river',
+        type: 'freeResponse',
+        typeAttributes: {
+          correctAnswer: key === '+' ? 'Nile' : '',
+          grading: key === '?' ? 'none' : 'exact',
+        },
+      })),
+    });
+    return { ...activity('flags', 'ctf', needs), flag };
+  }
+
+  const passes = (sent: string[]) =>
+    sent.filter((verb) =>
+      /^(slidePassing|unit auPassed|unit passed)/.test(verb),
+    );
+
+  // Each plus is a reachable key. A minus is blank and a question mark is ungraded.
+  it.each([
+    ['nine of ten', flags('+++++++++-'), 90, false],
+    ['attempted', flags('-', 70, Attempted), 0, false],
+    ['completed', flags('-', 70, QuizCompletionEnum.Completed), 0, false],
+    ['ungraded blank', flags('+?', 100), 100, false],
+    ['exactly at the threshold', flags('+++++++---'), 70, false],
+    ['one below the threshold', flags('+++++++---', 71), 70, true],
+    ['all blank', flags('--'), 0, true],
+    ['no graded questions', flags('??', 100), 100, false],
+    ['rounded to the threshold', flags('++-', 67), 67, false],
+    ['a zero threshold', flags('-', 0), 0, false],
+    [
+      'both completion and pass required',
+      flags('+-', 50, QuizCompletionEnum.CompletedAndPassed),
+      50,
+      false,
+    ],
+  ] as const)(
+    'checks viewing and submission for %s',
+    async (_, flag, score, omitted) => {
+      learner = startLearner({ lake: [flag] });
+      await learner.open();
+      await learner.read('lake');
+      const viewing = passes(learner.sent());
+      await learner.answer('flags', 0);
+      const submission = passes(learner.sent());
+      expect(learner.saved('flags').score).toBe(score);
+      expect({ viewing, submission }).toEqual({
+        viewing: omitted
+          ? ['slidePassing', 'unit auPassed', 'unit passed']
+          : [],
+        submission: omitted
+          ? []
+          : ['slidePassing', `unit auPassed ${score}`, `unit passed ${score}`],
+      });
+    },
+  );
+  it('does not let an omitted attempt dilute a quiz pass', async () => {
+    learner = startLearner({ lake: [flags('-'), lake] }, { masteryScore: 0.8 });
+    await learner.open();
+    await learner.read('lake');
+    await learner.answer('flags', 0);
+    await learner.answer('lake', 4);
+    expect(store.getState().progressNotification.unitResult).toMatchObject({
+      gradePercent: 100,
+      scoredActivityCount: 1,
+    });
+    expect(passes(learner.sent())).toEqual([
+      'slidePassing',
+      'unit auPassed 100',
+      'unit passed 100',
+    ]);
+  });
+
+  it('reports no made-up score for an omitted flag alone with mastery', async () => {
+    learner = startLearner({ lake: [flags('-')] }, { masteryScore: 0.8 });
+    await learner.open();
+    await learner.read('lake');
+    const viewing = learner
+      .sent()
+      .filter((verb) => !/^(SlideViewed|slideEvent)$/.test(verb));
+    await learner.answer('flags', 0);
+    const submission = learner.sent();
+    expect({ viewing, submission }).toEqual({
+      viewing: [
+        'progress 100',
+        'slideCompleted',
+        'slidePassing',
+        'unit auPassed',
+        'unit completed',
+      ],
+      submission: ['activityCompleted', 'activityFailed 0'],
+    });
+  });
+
+  it('keeps an earlier pass in the average when a flag is now omitted', async () => {
+    learner = startLearner(
+      { lake: [flags('+++-'), lake] },
+      { masteryScore: 0.8 },
+    );
+    await learner.open();
+    await learner.answer('flags', 0);
+    learner.publish({ lake: [flags('----'), lake] });
+    await learner.open();
+    await learner.read('lake');
+    await learner.answer('lake', 4);
+    expect(learner.results()).toEqual(['unit passed 88']);
+  });
+});
 
 describe('an activity that has to be passed in an unfinished unit', () => {
   const kinds: Array<[string, Kind, number, number]> = [
@@ -406,6 +541,55 @@ describe('an activity that has to be passed in an unfinished unit', () => {
       score: 25,
     });
     expect(learner.results()).toEqual([]);
+  });
+
+  it('saves a late grade without showing it on the next slide', async () => {
+    learner = startLearner({ lake: [lake], shore: [] });
+    await learner.open();
+    const before = store.getState().progressNotification.toastQueue.length;
+    const grading = learner.answer('lake', 4);
+    store.dispatch(setActiveTab(1));
+    await grading;
+    expect(learner.saved('lake')).toMatchObject({ activity: true, score: 100 });
+    expect(store.getState().progressNotification.toastQueue).toHaveLength(
+      before,
+    );
+  });
+
+  it('does not show a late result after the learner starts again', async () => {
+    learner = startLearner({ lake: [lake], shore: [] });
+    await learner.open();
+    const grading = learner.answer('lake', 4);
+    const key = getActivityStatusKey(pathOf('lake'), 'lake');
+    store.dispatch(dismissResult(key));
+    await grading;
+    expect(learner.saved('lake')).toMatchObject({ activity: true, score: 100 });
+    expect(
+      store
+        .getState()
+        .progressNotification.toastQueue.some(
+          ({ toast }) => toast.activityKey === key,
+        ),
+    ).toBe(false);
+  });
+
+  it('keeps a pending result when another activity starts again', async () => {
+    learner = startLearner({ lake: [lake, river] });
+    await learner.open();
+    const before = store.getState().progressNotification.nextToastId;
+    const grading = learner.answer('lake', 4);
+    store.dispatch(
+      dismissResult(getActivityStatusKey(pathOf('lake'), 'river')),
+    );
+    await grading;
+    expect(store.getState().progressNotification.toastQueue).toContainEqual(
+      expect.objectContaining({
+        id: before,
+        toast: expect.objectContaining({
+          message: expect.stringContaining('Quiz passed'),
+        }),
+      }),
+    );
   });
 
   it('tells the learner that the earlier pass still counts', async () => {

@@ -256,6 +256,7 @@ export function AuQuiz({
   };
 
   const reviewAnswers = () => {
+    auProps.dismissResult?.();
     moveFocus();
     setShowQuestion(true);
     setShowScore(false);
@@ -278,6 +279,7 @@ export function AuQuiz({
 
   /** The learner empties the quiz, which replaces what is stored. */
   const startAgain = () => {
+    auProps.dismissResult?.();
     moveFocus();
     readyToPersist.current = !isReading.current;
     setKeepsStored(false);
@@ -512,7 +514,7 @@ export function AuQuiz({
                       )}
                       {isSubmitted ? (
                         <ToolbarButton
-                          label="Retake"
+                          label="Try again"
                           Icon={RotateCcw}
                           variant="contained"
                           onClick={startAgain}
@@ -568,6 +570,7 @@ export function AuQuiz({
                   <QuizScore quiz={content} score={score} />
 
                   <Stack
+                    data-result-actions=""
                     direction="row"
                     flexWrap="wrap"
                     gap={1}
@@ -582,7 +585,7 @@ export function AuQuiz({
                       Review answers
                     </ToolbarButton>
                     <ToolbarButton
-                      label="Retry quiz"
+                      label="Try again"
                       variant="contained"
                       Icon={RotateCcw}
                       onClick={startAgain}

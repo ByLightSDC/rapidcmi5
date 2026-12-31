@@ -48,7 +48,7 @@ export default function UnitResultDialog() {
             aria-hidden
             sx={{ color: passed ? 'success.main' : 'primary.main' }}
           />
-          {passed ? 'Unit passed' : 'Unit complete'}
+          {passed ? 'Lesson passed' : 'Lesson complete'}
         </Stack>
       }
       buttons={['Keep reviewing', 'Continue to exit']}
@@ -128,7 +128,7 @@ export default function UnitResultDialog() {
                     color="text.primary"
                     sx={{ flexGrow: 1 }}
                   >
-                    {activity.title}
+                    {activity.title !== activity.slideLabel && activity.title}
                   </Typography>
                   <Typography
                     variant="body2"

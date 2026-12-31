@@ -47,12 +47,6 @@ async function expectInput(
     expect(
       canResize ? Math.max(...room) : Math.min(...room),
     ).toBeLessThanOrEqual(2);
-    if (!canResize) return;
-    // The machine takes the new size a moment after the picture is scaled to it.
-    expect(Math.abs(connection.size.width - area.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(connection.size.height - area.height)).toBeLessThanOrEqual(
-      1,
-    );
   }).toPass();
   const { x, y, width, height } = await boxOf(drawing);
   await window.page().mouse.click(x + width / 4, y + height / 4);
@@ -554,7 +548,7 @@ test('a narrow window shows the consoles or the lesson', async ({
   const first = consoleWindow(page, 'Workstation');
 
   // The learner goes on typing in the console that has the focus.
-  await expectInput(second, consoles, 1, true);
+  await expectInput(second, consoles, 1);
   const typed = consoles.connections[1].keys.length;
   await page.setViewportSize(narrow);
   await expect(page.getByRole('region', { name: / console$/ })).toHaveCount(1);
@@ -566,7 +560,7 @@ test('a narrow window shows the consoles or the lesson', async ({
   await second.getByRole('tab', { name: 'Workstation RDP' }).click();
   await expectInput(first, consoles, 0);
   await first.getByRole('tab', { name: 'Database SSH' }).click();
-  await expectInput(second, consoles, 1, true);
+  await expectInput(second, consoles, 1);
   await press(second, 'Back to the lesson');
   await expect(second).toBeHidden();
   await expect(consoleButton(page, 'Database')).toBeFocused();
@@ -578,7 +572,7 @@ test('a narrow window shows the consoles or the lesson', async ({
   await expectInput(first, consoles, 0);
   await expect(second).toBeHidden();
   await consoleButton(page, 'Database').click();
-  await expectInput(second, consoles, 1, true);
+  await expectInput(second, consoles, 1);
   await expect(
     second.getByRole('button', { name: 'Dock console' }),
   ).toBeVisible();

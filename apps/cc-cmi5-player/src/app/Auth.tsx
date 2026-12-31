@@ -1,83 +1,86 @@
-import React, { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   auConfigInitializedSel,
-  auJsonSel,
   setIsDisplayInitialized,
 } from './redux/auReducer';
-import { config, debugLog, ModalDialog } from '@rapid-cmi5/ui';
-import { authToken, KeycloakUi } from '@rapid-cmi5/keycloak';
+import { config, ModalDialog } from '@rapid-cmi5/ui';
+import { authError, authToken, KeycloakUi } from '@rapid-cmi5/keycloak';
 import { queryHooksConfig } from '@rapid-cmi5/range-data-access';
-import { logger } from './debug';
+import { TeamSignIn } from './components/LaunchScreen';
 
-/* eslint-disable-next-line */
-export interface AuthProps {
-  children?: JSX.Element;
-}
+const signInLimitMs = 15_000;
 
-/**
- * Component waits for configuration to be initialized
- * If SSO is enabled, turns on the KeyCloak component
- * Stores token in query config
- * @param props
- * @returns
- */
-export default function Auth(props: AuthProps) {
+export default function Auth({ children }: { children?: JSX.Element }) {
   const token = useSelector(authToken);
-
-  const isConfigInitialized = useSelector(auConfigInitializedSel);
+  const error = useSelector(authError);
+  const initialized = useSelector(auConfigInitializedSel);
   const dispatch = useDispatch();
+  const [timedOut, setTimedOut] = useState(false);
+  // The sign-in client removes the return parameters as it starts.
+  const [returning] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).has('state'),
+  );
+  const team = initialized && config.CMI5_SSO_ENABLED;
+  const configured =
+    config.KEYCLOAK_URL &&
+    config.KEYCLOAK_REALM &&
+    config.KEYCLOAK_CLIENT_ID &&
+    config.KEYCLOAK_SCOPE;
+  const failed =
+    timedOut || !configured || (!token && (error.error || error.id));
+  const signIn = !team
+    ? undefined
+    : failed
+      ? 'failed'
+      : !token
+        ? 'pending'
+        : undefined;
 
-  const shouldDisplayKeyCloak = useMemo(() => {
-    return Boolean(
-      isConfigInitialized &&
-        config.CMI5_SSO_ENABLED &&
-        config.KEYCLOAK_URL &&
-        config.KEYCLOAK_REALM &&
-        config.KEYCLOAK_CLIENT_ID &&
-        config.KEYCLOAK_SCOPE,
-    );
-  }, [isConfigInitialized]);
+  useEffect(() => {
+    if (signIn !== 'pending') return;
+    const timer = setTimeout(() => {
+      // A pending navigation can replace this page even after its client
+      // unmounts. Leave requests on the return page to finish normally.
+      if (!returning) window.stop();
+      setTimedOut(true);
+    }, signInLimitMs);
+    return () => clearTimeout(timer);
+  }, [returning, signIn]);
 
-  const authorNoAuth = useMemo(() => {
-    logger.debug('check auth config', config, 'auth');
+  useEffect(() => {
+    if (team && error.error) console.warn('Team sign-in failed', error.error);
+  }, [team, error.error]);
 
-    if (shouldDisplayKeyCloak) {
-      logger.debug('starting Keycloak', undefined, 'auth');
-      return (
+  useEffect(() => {
+    if (team && !failed && token) {
+      queryHooksConfig.headers.Authorization = token;
+      dispatch(setIsDisplayInitialized(true));
+    }
+  }, [team, failed, token, dispatch]);
+
+  // Sign-in starts after the lesson has connected. Keep that session mounted
+  // while the sign-in client starts, finishes or reaches its deadline.
+  return (
+    <TeamSignIn.Provider value={signIn}>
+      {children}
+      {team && !failed && (
         <KeycloakUi
           url={config.KEYCLOAK_URL}
           realm={config.KEYCLOAK_REALM}
           clientId={config.KEYCLOAK_CLIENT_ID}
           scope={config.KEYCLOAK_SCOPE}
-          renderError={(message) => (
-            <ModalDialog
-              dialogProps={{ open: true }}
-              message={message}
-              title="Login Error"
-            />
-          )}
-        >
-          {props.children}
-        </KeycloakUi>
-      );
-    }
-
-    return <div>{props.children}</div>;
-  }, [props.children, shouldDisplayKeyCloak]);
-
-  //set query to use sso token
-  //only if AU is configured for team exercise
-  useEffect(() => {
-    //REF debug logger.debug('auth token', token, 'auth');
-    if (config.CMI5_SSO_ENABLED) {
-      if (token) {
-        queryHooksConfig.headers.Authorization = token;
-        dispatch(setIsDisplayInitialized(true));
-      }
-    }
-  }, [token, dispatch, isConfigInitialized]);
-
-  //sso is non blocking in this app
-  return authorNoAuth;
+          renderError={() =>
+            token && (
+              <ModalDialog
+                dialogProps={{ open: true }}
+                message="Reopen the lesson from your learning platform to sign in again. If this continues, contact your instructor."
+                title="We couldn’t renew your sign-in"
+              />
+            )
+          }
+        />
+      )}
+    </TeamSignIn.Provider>
+  );
 }

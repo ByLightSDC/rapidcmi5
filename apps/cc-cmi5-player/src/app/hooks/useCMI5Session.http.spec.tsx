@@ -207,7 +207,7 @@ describe('starting a lab', () => {
     await start();
 
     expect(lab()).toMatchObject({
-      rangeDataError: `Error initializing scenarios Retrying... 1/${numRetries}`,
+      rangeDataError: `The lab didn’t start. Trying again… 1/${numRetries}`,
       isRangeDataRetryPending: true,
       scenarioAccessIssue: undefined,
     });
@@ -246,11 +246,7 @@ describe('starting a lab', () => {
     answers.POST = json(409, { message: 'No lab is free' });
     await start();
 
-    await waitFor(() =>
-      expect(lab().rangeDataError).toBe(
-        'Maximum attempts reached. No lab is free',
-      ),
-    );
+    await waitFor(() => expect(lab().rangeDataError).toBe('No lab is free'));
     expect(waits).toHaveLength(numRetries);
     expect(requests).toHaveLength(numRetries + 1);
     unmount();

@@ -67,7 +67,7 @@ test.describe('on a touch screen', () => {
     await tap(page, 'Course navigation');
     await expect(page.getByTestId('player-slide-tab-0')).toBeVisible();
     await expectTouchTargets(page);
-    await tap(page, 'Course summary');
+    await tap(page, 'Lesson summary');
     await expect(page.getByTestId('player-exit-slide')).toBeVisible();
     await expectTouchTargets(page);
   });
@@ -96,7 +96,7 @@ Two.
       page.getByRole('tab', { name: 'A', exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Score Answer' }),
+      page.getByRole('button', { name: 'Check answer' }),
     ).toBeVisible();
     await expect(page.getByTestId('code-editor-frame')).toBeVisible();
     await expectTouchTargets(page);

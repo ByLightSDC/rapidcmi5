@@ -5,6 +5,34 @@ import type {
 
 import type { CourseAUProgress } from '../types/CourseAUProgress';
 
+import { readActivityId } from './ActivityStatusKey';
+
+// The omission belongs only to the metadata parsed for this visit.
+export const omittedActivities = new WeakMap<
+  CourseAUProgress['slideActivitiesMeta'][string],
+  Set<string>
+>();
+
+// Omitted activities can still be handed in. Keep their attempts in the record,
+// but only a pass belongs in the lesson score and its breakdown.
+export function countedActivities(unit: CourseAUProgress) {
+  return Object.entries(unit.progress.activityStatus).filter(
+    ([key, status]) => {
+      if (!status.completed) return false;
+      if (status.passed) return true;
+      const activities = unit.slideActivitiesMeta[status.slideGuid];
+      const skipped = omittedActivities.get(activities);
+      if (!skipped) return true;
+      const id = readActivityId(key, status.slideGuid);
+      return (
+        id === undefined ||
+        !skipped.has(id) ||
+        Object.prototype.hasOwnProperty.call(activities, id)
+      );
+    },
+  );
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return Number.isFinite(value);
 }

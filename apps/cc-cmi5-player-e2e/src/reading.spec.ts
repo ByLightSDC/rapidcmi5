@@ -132,27 +132,27 @@ test('summary links reopen a slide and keep the exit action separate', async ({
 }) => {
   await openLesson(reading);
   const nav = page.getByRole('navigation', { name: 'Slides' });
-  await expect(nav.getByRole('button', { name: 'Exit course' })).toBeVisible();
-  await nav.getByRole('button', { name: 'Course summary' }).click();
+  await expect(nav.getByRole('button', { name: 'Exit lesson' })).toBeVisible();
+  await nav.getByRole('button', { name: 'Lesson summary' }).click();
   const summary = page.getByRole('main');
   await expect(summary).toBeFocused();
   await expect(
     summary.getByRole('heading', { name: 'Lesson summary' }),
   ).toBeVisible();
   await expect(
-    summary.getByRole('button', { name: 'Exit Course' }),
+    summary.getByRole('button', { name: 'Exit lesson' }),
   ).toBeVisible();
   await expect(
-    summary.getByRole('button', { name: 'Exit Course' }),
+    summary.getByRole('button', { name: 'Exit lesson' }),
   ).toHaveClass(/MuiButton-outlined/);
   await expect(summary.getByRole('heading')).toHaveCSS('font-size', '40px');
   await summary.getByRole('button', { name: /Slide 2/ }).press('Enter');
   await expect(
     summary.getByRole('heading', { name: 'Second slide' }),
   ).toBeVisible();
-  await nav.getByRole('button', { name: 'Exit course' }).click();
+  await nav.getByRole('button', { name: 'Exit lesson' }).click();
   await expect(
-    summary.getByRole('button', { name: 'Exit Course' }),
+    summary.getByRole('button', { name: 'Exit lesson' }),
   ).toBeFocused();
 });
 
@@ -316,7 +316,7 @@ test('at four times zoom the exit actions leave the focused summary link in view
   await page.setViewportSize({ width: 320, height: 240 });
   await openLesson(reading);
   await page.getByRole('button', { name: 'Course navigation' }).click();
-  await page.getByRole('button', { name: 'Course summary' }).click();
+  await page.getByRole('button', { name: 'Lesson summary' }).click();
   const summary = page.getByTestId('player-exit-slide');
   await expect(page.getByRole('main')).toBeFocused();
   const last = summary.getByRole('list').getByRole('button').last();
@@ -337,4 +337,72 @@ test('at four times zoom the exit actions leave the focused summary link in view
       }),
     )
     .toBe(true);
+});
+
+test('a wide table scrolls inside the reading column at both text sizes', async ({
+  page,
+  openLesson,
+}) => {
+  const columns = Array.from(
+    { length: 12 },
+    (_, i) => 'Observation ' + (i + 1),
+  );
+  const row = (values: string[]) => '| ' + values.join(' | ') + ' |';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLesson({
+    ...reading,
+    text: [
+      row(columns),
+      row(columns.map(() => '---')),
+      row(columns.map(() => 'Downstream')),
+    ].join('\n'),
+  });
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader')).toHaveCount(12);
+  const area = page.getByRole('region', { name: 'Scrollable table' });
+  await expect(area).toBeVisible();
+  await page.getByRole('main').focus();
+  await page.keyboard.press('Tab');
+  await expect(area).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect
+    .poll(() => area.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  const checkWidth = async (width: number) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await table.evaluate((element) => {
+      const wrapper = element.parentElement;
+      if (!wrapper) throw new Error('The table needs a scroll area.');
+      wrapper.scrollLeft = wrapper.scrollWidth;
+      const value = element.querySelector('td p')?.firstChild;
+      if (!value) throw new Error('The data row is missing.');
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      return {
+        lines: new Set(
+          Array.from(range.getClientRects(), (rect) => Math.round(rect.top)),
+        ).size,
+        scroll: wrapper.scrollLeft,
+        narrowest: Math.min(
+          ...Array.from(
+            element.querySelectorAll('th,td'),
+            (cell) => cell.clientWidth,
+          ),
+        ),
+        documentWidth: document.documentElement.scrollWidth,
+      };
+    });
+    expect(bounds.scroll).toBeGreaterThan(0);
+    expect(bounds.narrowest).toBeGreaterThan(75);
+    expect(bounds.lines).toBe(1);
+    expect(bounds.documentWidth).toBeLessThanOrEqual(width);
+  };
+  await checkWidth(1440);
+  await checkWidth(390);
+  await page.getByRole('button', { name: 'Reading settings' }).click();
+  await page.getByRole('button', { name: 'Large' }).click();
+  await page.keyboard.press('Escape');
+  await checkWidth(390);
+  await checkWidth(1440);
 });

@@ -3,6 +3,8 @@
 import z from 'zod/v4';
 import { BaseActivitySchema } from './baseActivity';
 
+export const defaultCodeDescription = '';
+
 export const CodeRunnerContentSchema = BaseActivitySchema.extend({
   title: z.string(),
   description: z.string(),

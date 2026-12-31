@@ -126,6 +126,13 @@ describe('CourseAUProgressHelpers', () => {
     jest.clearAllMocks();
   });
 
+  it('uses the packaged lesson name when the title is missing', () => {
+    const unit = initializeCourseAUProgress({
+      auJson: { ...courseWithDuplicateQuizIds(), title: undefined },
+    });
+    expect(unit.courseStructure.auTitle).toBe('quiz-au');
+  });
+
   it('creates independent statuses when different slides reuse an activity ID', () => {
     const progress = initializeCourseAUProgress({
       auJson: courseWithDuplicateQuizIds(),

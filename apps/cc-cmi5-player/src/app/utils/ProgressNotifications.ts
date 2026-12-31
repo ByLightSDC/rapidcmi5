@@ -11,7 +11,7 @@ import type {
 } from '../types/CourseAUProgress';
 import type { AuProgressSnapshot } from './AuProgressTransition';
 import type { GradeActivityResult } from './gradeActivity';
-import { readPassedScore } from './PassedScore';
+import { countedActivities, readPassedScore } from './PassedScore';
 import { calculateScorePercentage } from './ScoreUtils';
 
 type ActivityTitles = {
@@ -133,11 +133,9 @@ function buildUnitBreakdown(courseAUProgress: CourseAUProgress): {
   scoredActivityCount: number;
 } {
   const { slides } = courseAUProgress.courseStructure;
-  const completedActivities = Object.entries(
-    courseAUProgress.progress.activityStatus,
-  )
-    .filter(([, status]) => status.completed)
-    .sort(([, a], [, b]) => a.slideIndex - b.slideIndex);
+  const completedActivities = countedActivities(courseAUProgress).sort(
+    ([, a], [, b]) => a.slideIndex - b.slideIndex,
+  );
   let scoredActivityCount = 0;
 
   const activities = completedActivities.map(([id, status]) => {

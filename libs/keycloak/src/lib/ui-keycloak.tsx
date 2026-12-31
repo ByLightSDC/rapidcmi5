@@ -11,7 +11,7 @@ import {
 } from './reducer';
 
 import { Login } from './login';
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useLayoutEffect, useRef } from 'react';
 
 /* eslint-disable-next-line */
 export interface KeycloakUiProps {
@@ -26,7 +26,15 @@ export interface KeycloakUiProps {
 
 export function KeycloakUi(props: KeycloakUiProps) {
   const dispatch = useDispatch();
-  const { children = <></> } = props;
+  const { children } = props;
+  // A reply can arrive after the player has stopped waiting for this client.
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
 
   // This will keep keycloak from regenerating over and over again
   const keycloakRef = useRef<Keycloak | null>(null);
@@ -43,6 +51,7 @@ export function KeycloakUi(props: KeycloakUiProps) {
   (window as any).keycloak = keycloak;
 
   const onKeycloakEvent = (event: unknown, error: unknown) => {
+    if (!active.current) return;
     if (error) {
       const errorDetailDecoded = decodeURIComponent(
         (error as AuthClientError).error_description?.replace(/\+/g, '%20'),
@@ -76,7 +85,7 @@ export function KeycloakUi(props: KeycloakUiProps) {
   };
 
   const onKeycloakTokensUpdate = (tokens: any) => {
-    if (!tokens?.token) return;
+    if (!active.current || !tokens?.token) return;
 
     if (typeof tokens.idToken === 'undefined') {
       dispatch(

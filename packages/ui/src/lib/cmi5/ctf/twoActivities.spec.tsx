@@ -159,8 +159,9 @@ function activity(title: string) {
   if (!box) throw new Error(`The activity ${title} is not on the page.`);
   const queries = within(box);
   const field = () =>
-    queries.getByPlaceholderText<HTMLTextAreaElement>('Type Here');
-  const press = (name: string) => fireEvent.click(queries.getByText(name));
+    queries.getByPlaceholderText<HTMLTextAreaElement>('Your answer');
+  const press = (name: string) =>
+    fireEvent.click(queries.getByText(name, { selector: 'button, button *' }));
   return {
     ...queries,
     field,
@@ -170,7 +171,7 @@ function activity(title: string) {
 }
 
 const steps = {
-  'Score Answer': (title: string) => activity(title).press('Score Answer'),
+  'Check answer': (title: string) => activity(title).press('Check answer'),
   Enter: (title: string) => {
     const field = activity(title).field();
     act(() => field.focus());
@@ -211,8 +212,8 @@ describe.each<Layout>(['one slide', 'two tabs'])(
   'two CTF activities on %s',
   (layout) => {
     it.each<[keyof typeof steps, string, string]>([
-      ['Score Answer', 'bravo', 'Right'],
-      ['Score Answer', 'alpha', 'Wrong'],
+      ['Check answer', 'bravo', 'Right'],
+      ['Check answer', 'alpha', 'Wrong'],
       ['Enter', 'bravo', 'Right'],
       ['Enter', 'alpha', 'Wrong'],
     ])(
@@ -227,8 +228,8 @@ describe.each<Layout>(['one slide', 'two tabs'])(
           1,
         );
         expect(activity('Second').queryByText(grade)).not.toBeNull();
-        expect(activity('Second').queryByText('1/2')).not.toBeNull();
-        expectUntouched('First', '0/1');
+        expect(activity('Second').queryByText('1 of 2 checked')).not.toBeNull();
+        expectUntouched('First', '0 of 1 checked');
       },
     );
 
@@ -250,17 +251,17 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       renderBoth(layout, { submitScore });
 
       activity('Second').type('bravo');
-      activity('Second').press('Score Answer');
+      activity('Second').press('Check answer');
       activity('Second').type('wrong');
-      activity('Second').press('Score Answer');
+      activity('Second').press('Check answer');
       activity('First').type('alpha');
-      activity('First').press('Score Answer');
+      activity('First').press('Check answer');
 
       expect(activity('First').queryByText('Pass')).not.toBeNull();
       expect(activity('Second').queryByText('Fail')).not.toBeNull();
 
-      activity('First').press('Submit Score');
-      activity('Second').press('Submit Score');
+      activity('First').press('Hand in');
+      activity('Second').press('Hand in');
 
       expect(submitScore.mock.calls).toEqual([
         [
@@ -324,7 +325,7 @@ describe.each<Layout>(['one slide', 'two tabs'])(
         renderBoth(layout);
         act(() => jest.runOnlyPendingTimers());
 
-        activity('Second').press('Reset All');
+        activity('Second').press('Reset all');
         expect(document.activeElement).toBe(activity('Second').field());
 
         activity('Second').press('Second question 2');
@@ -380,7 +381,9 @@ describe.each<Layout>(['one slide', 'two tabs'])(
           openTab(title === 'First' ? 'One' : 'Two');
         }
         await userEvent.click(
-          activity(title).getByText('Answer', { selector: 'label' }),
+          activity(title).getByText(`${title} question 1`, {
+            selector: 'label',
+          }),
         );
         expect(document.activeElement).toBe(activity(title).field());
       }
@@ -405,16 +408,16 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       await settle();
 
       activity('First').type('alpha');
-      activity('First').press('Score Answer');
-      activity('First').press('Submit Score');
+      activity('First').press('Check answer');
+      activity('First').press('Hand in');
 
       const button = (name: string) =>
         activity('Second').getByRole<HTMLButtonElement>('button', {
           name,
           hidden: true,
         });
-      expect(button('Score Answer').disabled).toBe(true);
-      expect(button('Submit Score').disabled).toBe(true);
+      expect(button('Check answer').disabled).toBe(true);
+      expect(button('Hand in').disabled).toBe(true);
 
       slide.unmount();
       expect(progress[id]).toMatchObject(attempt);
@@ -424,7 +427,7 @@ describe.each<Layout>(['one slide', 'two tabs'])(
 
       expect(activity('First').field().value).toBe('alpha');
       expect(activity('First').queryByText('Pass')).not.toBeNull();
-      expect(button('Submit Score').disabled).toBe(true);
+      expect(button('Hand in').disabled).toBe(true);
       expect(progress[id]).toMatchObject(attempt);
       expect(answers).toEqual({ [id]: { allAnswers: ['alpha'] } });
     });
@@ -448,9 +451,9 @@ describe.each<Layout>(['one slide', 'two tabs'])(
 
         for (const answer of given) {
           activity(title).type(answer);
-          activity(title).press('Score Answer');
+          activity(title).press('Check answer');
         }
-        activity(title).press('Submit Score');
+        activity(title).press('Hand in');
         slide.unmount();
         expect(progress['first']).toMatchObject(attempt);
 
@@ -462,9 +465,9 @@ describe.each<Layout>(['one slide', 'two tabs'])(
         expect(progress['first']).toMatchObject(attempt);
         expect(answers).toEqual({ first: { allAnswers: given } });
 
-        activity('Second').press('Reset All');
-        expectUntouched('First', '0/1');
-        expectUntouched('Second', '0/2');
+        activity('Second').press('Reset all');
+        expectUntouched('First', '0 of 1 checked');
+        expectUntouched('Second', '0 of 2 checked');
       },
     );
   },
@@ -494,7 +497,7 @@ describe('one CTF activity in a lesson', () => {
       one.auProps,
     );
     answerBy('Enter', 'Lesson one', 'alpha');
-    activity('Lesson one').press('Submit Score');
+    activity('Lesson one').press('Hand in');
     const attempt = one.progress['flag'];
     expect(attempt).toMatchObject({ answers: { 0: 'alpha' }, score: 100 });
 
@@ -502,9 +505,9 @@ describe('one CTF activity in a lesson', () => {
       ctf('Lesson two', ['bravo'], 'flag'),
       other.auProps,
     );
-    expectUntouched('Lesson two', '0/1');
+    expectUntouched('Lesson two', '0 of 1 checked');
     answerBy('Enter', 'Lesson two', 'wrong');
-    activity('Lesson two').press('Submit Score');
+    activity('Lesson two').press('Hand in');
 
     expect(activity('Lesson one').field().value).toBe('alpha');
     expect(activity('Lesson one').queryByText('Pass')).not.toBeNull();
@@ -524,15 +527,15 @@ describe('one CTF activity in a lesson', () => {
       learningRecord().auProps,
     );
     answerBy('Enter', 'Lesson one', 'alpha');
-    activity('Lesson one').press('Submit Score');
+    activity('Lesson one').press('Hand in');
     lesson.unmount();
 
     await open(ctf('Lesson two', ['bravo'], ''), learningRecord().auProps);
 
-    expectUntouched('Lesson two', '0/1');
+    expectUntouched('Lesson two', '0 of 1 checked');
   });
 
-  it.each<keyof typeof steps>(['Enter', 'Score Answer'])(
+  it.each<keyof typeof steps>(['Enter', 'Check answer'])(
     'goes to question two by %s when a finished attempt is tried again',
     async (step) => {
       const { progress, auProps } = learningRecord();
@@ -541,12 +544,12 @@ describe('one CTF activity in a lesson', () => {
       activity('Again').press('Again question 2');
       answerBy(step, 'Again', 'bravo');
       answerBy(step, 'Again', 'alpha');
-      activity('Again').press('Submit Score');
+      activity('Again').press('Hand in');
       slide.unmount();
 
       await open(content, auProps);
       expect(activity('Again').queryByText('Pass')).not.toBeNull();
-      activity('Again').press('Reset All');
+      activity('Again').press('Reset all');
       answerBy(step, 'Again', 'alpha');
 
       expect(
@@ -621,7 +624,7 @@ describe('a page that changes while it is open', () => {
 
   const solve = (title: string) => {
     activity(title).type('alpha');
-    activity(title).press('Score Answer');
+    activity(title).press('Check answer');
   };
 
   const blank = {
@@ -651,20 +654,20 @@ describe('a page that changes while it is open', () => {
       await one.answerReads(null);
       solve('Lesson one');
       if (given === 'a submitted answer') {
-        activity('Lesson one').press('Submit Score');
+        activity('Lesson one').press('Hand in');
       }
 
       view.rerender(
         page(newStore(), two.auProps, [ctf('Lesson two', ['bravo'], 'flag')]),
       );
       await settle();
-      expectUntouched('Lesson two', '0/1');
+      expectUntouched('Lesson two', '0 of 1 checked');
       expect(two.writes).toEqual([]);
 
       await two.answerReads(saved);
       const submit = activity('Lesson two').getByRole<HTMLButtonElement>(
         'button',
-        { name: 'Submit Score' },
+        { name: 'Hand in' },
       );
       expect(submit.disabled).toBe(true);
       expect(activity('Lesson two').field().value).toBe(saved ? 'draft' : '');
@@ -771,10 +774,11 @@ describe('a page that changes while it is open', () => {
         act(() => jest.runOnlyPendingTimers());
       };
 
-      it.each([`${used} question 2`, 'Score Answer'])(
+      it.each([`${used} question 2`, 'Check answer'])(
         `keeps the focus in the ${used} after a click on %s`,
         (name) => {
           open('first');
+          if (name === 'Check answer') activity(used).type('wrong');
 
           click(name);
 
@@ -782,13 +786,13 @@ describe('a page that changes while it is open', () => {
         },
       );
 
-      it.each([`${used} question 1`, 'Reset All'])(
+      it.each([`${used} question 1`, 'Reset all'])(
         `keeps the focus in the ${used} when %s leaves a right answer`,
         (name) => {
           open('first');
           click(`${used} question 2`);
           activity(used).type(used === 'First' ? 'delta' : 'charlie');
-          click('Score Answer');
+          click('Check answer');
           click(`${used} question 2`);
           // A right answer is closed, so it cannot take the focus.
           expect(activity(used).field().disabled).toBe(true);
@@ -802,6 +806,7 @@ describe('a page that changes while it is open', () => {
 
     it('leaves the focus in the copy that goes to the next question', () => {
       open('first');
+      activity('First').type('wrong');
       act(() => activity('First').field().focus());
 
       fireEvent.keyDown(activity('First').field(), {
@@ -841,7 +846,7 @@ describe('a page that changes while it is open', () => {
       const view = render(page(store, auProps, [contents[0]]));
       await record.answerReads(null);
       solve('First');
-      activity('First').press('Submit Score');
+      activity('First').press('Hand in');
       record.writes.length = 0;
       const show = (count: number) =>
         view.rerender(page(store, auProps, contents.slice(0, count)));

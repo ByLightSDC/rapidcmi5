@@ -31,7 +31,7 @@ const quizSlide = (page: Page) => page.getByTestId('player-slide-tab-0');
 async function submit(page: Page, answer: string) {
   await field(page).fill(answer);
   await button(page, 'Submit').click();
-  await expect(button(page, 'Retry quiz')).toBeVisible();
+  await expect(button(page, 'Try again')).toBeVisible();
 }
 
 /** What the LMS holds for the quiz of the lesson. */
@@ -68,11 +68,11 @@ test('a quiz stays passed after a lower retake and a reload', async ({
   await submit(page, 'Como');
   await expect(quizSlide(page)).toHaveAccessibleName(/passed/i);
   await expect.poll(saved).toEqual({ passed: true, score: 100 });
-  const progress = page.getByRole('progressbar', { name: 'Slide progress' });
+  const progress = page.getByRole('progressbar', { name: 'Lesson progress' });
   const earned = await progress.getAttribute('aria-valuenow');
   expect(Number(earned)).toBeGreaterThan(0);
 
-  await button(page, 'Retry quiz').click();
+  await button(page, 'Try again').click();
   await submit(page, 'Garda');
   await expect.poll(saved).toEqual({ passed: true, score: 0 });
   await expect(page.getByText('Your earlier pass still counts')).toBeVisible();
@@ -183,10 +183,10 @@ test('pagehide during Exit sends the end once while a quiz save is still open', 
     Boolean(request.postData()?.includes('Como')),
   );
   try {
-    await button(page, 'Course summary').click();
+    await button(page, 'Lesson summary').click();
     await answer;
     const exit = page.getByTestId('player-exit-slide');
-    await exit.getByRole('button', { name: 'Exit Course' }).click();
+    await exit.getByRole('button', { name: 'Exit lesson' }).click();
     await expect(
       exit.getByRole('button', { name: 'Continue lesson' }),
     ).toBeHidden();
@@ -225,4 +225,81 @@ test('reloading a failed diagram restores a saved draft on the unfinished slide'
   await page.reload();
   await expect(page.locator('[data-mermaid-status="rendered"]')).toBeVisible();
   await expect(field(page)).toHaveValue('Como');
+});
+
+test('the latest quiz result replaces an earlier warning', async ({
+  page,
+  openLesson,
+}) => {
+  await openLesson(lesson);
+  await submit(page, 'Garda');
+  await expect(
+    page.getByRole('alert').filter({ hasText: /Not passed yet/ }),
+  ).toBeVisible();
+  await button(page, 'Try again').click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: /Not passed yet/ }),
+  ).toHaveCount(0, { timeout: 1000 });
+  await submit(page, 'Como');
+  await expect(
+    page.getByRole('alert').filter({ hasText: /Quiz passed/i }),
+  ).toBeVisible({ timeout: 2000 });
+  await expect(
+    page.getByRole('alert').filter({ hasText: /Not passed yet/ }),
+  ).toHaveCount(0);
+  await button(page, 'Next Slide').click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: /Quiz passed/i }),
+  ).toHaveCount(0);
+});
+
+test('the quiz result leaves its buttons uncovered on a short screen', async ({
+  page,
+  openLesson,
+}) => {
+  await page.setViewportSize({ width: 390, height: 615 });
+  await openLesson(lesson);
+  await submit(page, 'Garda');
+  const notice = page.getByRole('alert').filter({ hasText: /Not passed yet/ });
+  await expect(notice).toBeVisible();
+  const retry = button(page, 'Try again');
+  await retry.scrollIntoViewIfNeeded();
+  await expect
+    .poll(
+      async () => {
+        const message = await notice.boundingBox();
+        const row = await retry.boundingBox();
+        if (!message || !row) return false;
+        return (
+          message.y + message.height <= row.y || message.y >= row.y + row.height
+        );
+      },
+      { timeout: 1000 },
+    )
+    .toBe(true);
+  await button(page, 'Review Answers').click();
+  await expect(notice).toHaveCount(0, { timeout: 1000 });
+});
+
+test('starting a second activity keeps the first quiz result visible', async ({
+  page,
+  openLesson,
+}) => {
+  const other = lesson.text
+    .replace('"lakes"', '"second"')
+    .replace('"Lakes"', '"Rivers"');
+  await openLesson({ ...lesson, text: [lesson.text, other].join('\n\n') });
+  const quizzes = page.getByTestId('activity-quiz');
+  const first = quizzes.first();
+  await first.getByPlaceholder('Your Answer...').fill('Garda');
+  await first.getByRole('button', { name: 'Submit' }).click();
+  const notice = page.getByRole('alert').filter({ hasText: /Not passed yet/ });
+  await expect(notice).toBeVisible();
+  await quizzes
+    .last()
+    .getByRole('button', { name: 'Reset', exact: true })
+    .click();
+  await expect(notice).toBeVisible();
+  await first.getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toHaveCount(0, { timeout: 1000 });
 });

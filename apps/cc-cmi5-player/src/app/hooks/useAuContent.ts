@@ -66,7 +66,7 @@ export const useAuContent = () => {
         'auManager',
       );
       setIsLoaded(false);
-      setContentErrorMessage(`Error loading ${RC5_FILENAME}`);
+      setContentErrorMessage('The course files could not be opened.');
     }
 
     try {
@@ -112,7 +112,7 @@ export const useAuContent = () => {
         'auManager',
       );
       setIsLoaded(false);
-      setContentErrorMessage(`Error loading ${LESSON_CONFIG_FILENAME}`);
+      setContentErrorMessage('The lesson files could not be opened.');
     }
   };
 

@@ -108,10 +108,10 @@ test('a flag activity takes the focus for the question that is chosen in it', as
   await expect(answer(page, 'Second question 1')).toBeFocused();
 
   await answer(page, 'First question 1').click();
-  await page.getByText('Second question 2?', { exact: true }).click();
+  await page.getByRole('button', { name: /Second question 2/ }).click();
   await expect(answer(page, 'Second question 2')).toBeFocused();
 
-  await page.getByText('Answer', { exact: true }).first().click();
+  await page.locator('label').filter({ hasText: 'First question 1?' }).click();
   await expect(answer(page, 'First question 1')).toBeFocused();
   await page.keyboard.type('alpha');
   await page.keyboard.press('Enter');
@@ -128,7 +128,7 @@ test('a flag activity does not take the focus back from a field that is chosen n
   // The activity selects the answer a moment after the question is shown, so hold that moment.
   await page.clock.pauseAt(60_000);
 
-  await page.getByText('Second question 2?', { exact: true }).click();
+  await page.getByRole('button', { name: /Second question 2/ }).click();
   await expect(answer(page, 'Second question 2')).toBeFocused();
   await answer(page, 'First question 1').click();
   await page.clock.runFor(300);
@@ -151,12 +151,13 @@ test('a flag activity keeps the focus when another one has the same id', async (
   });
   await expect(answer(page, 'Second question 1')).toBeFocused();
 
-  await page.getByText('Second question 2?', { exact: true }).click();
+  await page.getByRole('button', { name: /Second question 2/ }).click();
   // The activity selects the answer a moment after the question is shown.
   await page.waitForTimeout(300);
   await expect(answer(page, 'Second question 2')).toBeFocused();
 
-  await page.getByRole('button', { name: 'Score Answer' }).last().click();
+  await answer(page, 'Second question 2').fill('charlie');
+  await page.getByRole('button', { name: 'Check answer' }).last().click();
   await page.waitForTimeout(300);
   await expect(answer(page, 'Second question 1')).toBeFocused();
 });

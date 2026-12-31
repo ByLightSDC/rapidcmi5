@@ -65,31 +65,42 @@ function Matching({
   };
 
   return (
-    <>
-      <Grid
-        container
-        columnSpacing={1}
-        rowSpacing={1.25}
-        sx={{ width: '100%', alignItems: 'center' }}
-      >
-        {pairs.map((p, index) => (
-          <React.Fragment key={index}>
-            <Grid size={6} key={p.option}>
-              {isGraded && isCorrect !== undefined && (
-                <ResultBadge correct={currentAnswers[index] === p.response} />
-              )}
-              <Typography
-                id={`${idPrefix}-option-${index}`}
-                sx={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}
-              >
-                {p.option}
-              </Typography>
-            </Grid>
-            <Grid size={6}>
+    <Grid
+      container
+      columnSpacing={1}
+      rowSpacing={1.25}
+      sx={{ width: '100%', alignItems: 'center' }}
+    >
+      {pairs.map((p, index) => (
+        <React.Fragment key={index}>
+          <Grid size={{ xs: 12, sm: 6 }} key={p.option}>
+            {isGraded && isCorrect !== undefined && (
+              <ResultBadge correct={currentAnswers?.[index] === p.response} />
+            )}
+            <Typography
+              id={`${idPrefix}-option-${index}`}
+              sx={{ whiteSpace: 'pre-wrap', fontWeight: 'bold' }}
+            >
+              {p.option}
+            </Typography>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            {isGraded ? (
+              <>
+                <Typography>
+                  {currentAnswers?.[index] || 'No answer'}
+                </Typography>
+                {isCorrect !== undefined &&
+                  currentAnswers?.[index] !== p.response && (
+                    <Typography variant="body2">
+                      Expected match: {p.response}
+                    </Typography>
+                  )}
+              </>
+            ) : (
               <SelectorMainUi
                 allowItemWrapping={true}
-                disabled={isGraded}
-                label="Select Correct Match"
+                label="Match"
                 // The option and the chosen match name the field together.
                 SelectProps={{
                   sx: {
@@ -114,26 +125,11 @@ function Matching({
                   handleSelectChange(index, newValue);
                 }}
               />
-            </Grid>
-          </React.Fragment>
-        ))}
-      </Grid>
-
-      {isGraded &&
-        isCorrect !== undefined &&
-        (isCorrect ? (
-          <Typography variant="body2">Your Answer is Correct</Typography>
-        ) : (
-          <div>
-            <Typography variant="body2">The Correct Answers are:</Typography>
-            {pairs.map((p, index) => (
-              <Typography key={index} variant="body2">
-                • <strong>{p.option}</strong>: {p.response}
-              </Typography>
-            ))}
-          </div>
-        ))}
-    </>
+            )}
+          </Grid>
+        </React.Fragment>
+      ))}
+    </Grid>
   );
 }
 

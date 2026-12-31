@@ -67,11 +67,9 @@ function FreeResponse({
         />
       </Stack>
 
-      {isGraded && isCorrect !== undefined && (
+      {isGraded && isCorrect === false && (
         <Typography align="center" variant="body2" color="text.primary">
-          {isCorrect
-            ? 'Your Answer is Correct'
-            : `The Correct Answer is ${correctAnswer}`}
+          The Correct Answer is {correctAnswer}
         </Typography>
       )}
     </div>

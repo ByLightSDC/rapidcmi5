@@ -213,7 +213,7 @@ export default function ContentsList({
             fontWeight: 500,
           }}
         >
-          <span>Slide progress</span>
+          <span>Lesson progress</span>
           <Box
             component="span"
             data-testid="player-progress-label"
@@ -225,7 +225,9 @@ export default function ContentsList({
         </Box>
         <LinearProgress
           variant="determinate"
-          aria-label="Slide progress"
+          aria-label="Lesson progress"
+          aria-description="Includes slides and required activities."
+          title="Includes slides and required activities."
           value={percent}
           sx={{
             height: learnerLayout.progressHeight,
@@ -371,7 +373,7 @@ export default function ContentsList({
             strokeWidth={controlSizes.stroke}
             aria-hidden
           />
-          Course summary
+          Lesson summary
         </ButtonBase>
         <ButtonBase
           data-testid="player-exit-tab"
@@ -383,7 +385,7 @@ export default function ContentsList({
             strokeWidth={controlSizes.stroke}
             aria-hidden
           />
-          Exit course
+          Exit lesson
         </ButtonBase>
       </Box>
     </Box>

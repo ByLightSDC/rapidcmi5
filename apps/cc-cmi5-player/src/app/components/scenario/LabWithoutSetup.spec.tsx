@@ -216,7 +216,7 @@ describe.each<[string, LessonSetup]>([
     { rangeosScenarioName: 'Own lab', teamSSOEnabled: true },
   ],
 ])('a lab in a lesson set up for it %s', (_setup, lesson) => {
-  const loading = 'Loading the scenario...';
+  const loading = 'Opening lab…';
   it.each<[string, string, PlayerState]>([
     ['is not connected yet', loading, {}],
     [
@@ -249,7 +249,7 @@ describe.each<[string, LessonSetup]>([
     ],
     [
       'waits for the accounts of its consoles',
-      'Retrying... 2/5',
+      'Trying again… 2/5',
       { rangeConsoleDataAttempts: 2 },
     ],
   ])('keeps its text while it %s', (_case, text, state) => {

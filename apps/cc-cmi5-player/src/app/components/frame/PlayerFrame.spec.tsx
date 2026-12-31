@@ -132,8 +132,8 @@ describe('the slide list', () => {
       'Questions, failed',
       'Practice',
       'Summary, locked. Pass the questions first.',
-      'Course summary',
-      'Exit course',
+      'Lesson summary',
+      'Exit lesson',
     ];
     expect(names.map(row)).toEqual(rows());
     expect(row('Practice').getAttribute('aria-current')).toBe('page');
@@ -147,9 +147,9 @@ describe('the slide list', () => {
     expect(selected).toEqual([]);
 
     fireEvent.click(row('Welcome, passed'));
-    fireEvent.click(row('Course summary'));
+    fireEvent.click(row('Lesson summary'));
     expect(selected).toEqual([0, 4]);
-    expect(row('Course summary').getAttribute('aria-current')).toBe('page');
+    expect(row('Lesson summary').getAttribute('aria-current')).toBe('page');
   });
 
   it('tells that a locked slide is not available', () => {
@@ -162,7 +162,7 @@ describe('the slide list', () => {
   it('gives the progress as a whole percentage', () => {
     render(<Subject />);
 
-    const bar = screen.getByRole('progressbar', { name: 'Slide progress' });
+    const bar = screen.getByRole('progressbar', { name: 'Lesson progress' });
     expect(bar.getAttribute('aria-valuenow')).toBe('33');
     expect(screen.getByText('33%')).toBeTruthy();
   });

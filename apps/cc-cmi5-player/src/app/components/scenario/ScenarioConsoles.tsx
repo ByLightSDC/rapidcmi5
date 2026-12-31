@@ -74,10 +74,10 @@ function ScenarioConsoles({
   const numRangeConsoleDataAttempts = useSelector(rangeConsoleDataAttemptsSel);
   const isCredentialRetryPending = numRangeConsoleDataAttempts > 0;
   const loadingMessage = isCredentialRetryPending
-    ? `Retrying... ${numRangeConsoleDataAttempts}/${numRetries}`
+    ? `Trying again… ${numRangeConsoleDataAttempts}/${numRetries}`
     : lastRetry
-      ? rangeDataError || `Retrying... ${attempts}/${numRetries}`
-      : 'Loading the scenario...';
+      ? rangeDataError || `Trying again… ${attempts}/${numRetries}`
+      : 'Opening lab…';
   const accessIssue = useSelector(scenarioAccessIssueSel);
   const [currentTab, setCurrentTab] = useState(0);
 

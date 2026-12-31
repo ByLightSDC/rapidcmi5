@@ -24,6 +24,9 @@ test('a team exercise opens a console after sign-on', async ({
   await expect(page.getByTestId('team-scenario-ready')).toContainText(
     'Practice lab',
   );
+  await expect(page.getByTestId('player-slide-content')).not.toHaveText(
+    /\)\s*$/,
+  );
   const window = await openConsole(page, 'Workstation');
   await pressKey(window, 'a');
 

@@ -567,7 +567,9 @@ describe('Reading a lesson', () => {
   it('still requires a title in the lesson config', async () => {
     await openLesson([[]], undefined, undefined, 5);
     await waitFor(() =>
-      expect(container.textContent).toBe('Error loading config.json'),
+      expect(container.textContent).toBe(
+        'The lesson files could not be opened.',
+      ),
     );
   });
 
@@ -894,6 +896,198 @@ describe('Reading a lesson', () => {
       );
       expect(player.engage(0)).toBe(100);
     });
+  });
+
+  const flag = quiz
+    .replaceAll(':::quiz', ':::ctf')
+    .replaceAll('"passingScore":80,', '')
+    .replaceAll('trueFalse', 'freeResponse');
+  const code = quizData(
+    JSON.stringify({
+      cmi5QuizId: 'run',
+      title: 'Count the lakes',
+      student: 'x = 1',
+      evaluator: 'print(x)',
+      programmingLanguage: 'python',
+      languageVersion: '3',
+    }),
+  ).replaceAll(':::quiz', ':::codeRunner');
+
+  const inside = (parent: string, child: string) =>
+    '::::' + parent + '\n' + child + '\n::::';
+  const answer = (value: string | number) =>
+    flag.replaceAll('"True"', JSON.stringify(value));
+  const withScore = (text: string) =>
+    text.replaceAll('"lake",', '"lake","passingScore":80,');
+
+  it.each([
+    ['unknown block', inside('other', flag)],
+    ['an unavailable overlay', inside('imageLabel', flag)],
+    ['an orphan tab', inside('tabContent', code)],
+    ['video', inside('youtube', code)],
+    ['download', inside('download', flag)],
+    ['another activity', inside('codeRunner', flag)],
+    ['hidden ancestor', ':::::other\n' + inside('note', code) + '\n:::::'],
+    ['detached statement', inside('statement', flag)],
+    ['detached quote', inside('quoteContent', code)],
+    ['empty flag id', flag.replaceAll('"lake"', '""')],
+    ['empty code id', code.replaceAll('"run"', '""')],
+    ['blank code id', code.replaceAll('"run"', '"  "')],
+    ['blank question id', flag.replaceAll('"q1"', '""')],
+    ['unencodable id', flag.replaceAll('"lake"', '"\\ud800"')],
+    ['empty evaluator', code.replaceAll('print(x)', '')],
+    ['blank evaluator', code.replaceAll('print(x)', '  ')],
+    ['missing language', code.replaceAll('python', '')],
+    ['blank version', code.replaceAll('"3"', '" "')],
+    ['numeric answer', answer(3)],
+    [
+      'one unusable answer among two',
+      flag.replaceAll(
+        '}]}',
+        '},{"question":"Lake","type":"freeResponse","cmi5QuestionId":"q2","typeAttributes":{"correctAnswer":0,"grading":"exact"}}]}',
+      ),
+    ],
+    ['empty answer', answer('')],
+    ['spaces only', answer('   ')],
+    ['carriage return', answer('a\rb')],
+    ['empty answer with a passing mark', withScore(answer(''))],
+    ['spaces only with a passing mark', withScore(answer(' '))],
+  ])(
+    'gives viewing credit for an unusable activity with %s',
+    async (_, text) => {
+      await openLesson([text, 'Lake Garda']);
+      const { verbs, records } = await player.studyFirstSlide();
+      expect(verbs).toContain('slidePassing');
+      expect(records.at(-1)?.activityStatus).toEqual({});
+      expect(records.at(-1)).toMatchObject({
+        auProgress: 50,
+        totalProgressSteps: 2,
+        slideStatus: { '0.md': { completed: true, passed: true } },
+      });
+    },
+  );
+
+  it.each([
+    ['a slide that cannot load', inside('other', 'text') + '\n\n' + flag],
+    ['a parent that fails to render', failedSteps(code)],
+  ])('gives viewing credit for an unusable activity on %s', async (_, text) => {
+    await openLesson([text, 'Lake Garda']);
+    await waitFor(() => expect(message()).toBe(short));
+    const { verbs, records } = await player.studyFirstSlide();
+    expect(verbs).toContain('slidePassing');
+    expect(records.at(-1)?.auProgress).toBe(50);
+  });
+
+  it('keeps the playable requirement beside a failed block', async () => {
+    await openLesson([failedSteps(code) + '\n\n' + flag, 'Lake Garda']);
+    await waitFor(() => expect(message()).toBe(short));
+    expect(Object.keys(player.progress().slideActivitiesMeta['0.md'])).toEqual([
+      'lake',
+    ]);
+    expect(player.engage(0)).toBe(0);
+  });
+
+  it('requires a playable flag even with one blank key among ten', async () => {
+    const text = quizData(
+      JSON.stringify({
+        cmi5QuizId: 'flags',
+        completionRequired: 'passed',
+        passingScore: 70,
+        questions: Array.from({ length: 10 }, (_, index) => ({
+          question: 'Name a lake',
+          cmi5QuestionId: `q${index}`,
+          type: 'freeResponse',
+          typeAttributes: {
+            correctAnswer: index === 0 ? '' : 'Como',
+            grading: 'exact',
+          },
+        })),
+      }),
+    ).replace(':::quiz', ':::ctf');
+    await openLesson([text]);
+    const { verbs } = await player.studyFirstSlide();
+    expect(verbs).not.toContain('slidePassing');
+    expect(verbs).not.toContain('auPassed');
+    expect(player.progress().slideActivitiesMeta['0.md'].flags).toBeDefined();
+  });
+
+  it('keeps the grade for a previously accepted blank flag', async () => {
+    const text = withScore(answer(''));
+    const unmount = await openLesson([withScore(flag)]);
+    const saved = structuredClone(player.progress());
+    const [result] = Object.values(saved.progress.activityStatus);
+    Object.assign(result, {
+      passed: true,
+      completed: true,
+      score: { raw: 100, min: 0, max: 100 },
+    });
+    unmount();
+    await openLesson([text], undefined, saved);
+    await waitFor(() =>
+      expect(
+        Object.values(player.progress().progress.activityStatus),
+      ).toContainEqual(
+        expect.objectContaining({
+          passed: true,
+          score: expect.objectContaining({ raw: 100 }),
+        }),
+      ),
+    );
+  });
+
+  it.each([
+    ['a flag in a note', inside('note', answer('0'))],
+    [
+      'code with no starter in a layout',
+      inside('layout', code.replaceAll('x = 1', '')),
+    ],
+    ['code in a list', '- Item\n\n  ' + code.replaceAll('\n', '\n  ')],
+    [
+      'a flag beside a hidden one',
+      inside('download', answer('')) + '\n\n' + flag,
+    ],
+  ])('counts a playable requirement for %s', async (_, text) => {
+    await openLesson([text, 'Lake Garda']);
+    await waitFor(() =>
+      expect(container.querySelector('[data-activity-type]')).toBeTruthy(),
+    );
+    const { verbs, records } = await player.studyFirstSlide();
+    expect(verbs).not.toContain('slidePassing');
+    expect(records.at(-1)?.auProgress).toBe(0);
+  });
+
+  for (const [name, text, id, threshold] of [
+    ['a flag without a threshold', flag, 'lake', 70],
+    ['code without a description', code, 'run', 100],
+  ] as const) {
+    it('requires ' + name + ' before giving credit', async () => {
+      await openLesson([text, 'Lake Garda']);
+      const { verbs, records } = await player.studyFirstSlide();
+      expect(verbs).not.toContain('slidePassing');
+      expect(records.at(-1)?.auProgress).toBe(0);
+      expect(
+        player.progress().slideActivitiesMeta['0.md'][id].passingScore,
+      ).toBe(threshold);
+      expect(player.engage(0)).toBe(0);
+    });
+
+    it('keeps earlier viewing credit for ' + name, async () => {
+      const unmount = await openLesson(['Lake Como', 'Lake Garda']);
+      await player.studyFirstSlide();
+      const saved = structuredClone(player.progress());
+      expect(saved.progress.activityStatus).toEqual({});
+      unmount();
+      await openLesson([text, 'Lake Garda'], undefined, saved);
+      expect(player.progress().progress.slideStatus['0.md'].passed).toBe(true);
+      expect(player.engage(0)).toBeGreaterThanOrEqual(50);
+    });
+  }
+
+  it('requires both playable activities beside each other', async () => {
+    await openLesson([flag + '\n\n' + code]);
+    expect(
+      Object.keys(player.progress().slideActivitiesMeta['0.md']).sort(),
+    ).toEqual(['lake', 'run']);
   });
 
   ['scenario', 'consoles', 'codeRunner'].forEach((name) => {

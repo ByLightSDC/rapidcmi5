@@ -73,15 +73,19 @@ const PlainEditor = ({ value, onChange }: TextEditorProps) => (
   />
 );
 
-function open() {
+function open(
+  isTestMode = false,
+  codeRunnerUrl = 'https://runner.example.com',
+) {
   const scores: ActivityScore['scoreData'][] = [];
   const progress: boolean[] = [];
   render(
-    <ApiProviders codeRunnerUrl="https://runner.example.com">
+    <ApiProviders codeRunnerUrl={codeRunnerUrl}>
       <TextEditorContext.Provider value={PlainEditor}>
         <CodeRunner
           auProps={{
             isAuthenticated: true,
+            isTestMode,
             setProgress: (isDone: boolean) => progress.push(isDone),
             submitScore: ({ scoreData }: ActivityScore) =>
               scores.push(scoreData),
@@ -102,6 +106,30 @@ const submit = () =>
 const notRun = 'Your code could not be run';
 
 describe('CodeRunner', () => {
+  it('explains that preview cannot run code without a configured service', () => {
+    open(true, '');
+    expect(
+      screen.queryByText(/Code runs on the configured service/),
+    ).toBeNull();
+    expect(screen.getByText(/No code service is configured/)).toBeTruthy();
+    expect(
+      screen.getByText(/Your score and progress are not recorded/),
+    ).toBeTruthy();
+  });
+
+  it('explains where code runs and what preview records', async () => {
+    answers = [{ status: 200, body: result }];
+    open(true);
+    expect(
+      screen.getByText(/Code runs on the configured service/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Your score and progress are not recorded/),
+    ).toBeTruthy();
+    await submit();
+    expect(sentCode).toEqual([content.student + '\n' + content.evaluator]);
+  });
+
   it.each<[string, Answer | Error]>([
     ['cannot be reached', new TypeError('Failed to fetch')],
     ['answers with an error', { status: 503, body: { message: 'Down' } }],

@@ -274,7 +274,9 @@ test('a lab that does not start can be tried again', async ({
     await page.clock.runFor(retryDelay);
   }
   await expect(
-    labBlock(page).getByText('Maximum attempts reached.'),
+    labBlock(page).getByText(
+      'The lab didn’t start after several automatic retries. Try again.',
+    ),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: /Change class/i })).toHaveCount(
     0,

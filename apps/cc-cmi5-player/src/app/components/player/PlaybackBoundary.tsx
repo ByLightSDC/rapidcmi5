@@ -4,17 +4,23 @@ import {
   PropsWithChildren,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useSyncExternalStore,
 } from 'react';
 import type { DirectiveEditorProps, directivesPlugin } from '@mdxeditor/editor';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
+import type { RootState } from '../../redux/store';
 import { logger } from '../../debug';
-import { courseAUProgressSel } from '../../redux/auReducer';
+import {
+  courseAUProgressSel,
+  setCourseAUProgress,
+} from '../../redux/auReducer';
 import { AuManagerContext } from '../../session/AuManager';
 import { activeTabSel } from '../../redux/navigationReducer';
 import {
   blocksCompletion,
+  withoutUnshownDefaults,
   storedProgressState,
   subscribeToStoredProgress,
 } from '../../utils/CourseAUProgressHelpers';
@@ -43,23 +49,37 @@ export function PlaybackNotice({ reason, block }: Failure) {
     storedProgressState,
   );
   const record = isTestMode ? 'known' : stored;
-  const blocked = useMemo(() => {
-    const slide = unit?.courseStructure.slides[index];
-    if (!unit || !slide || reason === 'header' || reason === 'media')
-      return false;
+  const store = useStore<RootState>();
+  const slide = unit?.courseStructure.slides[index];
+  const part = useMemo(() => {
     const range = block?.position;
     // Later lines repeat quote prefixes and replace list markers with spaces.
     const start = range?.start.offset ?? 0;
     const indent = content
       .slice(content.lastIndexOf('\n', start - 1) + 1, start)
       .replaceAll(/[^>\t ]/g, ' ');
-    const part = range
+    return range
       ? content
           .slice(range.start.offset, range.end.offset)
           .replaceAll('\n' + indent, '\n')
       : undefined;
-    return blocksCompletion(unit, slide.slideGuid, part);
-  }, [unit, index, reason, block, content]);
+  }, [block, content]);
+  const affectsSlide = reason !== 'header' && reason !== 'media';
+  useLayoutEffect(() => {
+    if (!affectsSlide || !slide || (block && part === undefined)) return;
+    const current = courseAUProgressSel(store.getState());
+    if (!current || current.courseStructure.slides[index] !== slide) return;
+    const next = withoutUnshownDefaults(current, slide.slideGuid, part);
+    if (next !== current) store.dispatch(setCourseAUProgress(next));
+  }, [affectsSlide, slide, index, block, part, store]);
+  const blocked = useMemo(
+    () =>
+      affectsSlide &&
+      unit &&
+      slide &&
+      blocksCompletion(unit, slide.slideGuid, part),
+    [affectsSlide, unit, slide, part],
+  );
 
   useEffect(() => {
     // The Markdown engine includes the original source in its diagnostic.

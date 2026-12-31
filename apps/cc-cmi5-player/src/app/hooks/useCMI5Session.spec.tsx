@@ -82,7 +82,7 @@ describe('useCMI5Session initializeScenarios', () => {
 
     expect(mockDispatch).toHaveBeenCalledWith(
       setRangeDataError(
-        `No deployed or scheduled scenarios found. Retrying...1/${numRetries}`,
+        `No lab is available yet. Trying again… 1/${numRetries}`,
       ),
     );
     expect(jest.getTimerCount()).toBe(1);
@@ -103,9 +103,7 @@ describe('useCMI5Session initializeScenarios', () => {
     await act(() => result.current.initializeScenarios());
 
     expect(mockDispatch).toHaveBeenCalledWith(
-      setRangeDataError(
-        `Error initializing scenarios Retrying... 1/${numRetries}`,
-      ),
+      setRangeDataError(`The lab didn’t start. Trying again… 1/${numRetries}`),
     );
     expect(jest.getTimerCount()).toBe(1);
     expect(result.current.cmi5ErrorMessage).toBe('');
@@ -129,7 +127,7 @@ describe('useCMI5Session initializeScenarios', () => {
 
   it.each([
     ['Please check the lesson.', 'Please check the lesson.'],
-    [undefined, 'Error initializing scenarios'],
+    [undefined, 'The lab didn’t start. Try again.'],
   ])(
     'shows a bad request immediately with message %s',
     async (message, expected) => {
@@ -190,15 +188,11 @@ describe('useCMI5Session initializeScenarios', () => {
     );
     await act(() => result.current.initializeScenarios());
     expect(mockDispatch).toHaveBeenCalledWith(
-      setRangeDataError(
-        `Error initializing scenarios Retrying... 1/${numRetries}`,
-      ),
+      setRangeDataError(`The lab didn’t start. Trying again… 1/${numRetries}`),
     );
     await act(() => jest.advanceTimersByTimeAsync(numRetries * retryDelay));
     expect(mockDispatch).toHaveBeenCalledWith(
-      setRangeDataError(
-        'Maximum attempts reached. No available scenarios for class',
-      ),
+      setRangeDataError('No available scenarios for class'),
     );
   });
 
@@ -214,7 +208,7 @@ describe('useCMI5Session initializeScenarios', () => {
     await act(() => jest.advanceTimersByTimeAsync(numRetries * retryDelay));
 
     expect(mockDispatch).toHaveBeenCalledWith(
-      setRangeDataError('Scenario still scheduled. Maximum attempts reached.'),
+      setRangeDataError('The lab is still scheduled. Try again later.'),
     );
     expect(result.current.cmi5ErrorMessage).toBe('');
   });
@@ -239,9 +233,7 @@ describe('useCMI5Session initializeScenarios', () => {
     await act(() => result.current.initializeScenarios());
 
     expect(mockDispatch).toHaveBeenCalledWith(
-      setRangeDataError(
-        `Error initializing scenarios Retrying... 1/${numRetries}`,
-      ),
+      setRangeDataError(`The lab didn’t start. Trying again… 1/${numRetries}`),
     );
     expect(jest.getTimerCount()).toBe(1);
     expect(mockDispatch).not.toHaveBeenCalledWith(setRangeData(data));
@@ -252,7 +244,7 @@ describe('useCMI5Session initializeScenarios', () => {
 
     expect(mockDispatch).toHaveBeenCalledWith(
       setRangeDataError(
-        'Maximum attempts reached. Error initializing scenarios',
+        'The lab didn’t start after several automatic retries. Try again.',
       ),
     );
     expect(result.current.cmi5ErrorMessage).toBe('');
@@ -307,7 +299,7 @@ describe('useCMI5Session initializeCmi5WithRange', () => {
 
     expect(navigationAttempts()).toEqual([]);
     expect(result.current.cmi5ErrorMessage).toBe(
-      'Your session could not be connected, so your progress will not be recorded. Close this unit and launch it again from the LMS.',
+      'The lesson couldn’t connect to save your progress.',
     );
     expect(result.current.isTestMode).toBe(false);
     expect(mockDispatch).not.toHaveBeenCalledWith(

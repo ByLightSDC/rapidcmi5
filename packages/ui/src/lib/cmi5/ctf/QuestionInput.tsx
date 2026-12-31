@@ -31,6 +31,7 @@ export function isInAnotherField(answer: HTMLElement | null) {
  */
 export function QuestionInput({
   answer = '',
+  answerId,
   answerRef: inputRef,
   currentGrades,
   display,
@@ -45,6 +46,7 @@ export function QuestionInput({
   questions,
 }: {
   answer?: AnswerType;
+  answerId: string;
   answerRef: RefObject<HTMLInputElement>;
   currentGrades: Record<string, 0 | 1>;
   handleNextQuestion: () => void;
@@ -116,21 +118,17 @@ export function QuestionInput({
       <TextField
         inputRef={inputRef}
         fullWidth={true}
-        name=""
         margin="dense"
         variant="outlined"
-        label={label}
+        id={answerId}
         minRows={1}
         maxRows={3}
         multiline={true}
-        placeholder="Type Here"
+        placeholder="Your answer"
         value={answer ?? ''}
         size="small"
         disabled={!isInputEnabled}
         slotProps={{
-          inputLabel: {
-            shrink: true, // always put label above box even if empty
-          },
           input: {
             readOnly: !isInputEnabled,
             sx: { minHeight: 'var(--rc-touch-height)' },

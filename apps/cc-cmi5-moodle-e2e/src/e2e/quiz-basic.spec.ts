@@ -19,9 +19,7 @@ async function submit(player: FrameLocator, answer: string, score: number) {
   await expect(result.getByText(`Your score: ${score}%`)).toBeVisible({
     timeout: 15000,
   });
-  await expect(
-    result.getByRole('button', { name: 'Retry quiz' }),
-  ).toBeVisible();
+  await expect(result.getByRole('button', { name: 'Try again' })).toBeVisible();
   return result;
 }
 
@@ -77,10 +75,10 @@ async function exitAndResume(
 ) {
   await showSlides(player);
   await outline(player)
-    .getByRole('button', { name: 'Exit course', exact: true })
+    .getByRole('button', { name: 'Exit lesson', exact: true })
     .click();
   const exit = player.getByTestId('player-exit-slide');
-  await exit.getByRole('button', { name: 'Exit Course' }).click();
+  await exit.getByRole('button', { name: 'Exit lesson' }).click();
   // While saving, the same button says Exiting. It disappears when the lesson ends.
   await expect(exit.getByRole('button', { name: /^Exit/ })).toBeHidden({
     timeout: 15000,
