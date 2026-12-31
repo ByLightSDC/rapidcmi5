@@ -1,4 +1,5 @@
 import { expect, Page } from '@playwright/test';
+import { openBlockActions } from './support/properties';
 import { slideText } from './support/replaceText';
 import {
   openCourse,
@@ -51,6 +52,43 @@ for (const [name, block] of [
     await richText(page).getByText('Outro').click();
     await page.waitForTimeout(300);
     expect(await slideText(page)).toBe(text);
+  });
+}
+
+for (const [name, block] of [
+  ['a tab', '::::tabs\n:::tabContent{title="Bay"}\nLake\n:::\n::::'],
+  [
+    'an accordion',
+    '::::accordion\n:::accordionContent{title="Bay"}\nLake\n:::\n::::',
+  ],
+  [
+    'a grid',
+    '::::gridContainer\n:::grid\nLake\n:::\n\n:::grid\nCell\n:::\n::::',
+  ],
+]) {
+  test(`${name} is empty again after Redo of deleting all its text`, async ({
+    page,
+  }) => {
+    const text = `Intro\n\n${block}\n\nOutro`;
+    await open(page, text);
+    const lake = richText(page).getByText('Lake', { exact: true });
+    await lake.click();
+    await openBlockActions(page, lake);
+    await page.getByRole('menuitem', { name: /^(Delete|Remove)/ }).click();
+    await expect.poll(() => slideText(page)).not.toContain('Lake');
+    const emptied = await slideText(page);
+    await richText(page).getByText('Outro').click();
+
+    await undoTo(page, text);
+    await expect(lake).toBeVisible();
+    await expect(async () => {
+      await page.keyboard.press('Control+Shift+z');
+      await page.waitForTimeout(200);
+      expect(await slideText(page)).toBe(emptied);
+    }).toPass({ intervals: [0] });
+    await expect(lake).toHaveCount(0);
+    await typeAfter(page, 'Outro', ' two');
+    await expect.poll(() => slideText(page)).toBe(`${emptied} two`);
   });
 }
 
