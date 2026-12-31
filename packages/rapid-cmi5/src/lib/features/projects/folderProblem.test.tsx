@@ -221,7 +221,7 @@ describe('a recent project whose folder has a problem', () => {
     await click('Use this folder');
     expect(
       await message(
-        /^Couldn't locate field-course: The selected directory does not contain/,
+        /^Couldn't locate field-course: Choose a RapidCMI5 project folder that uses Git\.$/,
       ),
     ).toBeInTheDocument();
     expect(isKept()).toBe(true);

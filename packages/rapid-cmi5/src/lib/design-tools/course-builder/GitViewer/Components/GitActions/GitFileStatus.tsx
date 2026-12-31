@@ -1,4 +1,10 @@
-import { projectFiles, EditorIcon, useToaster } from '@rapid-cmi5/ui';
+import { useEffect, useState } from 'react';
+import {
+  ModalDialog,
+  projectFiles,
+  EditorIcon,
+  useToaster,
+} from '@rapid-cmi5/ui';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import {
   Alert,
@@ -11,10 +17,6 @@ import {
   Paper,
   Checkbox,
   Chip,
-  Tooltip,
-  tooltipClasses,
-  TooltipProps,
-  styled,
   Button,
   Stack,
   Typography,
@@ -30,19 +32,6 @@ import { AuthorError } from '../../../../../services/course/authorError';
 import path from 'path-browserify';
 
 import type { ModifiedFile } from '../../../../../services/git/types';
-
-const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
-  <Tooltip
-    placement="right-end"
-    arrow
-    classes={{ popper: className }}
-    {...props}
-  />
-))({
-  [`& .${tooltipClasses.tooltip}`]: {
-    maxWidth: 'none',
-  },
-});
 
 const statusLabels: Record<FileStatus, string> = {
   untracked: 'Untracked',
@@ -93,6 +82,12 @@ export const gitTableCellHeaderStyle = {
   lineHeight: 1,
 };
 
+const removesFile = (file: ModifiedFile) =>
+  file.status === 'untracked' || file.status === 'added';
+
+const actionLabel = (file: ModifiedFile) =>
+  removesFile(file) ? 'Delete file' : 'Discard changes';
+
 export default function GitFileStatus({
   modifiedFiles,
   handleStageAll,
@@ -123,8 +118,15 @@ export default function GitFileStatus({
   handleReadStatus?: () => Promise<void>;
 }) {
   const displayToaster = useToaster();
+  const [discard, setDiscard] = useState<ModifiedFile>();
+  const [discarding, setDiscarding] = useState(false);
   // A list that is being read or could not be read may not match the index.
-  const isLocked = gettingRepoStatus || isStatusStale;
+  const isLocked = gettingRepoStatus || isStatusStale || discarding;
+  useEffect(() => {
+    if (discard && (isLocked || !modifiedFiles.includes(discard)))
+      setDiscard(undefined);
+  }, [discard, isLocked, modifiedFiles]);
+
   const shouldStageAll =
     modifiedFiles.length > 0 &&
     modifiedFiles.every((file) => stagedStatuses.includes(file.status));
@@ -144,6 +146,7 @@ export default function GitFileStatus({
       elevation={0}
       sx={{
         width: '100%',
+        containerType: 'inline-size',
         maxHeight: '80vh',
         minHeight: 250,
         borderRadius: 2,
@@ -153,6 +156,33 @@ export default function GitFileStatus({
         overflowY: 'auto',
       }}
     >
+      {discard && !isLocked && modifiedFiles.includes(discard) && (
+        <ModalDialog
+          title={actionLabel(discard) + '?'}
+          dialogProps={{ open: true }}
+          sxProps={{ overflowWrap: 'anywhere' }}
+          buttons={['Cancel', actionLabel(discard)]}
+          message={
+            removesFile(discard)
+              ? `This will delete “${discard.name}” from the project folder. This cannot be undone.`
+              : `This will restore “${discard.name}” to its last committed version. All uncommitted changes to this file will be lost. This cannot be undone.`
+          }
+          onDismiss={() => setDiscard(undefined)}
+          handleAction={async (index) => {
+            setDiscard(undefined);
+            if (index !== 1) return;
+            setDiscarding(true);
+            try {
+              const change = removesFile(discard)
+                ? handleRemoveFile
+                : handleRevertFile;
+              await change?.(discard.name);
+            } finally {
+              setDiscarding(false);
+            }
+          }}
+        />
+      )}
       {gettingRepoStatus && (
         <Box
           sx={{
@@ -237,7 +267,7 @@ export default function GitFileStatus({
         )}
       </Box>
 
-      <Table stickyHeader sx={{ width: '100%' }}>
+      <Table stickyHeader sx={projectFiles.statusTable}>
         <TableHead
           sx={{
             '& th': {
@@ -245,7 +275,6 @@ export default function GitFileStatus({
             },
           }}
         >
-          {' '}
           <TableRow>
             {handeleStageFile && handeleUnStageFile && (
               <TableCell
@@ -257,12 +286,7 @@ export default function GitFileStatus({
                 Stage
               </TableCell>
             )}
-            <TableCell sx={{ ...gitTableCellHeaderStyle, width: '25%' }}>
-              File Name
-            </TableCell>
-            <TableCell sx={{ ...gitTableCellHeaderStyle, width: '35%' }}>
-              File Path
-            </TableCell>
+            <TableCell sx={gitTableCellHeaderStyle}>File</TableCell>
             <TableCell
               sx={{
                 ...gitTableCellHeaderStyle,
@@ -287,7 +311,7 @@ export default function GitFileStatus({
           {modifiedFiles.length === 0 ? (
             <TableRow>
               <TableCell
-                colSpan={5}
+                colSpan={4}
                 align="center"
                 sx={{ py: 8, borderBottom: 'none' }}
               >
@@ -301,17 +325,16 @@ export default function GitFileStatus({
               </TableCell>
             </TableRow>
           ) : (
-            modifiedFiles.map((file, index) => {
+            modifiedFiles.map((file) => {
               const deleted = isDeletedStatus(file.status);
-              const isUntracked =
-                file.status === 'untracked' || file.status === 'added';
+              const isUntracked = removesFile(file);
 
               return (
                 <TableRow
-                  key={index}
+                  key={file.name}
                   hover
                   sx={{
-                    '&:last-child td': { borderBottom: 'none' },
+                    ...projectFiles.statusRow,
                     opacity: gettingRepoStatus ? 0.6 : 1,
                     transition: 'opacity 0.2s',
                   }}
@@ -320,6 +343,9 @@ export default function GitFileStatus({
                     <TableCell sx={{ py: 1.5 }}>
                       <Checkbox
                         size="small"
+                        slotProps={{
+                          input: { 'aria-label': 'Stage ' + file.name },
+                        }}
                         checked={stagedStatuses.includes(file.status)}
                         disabled={isLocked}
                         onChange={(_, value) => {
@@ -334,7 +360,7 @@ export default function GitFileStatus({
                     </TableCell>
                   )}
 
-                  <TableCell sx={{ py: 1.5 }}>
+                  <TableCell sx={{ py: 1.5, overflowWrap: 'anywhere' }}>
                     <Typography
                       variant="body2"
                       fontWeight={500}
@@ -345,31 +371,18 @@ export default function GitFileStatus({
                     >
                       {path.basename(file.name)}
                     </Typography>
-                  </TableCell>
-
-                  <TableCell sx={{ py: 1.5 }}>
-                    <NoMaxWidthTooltip title={file.name}>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        sx={{
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          maxWidth: projectFiles.pathWidth,
-                          textDecoration: deleted ? 'line-through' : 'none',
-                        }}
-                      >
+                    {file.name !== path.basename(file.name) && (
+                      <Typography variant="body2" color="text.secondary">
                         {file.name}
                       </Typography>
-                    </NoMaxWidthTooltip>
+                    )}
                   </TableCell>
 
                   <TableCell sx={{ py: 1.5, textAlign: 'center' }}>
                     <Stack
                       direction="row"
                       spacing={1}
-                      justifyContent="center"
+                      sx={projectFiles.statusGroup}
                       flexWrap="wrap"
                     >
                       {getStatusChip(file.status)}
@@ -388,7 +401,12 @@ export default function GitFileStatus({
                   <TableCell sx={{ py: 1.5, textAlign: 'right' }}>
                     {handleRemoveFile &&
                       handleRevertFile &&
-                      file.status !== 'added_then_deleted' && (
+                      file.status !== 'added_then_deleted' &&
+                      (file.status === 'added_with_changes' ? (
+                        <Typography variant="body2" color="text.secondary">
+                          No committed version to restore.
+                        </Typography>
+                      ) : (
                         <Button
                           variant="outlined"
                           size="small"
@@ -405,15 +423,13 @@ export default function GitFileStatus({
                               <EditorIcon as={RotateCcw} />
                             )
                           }
-                          onClick={() =>
-                            isUntracked
-                              ? handleRemoveFile(file.name)
-                              : handleRevertFile(file.name)
-                          }
+                          onClick={(event) => {
+                            if (event.detail < 2) setDiscard(file);
+                          }}
                         >
-                          {isUntracked ? 'Remove' : 'Revert'}
+                          {actionLabel(file)}
                         </Button>
-                      )}
+                      ))}
                   </TableCell>
                 </TableRow>
               );

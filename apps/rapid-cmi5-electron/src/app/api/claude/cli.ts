@@ -1,9 +1,9 @@
 import { randomUUID } from 'crypto';
-import { app, type WebContents } from 'electron';
+import type { WebContents } from 'electron';
 import type * as pty from 'node-pty';
 import os from 'os';
 import path from 'path';
-import { execFile, spawnSync } from 'child_process';
+import { spawn as spawnProcess, spawnSync } from 'child_process';
 import fs from 'fs';
 import { directCommandLine, PASSWORD_VARIABLE } from '../mcp/toolAccess';
 
@@ -45,6 +45,9 @@ const START_MS = 10_000;
 
 /** What a shell answers for a program that it cannot find. */
 const NOT_FOUND = 127;
+
+const SHELL_FAILURE =
+  'The shell could not start. Check your default shell and try again.';
 
 /** How long the shell may take to look for a program. */
 const LOOK_MS = 10_000;
@@ -183,7 +186,9 @@ function defaultShell(): string {
   if (process.platform === 'win32') {
     return process.env.COMSPEC ?? 'cmd.exe';
   }
-  return process.env.SHELL ?? '/bin/zsh';
+  return (
+    process.env.SHELL || (process.platform === 'linux' ? '/bin/sh' : '/bin/zsh')
+  );
 }
 
 function quoteForPosixShell(value: string): string {
@@ -194,18 +199,31 @@ function quoteForPosixShell(value: string): string {
  * Asks the login shell for a program. The program can be there and still end
  * with the same code, for example when the one that runs it is missing.
  */
-function isInstalled(
+function checkProgram(
+  shell: string,
   binaryName: string,
   env: NodeJS.ProcessEnv,
-): Promise<boolean> {
+): Promise<'installed' | 'missing' | 'shellFailed'> {
   return new Promise((resolve) => {
-    execFile(
-      defaultShell(),
-      ['-lc', `command -v ${quoteForPosixShell(binaryName)}`],
-      { env, timeout: LOOK_MS },
-      // A shell that gave no answer in time has not said that it is missing.
-      (error) => resolve(!error || error.killed === true),
+    // A login script can itself exit with the code for a missing program.
+    // Use distinct answers and no pipes that a background child can hold open.
+    // The answers come from a subshell, so that Bash does not run its logout script.
+    const installed = 40;
+    const missing = 41;
+    const lookup = spawnProcess(
+      shell,
+      [
+        '-lc',
+        `if command -v ${quoteForPosixShell(binaryName)} >/dev/null; then (exit ${installed}); else (exit ${missing}); fi`,
+      ],
+      { env, timeout: LOOK_MS, stdio: 'ignore' },
     );
+    lookup.once('error', () => resolve('shellFailed'));
+    lookup.once('exit', (code) => {
+      if (code === installed) resolve('installed');
+      else if (code === missing) resolve('missing');
+      else resolve('shellFailed');
+    });
   });
 }
 
@@ -319,7 +337,11 @@ export function startPtySession(
       ...(process.platform === 'win32' ? { useConpty: false } : {}),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = binaryName
+      ? SHELL_FAILURE
+      : err instanceof Error
+        ? err.message
+        : String(err);
 
     setImmediate(() => {
       send('error', { sessionId: id, message });
@@ -337,16 +359,16 @@ export function startPtySession(
     // Nobody waits for the end of a session that was stopped.
     if (!sessions.delete(id)) return;
 
-    const isMissing =
-      !!binaryName &&
-      exitCode === NOT_FOUND &&
-      !(await isInstalled(binaryName, env));
     const isFailedStart =
-      exitCode !== 0 &&
-      !isMissing &&
-      !signal &&
-      Date.now() - startedAt < START_MS;
-    if (assistant && isFailedStart)
+      exitCode !== 0 && !signal && Date.now() - startedAt < START_MS;
+    const program =
+      binaryName && (exitCode === NOT_FOUND || isFailedStart)
+        ? await checkProgram(command, binaryName, env)
+        : undefined;
+    const isMissing = exitCode === NOT_FOUND && program === 'missing';
+    if (program === 'shellFailed')
+      send('error', { sessionId: id, message: SHELL_FAILURE });
+    else if (assistant && isFailedStart && !isMissing)
       send('error', { sessionId: id, message: assistant.startFailure });
     send('exit', {
       sessionId: id,

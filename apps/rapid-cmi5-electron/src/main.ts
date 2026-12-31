@@ -6,6 +6,7 @@ import App from './app/app';
 import path, * as nodePath from 'path'; // Renamed to avoid conflicts
 import {
   ElectronFsHandler,
+  fileFailure,
   getRapidBase,
   resolveSafe,
 } from './app/api/fileSystem/fileSystem';
@@ -227,45 +228,53 @@ function getFsHandler() {
   return fsHandler;
 }
 
-// File System Operations
-handleOwned(
-  'fs:writeFile',
-  async (_e, filePath: string, data: any, isNew: boolean) => {
+function handleFile<Args extends unknown[]>(
+  channel: string,
+  run: (...args: Args) => Promise<unknown>,
+  action = 'access',
+) {
+  handleOwned(channel, async (_event, ...args: Args) => {
     try {
-      return await getFsHandler().writeFile(filePath, data, isNew);
+      return await run(...args);
     } catch (error) {
-      console.error('Error writing file:', error);
-      throw error;
+      return fileFailure(error, action, args[0]);
     }
-  },
+  });
+}
+
+handleFile(
+  'fs:writeFile',
+  (file: string, data: string | Uint8Array, isNew: boolean) =>
+    getFsHandler().writeFile(file, data, isNew),
 );
-
-handleOwned('fs:readFile', async (_e, filePath: string) => {
-  try {
-    return await getFsHandler().readFile(filePath);
-  } catch (error) {
-    console.error('Error reading file:', error);
-    throw error;
-  }
-});
-
-handleOwned('fs:stat', async (_e, filePath: string) => {
-  try {
-    return await getFsHandler().stat(filePath);
-  } catch (error) {
-    console.error('Error getting file stats:', error);
-    throw error;
-  }
-});
-
-handleOwned('fs:exists', async (_e, filePath: string) => {
-  try {
-    return await getFsHandler().exists(filePath);
-  } catch (error) {
-    console.error('Error checking file existence:', error);
-    throw error;
-  }
-});
+handleFile('fs:readFile', (file: string) => getFsHandler().readFile(file));
+handleFile('fs:stat', (file: string) => getFsHandler().stat(file));
+handleFile('fs:exists', (file: string) => getFsHandler().exists(file));
+handleFile(
+  'fs:copyFile',
+  (src: string, dest: string, isOrdinary: boolean, isNew: boolean) =>
+    getFsHandler().copyFile(src, dest, isOrdinary, isNew),
+  'copy',
+);
+handleFile(
+  'fs:rm',
+  (file: string, recursive: boolean) => getFsHandler().rm(file, recursive),
+  'remove',
+);
+handleFile('fs:removeEmptyFolder', (folder: string) =>
+  getFsHandler().removeEmptyFolder(folder),
+);
+handleFile('fs:mkdir', (folder: string, recursive: boolean) =>
+  getFsHandler().mkdir(folder, recursive),
+);
+handleFile('fs:rename', (oldPath: string, newPath: string) =>
+  getFsHandler().rename(oldPath, newPath),
+);
+handleFile(
+  'fs:readdir',
+  (folder: string) => getFsHandler().readdir(folder),
+  'list',
+);
 
 // Git Operations
 handleOwned(
@@ -795,65 +804,6 @@ handleOwned('fs:stopReview', (_e, id: number) => getFsHandler().stopReview(id));
 handleOwned('fs:gitFacts', (_e, repoPath: string) =>
   getFsHandler().gitFacts(repoPath),
 );
-
-// File System Operations (continued)
-handleOwned(
-  'fs:copyFile',
-  async (
-    _e,
-    src: string,
-    dest: string,
-    isOrdinary: boolean,
-    isNew: boolean,
-  ) => {
-    try {
-      return await getFsHandler().copyFile(src, dest, isOrdinary, isNew);
-    } catch (error) {
-      console.error('Error copying file:', error);
-      throw error;
-    }
-  },
-);
-
-handleOwned('fs:rm', async (_e, filePath: string, recursive: boolean) => {
-  try {
-    return await getFsHandler().rm(filePath, recursive);
-  } catch (error) {
-    console.error('Error removing file/directory:', error);
-    throw error;
-  }
-});
-
-handleOwned('fs:removeEmptyFolder', (_e, folder: string) =>
-  getFsHandler().removeEmptyFolder(folder),
-);
-
-handleOwned('fs:mkdir', async (_e, dirPath: string, recursive: boolean) => {
-  try {
-    return await getFsHandler().mkdir(dirPath, recursive);
-  } catch (error) {
-    console.error('Error creating directory:', error);
-    throw error;
-  }
-});
-
-handleOwned('fs:rename', async (_e, oldPath: string, newPath: string) => {
-  try {
-    return await getFsHandler().rename(oldPath, newPath);
-  } catch (error) {
-    console.error('Error renaming file:', error);
-    throw error;
-  }
-});
-
-handleOwned('fs:readdir', async (_e, dirPath: string) => {
-  try {
-    return await getFsHandler().readdir(dirPath);
-  } catch (error) {
-    console.error('Error reading directory:', error);
-    throw error;
-  }
-});
 
 handleOwned('fs:readPlayerConfig', async (_e) => {
   try {

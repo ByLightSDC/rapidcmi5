@@ -50,7 +50,7 @@ import {
 } from './reserveRoot';
 import { set, get, keys, getMany, delMany } from 'idb-keyval';
 import { debugLog, debugLogError } from '@rapid-cmi5/ui';
-import { DirEntry, electronFs } from './ElectronFsApi';
+import { desktopFile, DirEntry, electronFs } from './ElectronFsApi';
 import { AuthorError } from '../course/authorError';
 import { toCopiedCourse } from '../course/copiedCourse';
 import { FileRenameError, PartialCopyError } from '../course/partialSaveError';
@@ -2467,7 +2467,7 @@ export class GitFS {
 
   /** Lists a folder. A link is neither a file nor a directory here. */
   async listEntries(dir: string): Promise<DirEntry[]> {
-    if (this.isElectron) return window.fsApi.readdir(dir);
+    if (this.isElectron) return desktopFile(window.fsApi.readdir(dir));
 
     const entries: DirEntry[] = [];
     for (const name of await this.listWithoutUnfinished(dir)) {
@@ -2570,7 +2570,8 @@ export class GitFS {
 
   private async removeEmptyFolder(folder: string) {
     // The folder removal of the desktop file system also removes what is inside.
-    if (this.isElectron) await window.fsApi.removeEmptyFolder(folder);
+    if (this.isElectron)
+      await desktopFile(window.fsApi.removeEmptyFolder(folder));
     else await this.fs.promises.rmdir(folder);
   }
 
@@ -2649,7 +2650,9 @@ export class GitFS {
         if (course.arePathsKept) kept.paths.push(to);
       } else if (this.isElectron) {
         // The desktop app copies on disk, so a large file is never loaded here.
-        await window.fsApi.copyFile(from, to, false, Boolean(made));
+        await desktopFile(
+          window.fsApi.copyFile(from, to, false, Boolean(made)),
+        );
       } else {
         const content = await fs.readFile(from);
         if (made) await this.assertFreeTarget(from, to);
@@ -2669,7 +2672,7 @@ export class GitFS {
       // The desktop app copies on disk and makes the folder, so a large file
       // is never loaded here. The copy is an ordinary new file, so that the
       // author can edit it also when its source is read only.
-      await window.fsApi.copyFile(srcPath, destPath, true, true);
+      await desktopFile(window.fsApi.copyFile(srcPath, destPath, true, true));
       return;
     }
     const content = await this.fs.promises.readFile(srcPath);

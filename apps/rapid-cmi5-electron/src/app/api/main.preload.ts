@@ -26,7 +26,15 @@ const owner: number | null = ipcRenderer.sendSync(ownerChannel);
  */
 const invokeOwned = async (channel: string, ...args: unknown[]) => {
   const result = await ipcRenderer.invoke(channel, owner, ...args);
-  return isRefusedCall(result) ? Promise.reject(result) : result;
+  if (
+    isRefusedCall(result) ||
+    (channel.startsWith('fs:') &&
+      result?.status === 'fileError' &&
+      typeof result.code === 'string' &&
+      typeof result.message === 'string')
+  )
+    return Promise.reject(result);
+  return result;
 };
 
 contextBridge.exposeInMainWorld('electron', {

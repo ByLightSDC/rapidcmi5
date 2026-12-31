@@ -1617,7 +1617,7 @@ export class GitOperations {
     if (this.gitFs.isElectron) {
       // The desktop looks through a link. Only the list of its folder tells
       // that the entry is not a file, and a link can lead out of the project.
-      const entries = await window.fsApi.readdir(dirname(fullPath));
+      const entries = await this.gitFs.listEntries(dirname(fullPath));
       if (entries.some((e) => e.name === basename(path) && !e.isFile))
         return null;
     }

@@ -21,6 +21,7 @@ import { useContext } from 'react';
 import { Alert, Typography } from '@mui/material';
 import { setGitConfigModalId } from '../../../../state/dialogs/constants';
 import type { GitConfigType } from '../../../../services/git/types';
+import { checkRemoteUrl } from '../../../../features/projects/remoteUrl';
 import { GitContext } from '../../../../state/session/GitContext';
 
 export function GitConfigForm({
@@ -42,7 +43,13 @@ export function GitConfigForm({
   const { isRepoConnectedToRemote } = useContext(GitContext);
 
   const validationSchema = yup.object().shape({
-    remoteRepoUrl: GIT_URL_GROUP(false),
+    remoteRepoUrl: yup.lazy((value) =>
+      typeof value === 'string' &&
+      value === defaultData.remoteRepoUrl &&
+      'url' in checkRemoteUrl(value)
+        ? yup.string().strict()
+        : GIT_URL_GROUP(false).resolve({ value }),
+    ),
     username: NAME_GROUP_OPT,
   });
 

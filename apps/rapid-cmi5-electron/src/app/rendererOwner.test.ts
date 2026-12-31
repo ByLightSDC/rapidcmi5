@@ -351,3 +351,124 @@ describe('a project named by its folder', () => {
       expect(mockShow).not.toHaveBeenCalled();
     });
 });
+
+test.each([
+  ['fs:readFile', ['repo/missing'], 'ENOENT'],
+  ['fs:readdir', ['repo/a.md'], 'ENOTDIR'],
+  ['fs:mkdir', ['repo'], 'EEXIST'],
+  ['fs:removeEmptyFolder', ['repo'], 'ENOTEMPTY'],
+  ['fs:rename', ['repo/missing', 'repo/b.md'], 'ENOENT'],
+  ['fs:writeFile', ['repo/a.md', 'new', true], 'EEXIST'],
+  ['fs:copyFile', ['repo/a.md', 'repo/a.md', false, true], 'EEXIST'],
+] as const)('%s returns a plain file failure', async (channel, args, code) => {
+  const from = page(contents);
+  const result = await call(from, channel, ask(from), ...args);
+  expect(result).toEqual({
+    status: 'fileError',
+    code,
+    message: expect.stringContaining(code),
+  });
+  expect(JSON.stringify(result)).not.toContain(mockUserData);
+  expect(fs.readFileSync(file, 'utf8')).toBe('old');
+});
+
+test.each([
+  ['fs:readFile', 'readFile', 'EIO'],
+  ['fs:stat', 'stat', 'EPERM'],
+  ['fs:exists', 'access', 'EACCES'],
+  ['fs:rm', 'rm', 'EBUSY'],
+  ['fs:writeFile', 'rename', 'ENOSPC'],
+] as const)(
+  '%s keeps a failed disk operation distinct from a missing file',
+  async (channel, method, code) => {
+    const from = page(contents);
+    const error = Object.assign(new Error('ENOENT ' + file), {
+      code,
+      path: file,
+    });
+    jest.spyOn(fs.promises, method).mockRejectedValue(error);
+    const result = await call(
+      from,
+      channel,
+      ask(from),
+      'repo/a.md',
+      ...(method === 'rename' ? ['new'] : []),
+    );
+    expect(result).toEqual({
+      status: 'fileError',
+      code,
+      message: expect.stringContaining(code),
+    });
+    expect(JSON.stringify(result)).not.toContain(mockUserData);
+    expect(fs.readFileSync(file, 'utf8')).toBe('old');
+  },
+);
+
+test('an unknown read failure stays a failure even when its text says ENOENT', async () => {
+  const from = page(contents);
+  const error = Object.assign(new Error('ENOENT ' + file), { code: file });
+  jest.spyOn(fs.promises, 'readFile').mockRejectedValue(error);
+  await expect(
+    call(from, 'fs:readFile', ask(from), 'repo/a.md'),
+  ).rejects.toThrow(/^Could not read a.md\.$/);
+});
+
+test('a missing file is absent when checked directly', async () => {
+  const from = page(contents);
+  await expect(
+    call(from, 'fs:exists', ask(from), 'repo/missing'),
+  ).resolves.toBe(false);
+});
+
+test.each([
+  ['fs:rm', 'rm', 'EACCES'],
+  ['fs:readdir', 'readdir', 'EACCES'],
+  ['fs:readdir', 'readdir', 'EMFILE'],
+] as const)(
+  '%s logs the original %s failure with code %s',
+  async (channel, method, code) => {
+    const from = page(contents);
+    const error = Object.assign(new Error('System failure ' + file), {
+      code,
+      path: file,
+    });
+    jest.spyOn(fs.promises, method).mockRejectedValue(error);
+    const result = call(from, channel, ask(from), 'repo/a.md');
+    if (code === 'EMFILE') {
+      await expect(result).rejects.toThrow(/^Could not list a.md\.$/);
+    } else {
+      const reply = await result;
+      expect(reply).toMatchObject({
+        status: 'fileError',
+        code,
+        message: expect.stringContaining('a.md'),
+      });
+      expect(JSON.stringify(reply)).not.toContain(mockUserData);
+    }
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), error);
+  },
+);
+
+test('the window keeps the copy target and the advice for an existing file', async () => {
+  const from = page(contents);
+  fs.writeFileSync(path.join(path.dirname(file), 'copy.md'), 'other');
+  const result = await call(
+    from,
+    'fs:copyFile',
+    ask(from),
+    'repo/a.md',
+    'repo/copy.md',
+    false,
+    true,
+  );
+  expect(result).toMatchObject({
+    code: 'EEXIST',
+    message:
+      'Could not write "copy.md" (EEXIST). A file with this name was created at the same moment, so it was left as it is.',
+  });
+  expect(JSON.stringify(result)).not.toContain(mockUserData);
+  expect(console.error).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ name: 'ReplaceError' }),
+  );
+});

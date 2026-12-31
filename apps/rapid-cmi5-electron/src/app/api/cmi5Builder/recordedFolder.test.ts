@@ -142,10 +142,11 @@ const noSlideFile =
 
 const text = (hex: string) => Buffer.from(hex, 'hex').toString('utf8');
 
+const playerFolder = path.join(root, 'assets', 'cc-cmi5-player-dist');
+
 beforeAll(async () => {
   desktop = await loadExport();
   // An unpacked app reads the player beside its own script.
-  const playerFolder = path.join(root, 'assets', 'cc-cmi5-player-dist');
   fs.mkdirSync(playerFolder, { recursive: true });
   fs.mkdirSync(path.join(playerFolder, 'assets/vs'), { recursive: true });
   fs.writeFileSync(path.join(playerFolder, loader), 'editor');
@@ -162,6 +163,21 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const runner = ':::codeRunner\n```json\n{}\n```\n:::';
 const loader = 'assets/vs/loader.js';
+
+test('a missing player tells the author how to repair the installation', async () => {
+  copyCourse('media');
+  const saved = path.join(root, 'saved-player');
+  fs.renameSync(playerFolder, saved);
+  try {
+    await expect(exportCourse('media')).rejects.toThrow(
+      new Error(
+        'The course player is missing. Reinstall RapidCMI5 and try exporting again.',
+      ),
+    );
+  } finally {
+    fs.renameSync(saved, playerFolder);
+  }
+});
 
 describe('the text editor in an exported course', () => {
   function prepareSlide(slide: string | undefined) {
