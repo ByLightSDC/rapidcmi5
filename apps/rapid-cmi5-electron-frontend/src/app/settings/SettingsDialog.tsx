@@ -258,7 +258,9 @@ function SettingsWindow({
     section === 'course-details' ||
     section === 'lab-connections' ||
     section === 'player-appearance';
-  const buttons = preferences.changed ? ['Cancel', 'Apply settings'] : ['Done'];
+  const buttons = preferences.changed
+    ? ['Cancel', 'Apply settings']
+    : [fromExport ? 'Back to export' : 'Done'];
 
   return (
     <ModalDialog

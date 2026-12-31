@@ -2,9 +2,8 @@ import { useContext, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Divider, Stack, Typography } from '@mui/material';
-import { Palette, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { ToolbarButton } from '@rapid-cmi5/ui';
-import { useCellValue, usePublisher } from '@mdxeditor/gurx';
 import { useHostOptions } from '../../../../app/HostOptionsContext';
 import type { CoursePanel } from '../../../../app/hostOptions';
 import { getStoredActivities } from '@rapid-cmi5/cmi5-build-common';
@@ -18,20 +17,28 @@ import {
   navigateSlide,
 } from '../../../../state/store/courseBuilderReducer';
 import { CourseRenamer } from '../../drawers/components/CourseRenamer';
-import {
-  DRAWER_TYPE,
-  drawerMode$,
-  stylesShowSeq$,
-} from '../../toolbar/components/drawers';
+import { CourseAppearance } from '../../toolbar/components/CourseAppearance';
 
 /** The editor owns the controls and the host provides a place for them. */
-export function CourseSettings() {
+export function CourseSettings({
+  canEditSlide = false,
+}: {
+  canEditSlide?: boolean;
+}) {
   const register = useHostOptions().settings?.registerCoursePanel;
   const [panel, show] = useState<CoursePanel | null>(null);
   useLayoutEffect(() => register?.(show), [register]);
-  return panel
-    ? createPortal(<CurrentCourse {...panel} />, panel.target)
-    : null;
+  if (!panel) return null;
+  return createPortal(
+    !canEditSlide && panel.section !== 'player-appearance' ? (
+      <Typography variant="body2">
+        Open a slide in the visual editor to change these settings.
+      </Typography>
+    ) : (
+      <CurrentCourse {...panel} />
+    ),
+    panel.target,
+  );
 }
 
 function CurrentCourse({ section, close, pending, edit }: CoursePanel) {
@@ -43,9 +50,6 @@ function CurrentCourse({ section, close, pending, edit }: CoursePanel) {
     });
   const course = useSelector(courseDataCache);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const sequence = useCellValue(stylesShowSeq$);
-  const show = usePublisher(stylesShowSeq$);
-  const drawer = usePublisher(drawerMode$);
   if (!course?.courseTitle)
     return <Typography>Open a course to change its settings.</Typography>;
   return (
@@ -71,20 +75,7 @@ function CurrentCourse({ section, close, pending, edit }: CoursePanel) {
         </>
       )}
       {section === 'player-appearance' && (
-        <div>
-          <ToolbarButton
-            Icon={Palette}
-            label="Course Appearance"
-            variant="outlined"
-            disabled={pending}
-            onClick={() =>
-              enterEditor(() => {
-                drawer(DRAWER_TYPE.STYLES);
-                show(sequence + 1);
-              })
-            }
-          />
-        </div>
+        <CourseAppearance disabled={pending} />
       )}
       {section === 'lab-connections' && (
         <CourseLabs edit={enterEditor} pending={pending} />

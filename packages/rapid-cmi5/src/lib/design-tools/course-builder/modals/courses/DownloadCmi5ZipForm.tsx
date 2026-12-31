@@ -1,3 +1,5 @@
+import type { Rc5Theme } from '@rapid-cmi5/cmi5-build-common';
+import { isEqual } from 'lodash';
 import {
   controlSizes,
   dialogLayout,
@@ -88,69 +90,20 @@ function count(total: number, noun: string) {
   return `${total} ${noun}${total === 1 ? '' : 's'}`;
 }
 
-function PlayerPicture({ title, slide }: { title?: string; slide?: string }) {
-  return (
-    <Box aria-hidden="true" sx={dialogLayout.preview}>
-      <Box sx={dialogLayout.player}>
-        <Box
-          sx={{
-            px: 1.5,
-            py: 1,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
-          {title}
-        </Box>
-        <Stack direction="row" sx={{ height: '100%' }}>
-          <Stack
-            spacing={1}
-            sx={{ width: '26%', backgroundColor: 'var(--rc-outline)', p: 1 }}
-          >
-            <Box
-              sx={{ ...dialogLayout.previewLine, bgcolor: 'var(--rc-action)' }}
-            />
-            <Box sx={dialogLayout.previewLine} />
-            <Box sx={dialogLayout.previewLine} />
-          </Stack>
-          <Stack spacing={1} sx={{ flex: 1, minWidth: 0, p: 1.5 }}>
-            <Box
-              sx={{
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                ...dialogLayout.playerSlide,
-              }}
-            >
-              {slide}
-            </Box>
-            <Box sx={dialogLayout.previewLine} />
-            <Box sx={{ ...dialogLayout.previewLine, width: '82%' }} />
-            <Box
-              sx={{
-                ...dialogLayout.previewLine,
-                width: '22%',
-                height: 'var(--rc-row)',
-                alignSelf: 'flex-end',
-                bgcolor: 'var(--rc-action)',
-              }}
-            />
-          </Stack>
-        </Stack>
-      </Box>
-    </Box>
-  );
-}
-
 export function DownloadCmi5ZipForm({
   courseTitle,
+  courseTheme,
+  courseDirty,
+  saveCourseFile,
   defaultData,
   modalObj,
   handleCloseModal,
   handleModalAction,
 }: {
   courseTitle?: string;
+  courseTheme?: Rc5Theme;
+  courseDirty: boolean;
+  saveCourseFile: () => Promise<string[]>;
   defaultData: DownloadCmi5Type;
   modalObj: CommonAppModalState;
   handleCloseModal: () => void;
@@ -166,6 +119,10 @@ export function DownloadCmi5ZipForm({
   const { course, checks, failed } = useCourseChecks();
   const title = courseTitle ?? course?.courseTitle;
   const { settings } = useHostOptions();
+  // Opening Export settles earlier edits. Renaming in Settings also saves the course.
+  const [savedTheme, setSavedTheme] = useState(courseTheme);
+  if (!courseDirty && courseTheme !== savedTheme) setSavedTheme(courseTheme);
+  const appearanceChanged = courseDirty && !isEqual(courseTheme, savedTheme);
   const fileId = useId();
   const lessons = course?.blocks?.flatMap((block) => block.aus) ?? [];
   const slides = lessons.reduce(
@@ -215,6 +172,11 @@ export function DownloadCmi5ZipForm({
     const missingSlides: string[] = [];
     setStage('building');
     try {
+      if (appearanceChanged) {
+        await saveCourseFile();
+        if (!active.current) return;
+        setSavedTheme(courseTheme);
+      }
       const outcome = await handleDownloadCmi5Zip(
         data,
         (message) => missingSlides.push(message),
@@ -259,7 +221,7 @@ export function DownloadCmi5ZipForm({
   ) => (
     <>
       <Grid size={12} sx={{ display: stage === 'ready' ? 'block' : 'none' }}>
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ py: 2 }}>
           <Box sx={settings ? dialogLayout.exportColumns : undefined}>
             <Stack gap={2}>
               <Box>
@@ -314,81 +276,69 @@ export function DownloadCmi5ZipForm({
                   )}
                 />
               </Stack>
+              <CourseProblems checks={checks} failed={failed} />
+            </Stack>
+            {settings && (
               <Stack spacing={1}>
-                <CourseProblems checks={checks} failed={failed} />
-                {settings && (
+                <Box sx={dialogLayout.exportCard}>
                   <Button
                     type="button"
+                    fullWidth
                     sx={{
                       ...dialogLayout.exportRow,
-                      ...dialogLayout.exportLab,
+                      ...dialogLayout.playerAction,
                     }}
                     onClick={() =>
-                      settings.open('lab-connections', {
+                      settings.open('player-appearance', {
                         changed: isDirty,
                         close: handleCloseModal,
                       })
                     }
-                    startIcon={<Server size={controlSizes.smallIcon} />}
                     endIcon={<ChevronRight size={controlSizes.smallIcon} />}
                   >
-                    Lab connections
-                    <Typography
-                      component="span"
-                      variant="body2"
-                      sx={dialogLayout.exportCount}
-                    >
-                      {checks && count(checks.labLessons, 'lesson')}
-                    </Typography>
+                    <Stack component="span" sx={{ flex: 1 }}>
+                      <Stack
+                        component="span"
+                        direction="row"
+                        sx={dialogLayout.playerLabel}
+                      >
+                        <Palette size={controlSizes.smallIcon} />
+                        Player appearance
+                      </Stack>
+                      <Typography
+                        component="span"
+                        sx={dialogLayout.playerDescription}
+                      >
+                        Change what learners see.
+                      </Typography>
+                    </Stack>
                   </Button>
-                )}
-              </Stack>
-            </Stack>
-            {settings && (
-              <Box
-                sx={{
-                  ...dialogLayout.exportCard,
-                  display: 'flex',
-                  flexDirection: { xs: 'row', sm: 'column' },
-                }}
-              >
-                <PlayerPicture
-                  title={title}
-                  slide={lessons[0]?.slides?.[0]?.slideTitle}
-                />
+                </Box>
                 <Button
                   type="button"
-                  fullWidth
                   sx={{
                     ...dialogLayout.exportRow,
-                    ...dialogLayout.playerAction,
+                    ...dialogLayout.exportLab,
                   }}
                   onClick={() =>
-                    settings.open('player-appearance', {
+                    settings.open('lab-connections', {
                       changed: isDirty,
                       close: handleCloseModal,
                     })
                   }
+                  startIcon={<Server size={controlSizes.smallIcon} />}
                   endIcon={<ChevronRight size={controlSizes.smallIcon} />}
                 >
-                  <Stack component="span" sx={{ flex: 1 }}>
-                    <Stack
-                      component="span"
-                      direction="row"
-                      sx={dialogLayout.playerLabel}
-                    >
-                      <Palette size={controlSizes.smallIcon} />
-                      Player appearance
-                    </Stack>
-                    <Typography
-                      component="span"
-                      sx={dialogLayout.playerDescription}
-                    >
-                      Change what learners see.
-                    </Typography>
-                  </Stack>
+                  Lab connections
+                  <Typography
+                    component="span"
+                    variant="body2"
+                    sx={dialogLayout.exportCount}
+                  >
+                    {checks && count(checks.labLessons, 'lesson')}
+                  </Typography>
                 </Button>
-              </Box>
+              </Stack>
             )}
           </Box>
           {stage === 'ready' && lessons.length > 0 && (
@@ -532,7 +482,7 @@ export function DownloadCmi5ZipForm({
           formWidth="100%"
           formSxProps={dialogLayout.exportForm}
           getFormFields={pullFormFields}
-          submitButtonText="Export"
+          submitButtonText={appearanceChanged ? 'Save and export' : 'Export'}
           shouldDisplaySave={stage === 'ready'}
           onCancel={handleCloseModal}
           validationSchema={validationSchema}

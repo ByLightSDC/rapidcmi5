@@ -2,7 +2,11 @@ import '@testing-library/jest-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import { NotificationsProvider } from '@toolpad/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { UnreadSlideError } from '@rapid-cmi5/cmi5-build-common';
+import {
+  ContentWidthEnum,
+  Rc5Theme,
+  UnreadSlideError,
+} from '@rapid-cmi5/cmi5-build-common';
 import { lightTheme } from '@rapid-cmi5/ui';
 import {
   ConfirmLabLinks,
@@ -60,19 +64,23 @@ const onAnswer = jest.fn();
 const onClose = jest.fn();
 const answer = [downloadCmi5ZipModalId, 1, { zipName: 'course.zip' }];
 
-const renderForm = () =>
-  render(
-    <ThemeProvider theme={lightTheme}>
-      <NotificationsProvider>
-        <DownloadCmi5ZipForm
-          defaultData={{ zipName: 'course.zip' }}
-          modalObj={{ type: downloadCmi5ZipModalId, id: null, name: null }}
-          handleCloseModal={onClose}
-          handleModalAction={onAnswer}
-        />
-      </NotificationsProvider>
-    </ThemeProvider>,
-  );
+const form = (courseTheme?: Rc5Theme, courseDirty = false) => (
+  <ThemeProvider theme={lightTheme}>
+    <NotificationsProvider>
+      <DownloadCmi5ZipForm
+        courseTheme={courseTheme}
+        courseDirty={courseDirty}
+        saveCourseFile={async () => []}
+        defaultData={{ zipName: 'course.zip' }}
+        modalObj={{ type: downloadCmi5ZipModalId, id: null, name: null }}
+        handleCloseModal={onClose}
+        handleModalAction={onAnswer}
+      />
+    </NotificationsProvider>
+  </ThemeProvider>
+);
+
+const renderForm = () => render(form());
 
 const submitButton = () => screen.getByTestId('submit-button');
 
@@ -86,6 +94,23 @@ describe('the export form', () => {
     jest.resetAllMocks();
     mockReadCourse.mockResolvedValue({ courseTitle: 'Course' });
     mockFindProblems.mockResolvedValue([]);
+  });
+
+  it('offers to save only until the new appearance is written, even if the download is canceled', async () => {
+    mockExport.mockResolvedValue('canceled');
+    const original = { contentWidth: ContentWidthEnum.Small };
+    const changed = { contentWidth: ContentWidthEnum.Large };
+    const { rerender } = render(form(original));
+    expect(await screen.findByRole('button', { name: 'Export' })).toBeEnabled();
+    rerender(form(changed, true));
+    expect(submitButton()).toHaveTextContent('Save and export');
+    rerender(form({ ...original }, true));
+    expect(submitButton()).toHaveTextContent('Export');
+    rerender(form(changed, true));
+    await submit();
+    await waitFor(() => expect(submitButton()).toHaveTextContent('Export'));
+    rerender(form(original, true));
+    expect(submitButton()).toHaveTextContent('Save and export');
   });
 
   it('opens the full list of problems and still exports', async () => {

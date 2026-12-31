@@ -518,11 +518,9 @@ test('Settings groups the course controls and keeps all three theme cards togeth
     .getByRole('button', { name: 'Player appearance', exact: true })
     .first()
     .click();
-  await settings
-    .getByRole('button', { name: 'Course Appearance', exact: true })
-    .click();
-  await expect(settings).toBeHidden();
   await expect(
-    page.getByRole('button', { name: 'Close Course Appearance' }),
+    settings.getByRole('group', { name: 'Content Width' }),
   ).toBeVisible();
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await expect(settings).toBeHidden();
 });

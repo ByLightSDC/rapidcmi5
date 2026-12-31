@@ -435,7 +435,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
   );
   return (
     <PropertiesFrame ref={ref}>
-      {available && <CourseSettings />}
+      {panels && <CourseSettings canEditSlide={!!available} />}
       <BlockPropertiesContext.Provider value={context}>
         {children}
       </BlockPropertiesContext.Provider>

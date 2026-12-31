@@ -19,6 +19,7 @@ import { Box } from '@mui/system';
 import { TextField, Alert } from '@mui/material';
 
 import { RC5Context } from '../../../../state/course/RC5Context';
+import { isDisplayDirty } from '../../../../state/store/courseBuilderReducer';
 import { useCourseData } from '../../../../state/course/useCourseData';
 import {
   createCourseModalId,
@@ -57,6 +58,7 @@ export function SelectGitDialogs() {
   const dispatch = useDispatch();
   const displayToaster = useToaster();
   const modalObj = useSelector(modal);
+  const courseDirty = useSelector(isDisplayDirty);
   // need to fix
   // TODO
 
@@ -85,7 +87,7 @@ export function SelectGitDialogs() {
   );
   const { session } = useRangeClient();
 
-  const { sendMessage } = useContext(RC5Context);
+  const { sendMessage, saveCourseFile } = useContext(RC5Context);
 
   const [confirmationName, setConfirmationName] = useState('');
   const isConfirmed = confirmationName.toLowerCase() === 'confirm';
@@ -239,6 +241,9 @@ export function SelectGitDialogs() {
       {modalObj.type === downloadCmi5ZipModalId && (
         <DownloadCmi5ZipForm
           courseTitle={courseData?.courseTitle}
+          courseTheme={courseData?.courseTheme}
+          courseDirty={courseDirty}
+          saveCourseFile={saveCourseFile}
           defaultData={{
             zipName: `${currentCourse?.basePath || 'cmi5 '}.zip`,
           }}

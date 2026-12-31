@@ -11,6 +11,7 @@ import RC5FileEditor from '../design-tools/rapidcmi5_mdx/editors/RC5FileEditor';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
 import { useSaveShortcut } from '../design-tools/rapidcmi5_mdx/editors/useSaveShortcut';
+import { CourseSettings } from '../design-tools/rapidcmi5_mdx/plugins/properties/CourseSettings';
 import { ChangesScreen } from '../features/changes/ChangesScreen';
 import FolderTroubleNotice from '../features/projects/FolderTroubleNotice';
 import { tutorialName } from '../features/projects/useRecentProjects';
@@ -175,10 +176,13 @@ export function ProjectWorkspace({
   };
   const editors: Record<PanelTool, JSX.Element> = {
     outline: hasNoSlide ? (
-      <Alert severity="info">
-        There is no slide to edit. Add a slide, choose one in another lesson or
-        course, or check RC5.yaml in Project Files.
-      </Alert>
+      <>
+        <CourseSettings />
+        <Alert severity="info">
+          There is no slide to edit. Add a slide, choose one in another lesson
+          or course, or check RC5.yaml in Project Files.
+        </Alert>
+      </>
     ) : (
       // Only the visual editor uses the assets of the open lesson.
       <CurrentLessonAssetsContextProvider>
