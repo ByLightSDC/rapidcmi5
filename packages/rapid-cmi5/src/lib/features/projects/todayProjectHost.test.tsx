@@ -342,7 +342,10 @@ describe('in the browser', () => {
     const field = screen.getByRole<HTMLInputElement>('textbox', {
       name: 'Search projects',
     });
-    await user.type(field, 'security{Enter}');
+    // At once, because the waiting screen of a slow opening takes the focus.
+    await user.click(field);
+    await user.paste('security');
+    await user.keyboard('{Enter}');
     folder.isMissing = true;
     await act(async () => resume());
     expect(
