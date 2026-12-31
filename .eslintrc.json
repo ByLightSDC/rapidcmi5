@@ -26,6 +26,8 @@
               // The Storybook preview loads the brand fonts, which belong to no project.
               // Remove this entry once the fonts live inside a project.
               "^[.][.]/[.][.]/[.][.]/assets/brand/fonts/fonts[.]css$",
+              // The browser suites of the editor and the player share one contrast check, which belongs to no project.
+              "^[.][.]/[.][.]/[.][.]/test/blockContrast$",
               // Vitest configs may extend the shared one of the workspace, which belongs to no project.
               "^[.][.]/[.][.]/(?:[.][.]/)?vitest[.]shared$",
               // They also load the reporter for failed tests, which belongs to no project either.
