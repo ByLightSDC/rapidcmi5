@@ -281,10 +281,11 @@ const blocks: [id: string, oldName: string, text: string][] = [
     ['bug', 'Bug'],
     ['example', 'Example'],
     ['quote', 'Quote'],
+    // The field of an empty callout writes one blank line, so it is there at once.
   ].map(([type, title]): [string, string, string] => [
     `callout-${type}`,
     type,
-    `:::${type}{title="${title}" collapse="closed"}\n:::`,
+    `:::${type}{title="${title}" collapse="closed"}\n\n:::`,
   ]),
   [
     'accordion',

@@ -113,10 +113,8 @@ export function ProjectMenu({
     setSwitching(false);
     setQuery('');
   }, []);
-  const close = useCallback(() => {
-    setAnchor(null);
-    back();
-  }, [back]);
+  // The list of courses stays until the menu has faded out.
+  const close = useCallback(() => setAnchor(null), []);
   const identity = JSON.stringify([
     projectId,
     course?.path,
@@ -235,6 +233,8 @@ export function ProjectMenu({
       }
       aria-checked={options.checked}
       onClick={() => {
+        // The rows of a menu that fades out can still be under the pointer.
+        if (!open) return;
         if (options.disabled || options.reason || pending === key) return;
         if (!options.next && !options.back) close();
         run();
@@ -486,6 +486,7 @@ export function ProjectMenu({
         title={name}
         onClick={(event) => {
           event.currentTarget.focus();
+          back();
           setAnchor(event.currentTarget);
         }}
         sx={{
@@ -520,6 +521,7 @@ export function ProjectMenu({
           transition: {
             onEntering: () =>
               list.current?.querySelector<HTMLElement>(enabled)?.focus(),
+            onExited: back,
           },
           list: {
             ref: list,

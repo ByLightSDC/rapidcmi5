@@ -7,9 +7,10 @@ import { useSelector } from 'react-redux';
 import { usePublisher, useCellValue } from '@mdxeditor/gurx';
 import {
   activeEditor$,
+  $createDirectiveNode,
   $isDirectiveNode,
   insertCodeBlock$,
-  insertDirective$,
+  insertDecoratorNode$,
   insertThematicBreak$,
 } from '@mdxeditor/editor';
 import {
@@ -149,7 +150,7 @@ export function useInsertEntries(): {
   const inCallout = Object.values(AdmonitionTypeEnum).some(
     (name) => name === container,
   );
-  const insertDirective = usePublisher(insertDirective$);
+  const insertDecoratorNode = usePublisher(insertDecoratorNode$);
   const insertCodeBlock = usePublisher(insertCodeBlock$);
   const insertThematicBreak = usePublisher(insertThematicBreak$);
   const openAudioDialog = usePublisher(openNewAudioDialog$);
@@ -182,14 +183,19 @@ export function useInsertEntries(): {
       Icon: MessageSquareQuote,
       isSearchOnly: true,
       insert: () =>
-        insertDirective({
-          type: 'containerDirective',
-          name: type,
-          attributes: {
-            title: capitalizeFirstLetter(type),
-            collapse: 'closed',
-          },
-        }),
+        insertDecoratorNode(() =>
+          $createDirectiveNode({
+            type: 'containerDirective',
+            name: type,
+            attributes: {
+              title: capitalizeFirstLetter(type),
+              collapse: 'closed',
+            },
+            // The field writes this line later on its own, and a slide that was
+            // saved in between would count as edited again.
+            children: [{ type: 'paragraph', children: [] }],
+          }),
+        ),
     }),
   );
 

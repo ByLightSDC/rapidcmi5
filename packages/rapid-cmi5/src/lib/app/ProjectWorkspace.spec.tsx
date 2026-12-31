@@ -217,21 +217,19 @@ describe('the tools of the frame', () => {
     expect(screen.getByText('Changed files')).toBeInTheDocument();
   });
 
-  it('show Changes without a side panel, and the panel again after it', async () => {
+  it('shows and hides the Changes list in the side panel', async () => {
     open();
-
-    // The second press has no panel to hide, so nothing changes.
-    for (let pressed = 0; pressed < 2; pressed += 1) {
-      await press(control('Changes'));
-      expect(
-        screen.getByText('Changes since the last commit'),
-      ).toBeInTheDocument();
-      expect(screen.queryByText('Lessons')).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Hide side panel' }),
-      ).toBeNull();
-      expect(control('Changes')).toHaveAttribute('aria-pressed', 'true');
-    }
+    await press(control('Changes'));
+    expect(
+      screen.getByText('Changes since the last commit'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Lessons')).not.toBeInTheDocument();
+    expect(control('Hide side panel')).toBeVisible();
+    expect(control('Changes')).toHaveAttribute('aria-pressed', 'true');
+    await press(control('Changes'));
+    expect(control('Changes')).toHaveAttribute('aria-pressed', 'false');
+    await press(control('Changes'));
+    expect(control('Changes')).toHaveAttribute('aria-pressed', 'true');
 
     // Open slide on the screen changes the view the same way.
     act(() => {
@@ -246,7 +244,7 @@ describe('the tools of the frame', () => {
   it('move focus into Changes once it shows', async () => {
     open();
     await press(control('Changes'));
-    expect(screen.getByRole('region', { name: 'Editor' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Changes' })).toHaveFocus();
   });
 
   it('request a save and stay on the unsaved slide if it closes without continuing', async () => {

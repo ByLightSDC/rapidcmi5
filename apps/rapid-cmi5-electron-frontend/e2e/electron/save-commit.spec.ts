@@ -138,6 +138,10 @@ test('a save stages its slides and preserves what another program staged', async
     const edited = await saveAndReadIndex();
 
     expect(edited).toContain('M\tfield/map/start.md');
+    const firstAdded = edited.filter((line) => line.startsWith('A\t'));
+    expect(firstAdded).toEqual([
+      expect.stringMatching(/^A\tfield\/map\/.*\.md$/),
+    ]);
     expect(
       edited.filter((line) => /extra|part|plain|whole/.test(line)),
     ).toEqual([]);
@@ -163,9 +167,11 @@ test('a save stages its slides and preserves what another program staged', async
 
     expect(moved).toContain('D\tfield/map/start.md');
     expect(moved).toContain('M\tfield/RC5.yaml');
-    expect(moved.filter((line) => line.startsWith('A\t'))).toEqual([
-      expect.stringMatching(/^A\tfield\/map\/.*\.md$/),
-    ]);
+    // The save before this one staged the first new slide.
+    const added = moved.filter((line) => line.startsWith('A\t'));
+    expect(added).toHaveLength(2);
+    expect(added).toEqual(expect.arrayContaining(firstAdded));
+    for (const line of added) expect(line).toMatch(/^A\tfield\/map\/.*\.md$/);
 
     // The files that were left out are still offered, in the state they had.
     await showTool(window, 'changes');

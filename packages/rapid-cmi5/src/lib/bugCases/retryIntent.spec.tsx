@@ -486,7 +486,7 @@ it('writes and stages once without a dialog or a new version', async () => {
 
 it('keeps external course edits when a clean editor receives a save request', async () => {
   const file = `${dir}/alpha/RC5.yaml`;
-  const external = written('alpha/RC5.yaml').replace(
+  const external = String(written('alpha/RC5.yaml')).replace(
     'courseTitle: alpha',
     'courseTitle: External',
   );

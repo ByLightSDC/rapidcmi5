@@ -61,10 +61,14 @@ const signIn = async (page: Page) => {
 };
 
 /** Clones the course, and saves and commits a change of the first slide. */
-async function changeFirstSlide(page: Page) {
+async function changeFirstSlide(page: Page, allowPush = false) {
   await page.route(`${remoteUrl}/**`, (route) => {
     const request = route.request();
-    const answer = remote.answer(request.url(), request.postDataBuffer());
+    const answer = remote.answer(
+      request.url(),
+      request.postDataBuffer(),
+      allowPush,
+    );
     return route.fulfill({
       ...(answer ?? { status: 403 }),
       headers: { 'access-control-allow-origin': '*' },
@@ -131,7 +135,7 @@ test('a slide that both sides changed is decided with the keyboard, also after a
   await start.focus();
   await page.keyboard.press('Enter');
   await expect(
-    page.getByRole('heading', { name: 'Decision 1 of 1: One' }),
+    page.getByRole('heading', { name: 'One', level: 1 }),
   ).toBeFocused();
   const [mine, other] = await Promise.all(
     ['Your version', "Teammate's version"].map((name) =>
@@ -156,21 +160,60 @@ test('a slide that both sides changed is decided with the keyboard, also after a
   await expect(
     page.getByRole('heading', { name: 'Final review' }),
   ).toBeFocused();
-  const apply = page.getByRole('button', { name: 'Apply' });
+  const apply = page.getByRole('button', {
+    name: 'Apply decisions',
+    exact: true,
+  });
   await expect(apply).toBeEnabled();
   await apply.press('Enter');
 
   await expect(page.getByText(/applied and committed/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Back to Changes' }),
+  ).toBeFocused();
   expect(await readProjectFile(page, one)).toBe(theirs);
   expect(await readProjectFile(page, two)).toBe('New second text\n');
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(page.getByText('No new course changes')).toBeVisible();
+  await expect(
+    page.getByText('No changes since your last commit.'),
+  ).toBeVisible();
   await expect(start).toBeHidden();
   await showTool(page, 'design');
   await expect(
     page.getByRole('textbox', { name: 'editable markdown' }),
   ).toContainText('The text of the teammate');
 });
+
+for (const [width, end] of [
+  [1366, 'Check again'],
+  [390, 'Back to Changes'],
+] as const)
+  test(`keyboard focus stays in the review and after it at ${width} pixels`, async ({
+    page,
+  }) => {
+    await changeFirstSlide(page);
+    remote.commit({ 'course/RC5.yaml': courseFile(9), [one]: theirs });
+    await showTool(page, 'changes');
+    await pull(page);
+    const start = page.getByRole('button', { name: 'Review 1 decision' });
+    await expect(start).toBeVisible();
+    await page.setViewportSize({ width, height: 844 });
+    await start.press('Enter');
+    if (width === 390)
+      await page
+        .getByRole('button', { name: 'Back to Changes' })
+        .press('Enter');
+    await page.getByRole('button', { name: 'Finish later' }).press('Enter');
+    await expect(start).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.getByRole('radio', { name: 'Use theirs' }).check();
+    await page.getByRole('button', { name: 'Next' }).press('Enter');
+    const apply = page.getByRole('button', { name: 'Apply decisions' });
+    await expect(apply).toBeEnabled();
+    await apply.press('Enter');
+    await expect(page.getByText(/applied and committed/)).toBeVisible();
+    await expect(page.getByRole('button', { name: end })).toBeFocused();
+  });
 
 test('different slides are combined without a question', async ({ page }) => {
   await changeFirstSlide(page);
@@ -252,7 +295,7 @@ test('a slide that moved to another lesson is one decision that names the edit',
   await pull(page);
   await page.getByRole('button', { name: 'Review 1 decision' }).click();
   await expect(
-    page.getByRole('heading', { name: /^Decision 1 of 1/ }),
+    page.getByRole('heading', { level: 1, name: 'Lesson, Far' }),
   ).toContainText('Far');
   await expect(
     page.getByRole('radio', { name: 'Use theirs' }),
@@ -264,7 +307,9 @@ test('a slide that moved to another lesson is one decision that names the edit',
 
   await page.getByRole('radio', { name: 'Keep mine' }).check();
   await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByRole('button', { name: 'Apply' }).click();
+  await page
+    .getByRole('button', { name: 'Apply decisions', exact: true })
+    .click();
   await expect(page.getByText(/applied and committed/)).toBeVisible();
   expect(await readProjectFile(page, one)).toBe(own);
   expect(await readProjectFile(page, moved)).toBeNull();
@@ -286,7 +331,10 @@ for (const [name, expected] of Object.entries(outOfApply))
     await page.getByRole('button', { name: 'Review 1 decision' }).click();
     await page.getByRole('radio', { name: 'Use theirs' }).check();
     await page.getByRole('button', { name: 'Next' }).click();
-    const apply = page.getByRole('button', { name: 'Apply' });
+    const apply = page.getByRole('button', {
+      name: 'Apply decisions',
+      exact: true,
+    });
     await expect(apply).toBeEnabled();
     await page.evaluate(() => {
       const prototype = FileSystemFileHandle.prototype;
@@ -344,14 +392,14 @@ test('a tab closed during Apply leaves browser storage as it was', async ({
   await openTutorial(page);
   await addLine(page, 'The first text');
   await showTool(page, 'changes');
-  await page.getByRole('button', { name: 'Open project settings' }).click();
+  await page.getByRole('button', { name: 'Add Git remote' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByTestId('field-authorName').fill('Smoke Author');
   await dialog.getByTestId('field-authorEmail').fill('author@example.com');
   await dialog.getByTestId('field-remoteRepoUrl').fill(remoteUrl);
   await dialog.getByTestId('submit-button').click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: 'Push', exact: true }).click();
+  await page.getByRole('button', { name: /^Push( \d+)?$/ }).click();
   await (await signIn(page)).getByTestId('submit-button').click();
   await expect(dialog).toBeHidden();
   remote.git('checkout', '--quiet', 'main');
@@ -365,7 +413,10 @@ test('a tab closed during Apply leaves browser storage as it was', async ({
   await page.getByRole('button', { name: 'Review 1 decision' }).click();
   await page.getByRole('radio', { name: 'Use theirs' }).check();
   await page.getByRole('button', { name: 'Next' }).click();
-  const apply = page.getByRole('button', { name: 'Apply' });
+  const apply = page.getByRole('button', {
+    name: 'Apply decisions',
+    exact: true,
+  });
   await expect(apply).toBeEnabled();
   await page.evaluate(() => {
     // Every file is written by then, and the change stays open until the tab
@@ -391,8 +442,53 @@ test('a tab closed during Apply leaves browser storage as it was', async ({
   await showTool(other, 'changes');
   // The decision is still known, so the review goes on at its end.
   await other.getByRole('button', { name: 'Review 1 decision' }).click();
-  await other.getByRole('button', { name: 'Apply' }).click();
+  await other
+    .getByRole('button', { name: 'Apply decisions', exact: true })
+    .click();
   await expect(other.getByText(/applied and committed/)).toBeVisible();
   await showTool(other, 'design');
   await expect(editor).toContainText('The text of the teammate');
+});
+
+test('pushes a local commit and pulls a later update from the same remote', async ({
+  page,
+}) => {
+  remote.git('config', 'receive.denyCurrentBranch', 'updateInstead');
+  await changeFirstSlide(page, true);
+  await showTool(page, 'changes');
+  await expect(
+    page.getByText('1 commit not pushed · origin/work'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('No changes since your last commit.'),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Commit', exact: true })
+    .locator('..')
+    .hover();
+  const tooltip = page.getByRole('tooltip', {
+    name: 'There are no changes to commit.',
+  });
+  await expect(tooltip).toBeVisible();
+  const push = page.getByRole('button', { name: 'Push 1' });
+  const buttonTop = await push.evaluate(
+    (node) => node.getBoundingClientRect().top,
+  );
+  await expect
+    .poll(() => tooltip.evaluate((node) => node.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(buttonTop);
+  await push.click();
+  const dialog = await signIn(page);
+  await dialog.getByTestId('submit-button').click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Push', exact: true }),
+  ).toBeDisabled();
+  expect(remote.git('show', 'HEAD:' + one)).toContain('of the author');
+  remote.commit({ [two]: theirs });
+  await pull(page);
+  await expect.poll(() => readProjectFile(page, two)).toBe(theirs);
+  await expect(
+    page.getByText('No changes since your last commit.'),
+  ).toBeVisible();
 });

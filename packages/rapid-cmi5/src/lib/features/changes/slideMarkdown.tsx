@@ -161,6 +161,9 @@ export function slideMarkdown(
   const picture = (src: string, alt: string, width?: number) => (
     <SlidePicture {...{ slide, readFile, src, alt, width }} />
   );
+  const sources: { source: string; start?: number; end?: number }[] = [];
+  const quizzes = new Map<number, ReactNode>();
+  const cards = new Map<number, ReactNode>();
   const blocks = new Map<number, Block>();
   let unsupported = false;
   const directives: Plugin<[], Root> = () => (tree, file) => {
@@ -197,6 +200,16 @@ export function slideMarkdown(
           return;
         }
         blocks.set(offset, block);
+        if (node.name === 'quiz' || node.name === 'ctf')
+          quizzes.set(offset, block(null));
+        // A card draws none of its content, so a comparison gets its source as one piece.
+        if (node.name === 'youtube' || ActivityType.includes(node.name)) {
+          node.data = {
+            hName: 'article',
+            hChildren: [text(source.slice(offset, node.position?.end.offset))],
+          };
+          return;
+        }
         node.data = { hName: 'div' };
       }
       if ('children' in node) node.children.forEach(walk);
@@ -208,7 +221,7 @@ export function slideMarkdown(
     }
   };
 
-  const passiveOnly: Plugin<[], HtmlRoot> = () => (tree) => {
+  const passiveOnly: Plugin<[], HtmlRoot> = () => (tree, file) => {
     function clean(node: Element) {
       const { tagName, properties: props } = node;
       node.properties = {};
@@ -275,6 +288,10 @@ export function slideMarkdown(
             ),
           ];
           break;
+        case 'article':
+          if (!blocks.has(node.position?.start.offset ?? -1))
+            unsupported = true;
+          break;
         default:
           if (!passive.has(tagName)) unsupported = true;
       }
@@ -285,6 +302,7 @@ export function slideMarkdown(
     for (const child of tree.children) {
       if (child.type === 'element') clean(child);
     }
+
     if (unsupported) {
       tree.children = [
         {
@@ -295,8 +313,28 @@ export function slideMarkdown(
         },
       ];
     }
+    for (const node of tree.children) {
+      if (
+        node.type === 'element' ||
+        (node.type === 'text' && node.value.trim())
+      ) {
+        const card = quizzes.get(node.position?.start.offset ?? -1);
+        if (card && !unsupported) cards.set(sources.length, card);
+        const start = node.position?.start.offset;
+        const end = node.position?.end.offset;
+        sources.push({
+          source: node.position ? String(file).slice(start, end) : slide.text,
+          start,
+          end,
+        });
+      }
+    }
   };
   const components: Components = {
+    article({ node }) {
+      const block = blocks.get(node?.position?.start.offset ?? -1);
+      return block ? <>{block(null)}</> : null;
+    },
     div({ node, children }) {
       const block = blocks.get(node?.position?.start.offset ?? -1);
       return block ? <>{block(children)}</> : <div>{children}</div>;
@@ -309,5 +347,5 @@ export function slideMarkdown(
       );
     },
   };
-  return { directives, passiveOnly, components };
+  return { directives, passiveOnly, components, sources, cards };
 }

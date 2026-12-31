@@ -5,7 +5,14 @@
 export class AuthorError extends Error {}
 
 /** A commit that was not made, because the project is not as it was shown. */
-export class CommitRefusedError extends AuthorError {}
+export class CommitRefusedError extends AuthorError {
+  constructor(
+    message: string,
+    readonly changedFiles?: readonly string[],
+  ) {
+    super(message);
+  }
+}
 
 /** A commit that can be there, although nobody can tell. */
 export class CommitNotConfirmedError extends AuthorError {}

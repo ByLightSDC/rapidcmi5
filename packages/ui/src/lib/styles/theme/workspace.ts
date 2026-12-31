@@ -1,10 +1,5 @@
 import { productTokens } from './tokens';
-import {
-  controlSizes,
-  editorBar,
-  smallWindow,
-  terminalLayout,
-} from './controls';
+import { controlSizes, editorBar, terminalLayout } from './controls';
 import { readingLayout } from './reading';
 
 const panelHeading = {
@@ -531,14 +526,21 @@ export const settingsLayout = {
   },
 };
 
-const reviewMessageBottom =
-  productTokens.space.page +
-  controlSizes.target +
-  2 * productTokens.space.row +
-  1;
+/** The commit form is about as tall as five controls. */
+const reviewMessageBottom = productTokens.space.page + 5 * controlSizes.target;
 
 /** Comparison pages leave room for two versions of the same slide. */
 export const reviewLayout = {
+  panel: {
+    '& #workspace-side-panel-title': { flex: 'none' },
+    '& #workspace-side-panel-title + div': { flex: 1 },
+    '& #workspace-side-panel-title + div button': { marginInlineStart: 'auto' },
+  },
+  comparisonMinWidth: 736,
+  reviewList: {
+    '&:not(:empty)': { height: '100%' },
+    '&:not(:empty) + div': { display: 'none' },
+  },
   count: {
     padding: '2px var(--rc-gap)',
     borderRadius: 'var(--rc-control-radius)',
@@ -547,61 +549,146 @@ export const reviewLayout = {
     fontSize: controlSizes.smallText,
     fontWeight: 600,
   },
-  facts: {
-    margin: 0,
+  label: {
+    color: 'var(--rc-muted)',
+    fontSize: controlSizes.smallText,
+    fontWeight: 600,
+    marginInline: panelTitleLayout.insetStart + 'px',
+    paddingBlock: 'var(--rc-gap)',
+    overflowWrap: 'anywhere',
+  },
+  notices: { paddingInline: panelTitleLayout.insetStart + 'px' },
+  row: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    textAlign: 'left',
+    width: '100%',
+    gap: 1,
+    marginInline: 'var(--rc-gap)',
+    padding: 'var(--rc-gap) var(--rc-row)',
+    fontFamily: 'var(--rc-ui)',
+    fontSize: controlSizes.text,
+    minHeight: controlSizes.target,
+    lineHeight: controlSizes.leading,
+    borderRadius: 'var(--rc-control-radius)',
+    overflowWrap: 'anywhere',
+    '& > span:last-of-type': { flexShrink: 0, fontWeight: 400 },
+    '&:hover': { backgroundColor: 'var(--rc-seam)' },
+    '&[aria-current]': {
+      backgroundColor: 'var(--rc-selected)',
+      color: 'var(--rc-link)',
+      fontWeight: 600,
+    },
+    '&:focus-visible': {
+      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+    },
+  },
+  heading: panelHeading,
+  footer: {
+    // Messages stay above the actions when the list fills the window.
+    'body:has(&[data-covers=true])': {
+      '--rc-message-bottom': `${reviewMessageBottom}px`,
+    },
+    padding: 'var(--rc-row)',
+    borderBlockStart: '1px solid var(--rc-divider)',
+    backgroundColor: 'var(--rc-panel)',
+    overflowWrap: 'anywhere',
+  },
+  card: {
+    minWidth: 0,
+    backgroundColor: 'var(--rc-panel)',
     border: '1px solid var(--rc-divider)',
     borderRadius: 'var(--rc-panel-radius)',
-    backgroundColor: 'var(--rc-panel)',
-    paddingInline: 'var(--rc-row)',
+    padding: 'var(--rc-row)',
   },
-  factLine: {
-    display: 'grid',
-    gridTemplateColumns: { xs: '1fr', sm: 'minmax(9em, 24%) 1fr' },
-    columnGap: 'var(--rc-row)',
-    overflowWrap: 'anywhere',
-    paddingBlock: 'var(--rc-gap)',
-    '& + &': { borderBlockStart: '1px solid var(--rc-seam)' },
-  },
-  label: {
-    display: 'block',
-    textTransform: 'uppercase',
-    color: 'var(--rc-muted)',
-    fontSize: controlSizes.badgeText,
-    fontWeight: 600,
-    letterSpacing: '0.06em',
-    paddingBlock: 'var(--rc-gap)',
+  detail: {
+    minHeight: '100%',
+    padding: { xs: 1.5, sm: 3 },
     overflowWrap: 'anywhere',
   },
-  row: {
-    gap: 'var(--rc-row)',
-    paddingInline: 'var(--rc-row)',
-    paddingBlock: 'var(--rc-gap)',
-    minHeight: controlSizes.touch,
-  },
-  width: 840,
-  heading: {
-    ...panelHeading,
-    fontSize: productTokens.font.size.l,
-    lineHeight: 1.32,
-  },
-  section: { color: 'var(--rc-heading)', fontWeight: 600, lineHeight: 1.52 },
-  disabledAction: {
-    '& button[aria-disabled="true"]': { opacity: 0.5, cursor: 'default' },
-  },
-  footer: {
-    'body:has(&)': {
-      '--rc-message-bottom': `${reviewMessageBottom}px`,
-      // The actions can wrap onto a second row on small screens.
-      [`@media ${smallWindow}`]: {
-        '--rc-message-bottom': `${reviewMessageBottom + controlSizes.target + productTokens.space.small}px`,
-      },
+  slide: {
+    overflow: 'auto',
+    overflowWrap: 'anywhere',
+    '& > :is(div,p,h1,h2,h3,pre,table,ul,ol,article)': {
+      minWidth: 0,
+      marginBlock: 'var(--rc-gap)',
     },
-    padding: 'var(--rc-row) var(--rc-page-pad)',
-    borderTop: '1px solid var(--rc-divider)',
-    backgroundColor: 'var(--rc-panel)',
+    '& .changed-block :is(h1,h2,h3,p,pre)': { marginBlock: 0 },
+    '& pre': { whiteSpace: 'pre-wrap' },
+    '& th, & td': { border: 1, borderColor: 'divider', p: 1 },
+    '& table': { borderCollapse: 'collapse', width: '100%' },
+    '& h1': panelHeading,
+    '& h2': { ...panelHeading, fontSize: productTokens.font.size.s },
+    '& .mixed': { '--change-color': 'var(--rc-link)' },
+    '& .changed-block': {
+      backgroundColor:
+        'color-mix(in srgb,var(--change-color) 15%, transparent)',
+      borderInlineStart: '3px solid var(--change-color)',
+      padding: 'var(--rc-gap)',
+      borderRadius: '0 var(--rc-control-radius) var(--rc-control-radius) 0',
+    },
+
+    '& .changed-block mark': {
+      backgroundColor: 'color-mix(in srgb,var(--rc-success) 34%, transparent)',
+      color: 'inherit',
+      textDecoration: 'underline',
+    },
+    '& .changed-block del': {
+      backgroundColor: 'color-mix(in srgb,var(--rc-critical) 34%, transparent)',
+    },
+    '& .change-label': {
+      position: 'absolute',
+      clipPath: 'inset(50%)',
+      height: '1px',
+      width: '1px',
+      overflow: 'hidden',
+    },
+  },
+  source: {
+    fontSize: controlSizes.smallText,
+    overflowWrap: 'anywhere',
+    '& pre': { whiteSpace: 'pre-wrap' },
+    '& summary': {
+      cursor: 'pointer',
+      color: 'text.secondary',
+      paddingBlock: 'var(--rc-gap)',
+    },
+    '& mark,& em': {
+      display: 'block',
+      borderLeft: 3,
+      borderColor: 'warning.main',
+      pl: 1,
+    },
+    '& mark': { bgcolor: 'action.selected', color: 'inherit' },
+    '& em': { color: 'text.secondary', userSelect: 'none' },
+  },
+  removed: { '--change-color': 'var(--rc-critical)' },
+  added: { '--change-color': 'var(--rc-success)' },
+  option: {
+    m: 0,
+    border: '1px solid var(--rc-divider)',
+    borderRadius: 'var(--rc-control-radius)',
+    pr: 1.5,
+    '&:has(:checked)': { borderColor: 'var(--rc-link)' },
+    '&:has(:focus-visible)': {
+      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+    },
+  },
+  candidate: {
+    '--change-color': 'var(--rc-success)',
+    '& .changed-block del': {
+      backgroundColor: 'color-mix(in srgb,var(--rc-success) 34%, transparent)',
+      textDecoration: 'underline',
+    },
+  },
+  fold: {
+    borderBlockStart: '1px dashed var(--rc-divider)',
+    color: 'text.secondary',
   },
   choices: {
     display: 'grid',
+    alignContent: 'start',
+    gridAutoRows: 'max-content',
     gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 22rem), 1fr))',
     gap: 2,
   },

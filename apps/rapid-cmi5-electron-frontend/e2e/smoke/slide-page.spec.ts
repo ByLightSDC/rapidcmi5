@@ -531,13 +531,14 @@ test('long outline names take two lines and stay readable in delete questions', 
     await expect(label).toHaveCSS('-webkit-line-clamp', '2');
     const row = label.locator('xpath=ancestor::*[@role="treeitem"][1]');
     await row.focus();
-    await expect(
-      page.getByRole('tooltip').filter({ hasText: name + kind }),
-    ).toBeVisible();
+    // The tooltip of the options holds the name as well while it fades away.
+    const fullName = page.getByRole('tooltip', {
+      name: name + kind,
+      exact: true,
+    });
+    await expect(fullName).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(
-      page.getByRole('tooltip').filter({ hasText: name + kind }),
-    ).toBeHidden();
+    await expect(fullName).toBeHidden();
   }
   await button('add slide').click();
   await button('slide options for ' + name + 'Slide').click();

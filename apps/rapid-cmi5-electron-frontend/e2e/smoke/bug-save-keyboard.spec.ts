@@ -159,9 +159,9 @@ test('Changes commits the whole message when Commit follows at once', async ({
 }) => {
   await editProject(page, false);
   await showTool(page, 'changes');
-  await page.getByRole('button', { name: 'Commit', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  const field = dialog.getByRole('textbox', { name: 'Commit Message' });
+  const form = page.getByRole('form', { name: 'Commit changes' });
+  const field = form.getByRole('textbox', { name: 'Commit message' });
+  await expect(form.getByRole('button', { name: 'Commit' })).toBeEnabled();
   const subject = 'Rewrite the introduction';
   await field.click();
   await page.keyboard.press('ControlOrMeta+A');
@@ -169,11 +169,11 @@ test('Changes commits the whole message when Commit follows at once', async ({
   await page.keyboard.type(subject.slice(0, -1));
   await page.clock.runFor(100);
   await page.keyboard.type(subject.slice(-1));
-  await dialog
+  await form
     .getByRole('button', { name: 'Commit', exact: true })
     .press('Enter');
   await page.clock.resume();
-  await expect(dialog).toBeHidden();
+  await expect(form.getByText('Changes committed.')).toBeVisible();
   const after = await readProjectFile(page, branchRef);
   if (!after) throw new Error('The branch has no commit.');
   expect(await readCommitMessage(page, after.trim())).toBe(subject + '\n');

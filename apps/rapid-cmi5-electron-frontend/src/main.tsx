@@ -3,6 +3,7 @@ import { AppTextEditor, TextEditorContext } from '@rapid-cmi5/ui';
 import AppWrapper from './app/AppWrapper';
 import { fsApi, ipc } from '@rapid-cmi5/react-editor';
 
+import 'katex/dist/katex.min.css';
 import './styles.css';
 import './assets/fonts/stylesheet.css';
 

@@ -237,22 +237,22 @@ async function save(window: Page, scenario: Scenario) {
   await expect(saved.or(window.getByRole('dialog')).first()).toBeVisible();
   if (!(await saved.isVisible())) return;
   await window.getByRole('button', { name: /^Changes/ }).click();
-  await window.getByRole('button', { name: 'Commit', exact: true }).click();
-  const dialog = window.getByRole('dialog');
-  await dialog
-    .getByRole('textbox', { name: 'Commit Message' })
+  const form = window.getByRole('form', { name: 'Commit changes' });
+  await form
+    .getByRole('textbox', { name: 'Commit message' })
     .fill('Save the slide');
-  await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
+  await form.getByRole('button', { name: 'Commit', exact: true }).click();
 }
 
 /** What the window told the author once the save settled. */
 async function receipt(window: Page, scenario: Scenario): Promise<SaveReceipt> {
   const saved = window.getByText(
-    scenario.commits ? 'Changes committed' : 'Saved',
+    scenario.commits ? 'Changes committed.' : 'Saved',
     { exact: true },
   );
   const failed = window
     .getByRole('dialog')
+    .or(window.getByRole('form', { name: 'Commit changes' }))
     .getByRole('alert')
     .filter({ hasNotText: 'Do not reload the page' });
   await expect(saved.or(failed).first()).toBeVisible();

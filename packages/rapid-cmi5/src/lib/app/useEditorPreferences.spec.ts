@@ -84,3 +84,20 @@ it('can start even when the browser blocks local storage', () => {
   expect(renderHook(useEditorPreferences).result.current).toEqual(defaults);
   expect(saveEditorPreferences({ developerTools: true })).toBe(false);
 });
+
+it('remembers the comparison view separately from other editor choices', () => {
+  const first = renderHook(useEditorPreferences);
+  act(() => {
+    saveEditorPreferences({ inlineChanges: true });
+    saveEditorPreferences({ developerTools: true });
+  });
+  expect(first.result.current.inlineChanges).toBe(true);
+  first.unmount();
+  const second = renderHook(useEditorPreferences);
+  expect(second.result.current.inlineChanges).toBe(true);
+  act(() => {
+    saveEditorPreferences({ inlineChanges: false });
+  });
+  expect(second.result.current.inlineChanges).toBeFalsy();
+  expect(second.result.current.developerTools).toBe(true);
+});

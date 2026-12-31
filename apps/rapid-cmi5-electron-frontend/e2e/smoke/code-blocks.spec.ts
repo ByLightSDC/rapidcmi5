@@ -26,9 +26,15 @@ test('a diagram error points to the source before offering details', async ({
   await openSlide(page, '```mermaid\ngraph TD\nA-->B\n```\n\nOutro');
   await button(page, 'Edit diagram').click();
   const dialog = page.getByRole('dialog');
+  // The dialog grows when the diagram arrives, which would move the details.
+  await expect(
+    dialog.getByRole('document').getByText('B', { exact: true }),
+  ).toBeVisible();
   await dialog.locator('.cm-content').fill('graph TD\nA[Lake');
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText('at or before line 2');
+  const alert = dialog
+    .getByRole('alert')
+    .filter({ hasText: 'at or before line 2' });
+  await expect(alert).toBeVisible();
   await expect(alert).toContainText('A[Lake');
   await expect(dialog.getByText(/DOUBLECIRCLEEND/)).not.toBeVisible();
   await dialog.getByText('Show details').click();

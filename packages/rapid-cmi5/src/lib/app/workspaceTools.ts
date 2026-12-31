@@ -9,10 +9,7 @@ import type { ComponentType } from 'react';
 import type { HostOptions } from './hostOptions';
 import { SparkleIcon } from './BrandArtwork';
 
-/**
- * The tools that fill the side panel, and Changes, which has none and fills the
- * editing area. Only one of them shows at a time.
- */
+/** Only one workspace tool uses the side panel at a time. */
 export type PanelTool = 'outline' | 'files' | 'changes' | 'source-control';
 
 /** AI Tools and the terminal have panels of their own, beside the side panel. */

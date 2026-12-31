@@ -910,11 +910,12 @@ function savedWith(
       if (await saved.isVisible()) await submitVersion(page, 'Save the slide');
     },
     async receipt(page) {
-      const saved = page.getByText(commit ? 'Changes committed' : 'Saved', {
+      const saved = page.getByText(commit ? 'Changes committed.' : 'Saved', {
         exact: true,
       });
       const failed = page
         .getByRole('dialog')
+        .or(page.getByRole('form', { name: 'Commit changes' }))
         .getByRole('alert')
         .filter({ hasNotText: 'Do not reload the page' });
       await expect(saved.or(failed).first()).toBeVisible();

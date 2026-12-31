@@ -271,7 +271,9 @@ test('an exported code runner shows plain text when no editor loads', async ({
     response.writeHead(404).end();
     return true;
   });
-  await expect(page.getByRole('alert')).toContainText('Showing plain text.');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Showing plain text.' }),
+  ).toBeVisible();
   const code = page.getByRole('textbox', {
     name: /^Code in python3 editor/,
   });

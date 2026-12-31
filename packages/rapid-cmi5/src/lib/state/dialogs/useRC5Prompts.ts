@@ -16,7 +16,6 @@ import {
   setGitConfigModalId,
 } from './constants';
 import { useDispatch, useStore } from 'react-redux';
-import type { Reviewed } from '../../services/git/commitRules';
 import {
   Message,
   MessageType,
@@ -106,8 +105,7 @@ export const useRC5Prompts = () => {
   const promptChangeCourse = (coursePath: string, slide?: SlidePlace) =>
     before(MessageType.changeCourse, { coursePath, slide });
 
-  /** Asks for a commit of what the author has reviewed, or of what is staged. */
-  const promptCommit = (reviewed?: Reviewed) => {
+  const promptCommit = () => {
     dispatch(
       setModal({
         type: commitChangesModalId,
@@ -115,8 +113,6 @@ export const useRC5Prompts = () => {
         name: null,
         meta: {
           title: 'Commit Staged Changes',
-          // The store holds plain data only, which a map is not.
-          reviewed: reviewed && { ...reviewed, files: [...reviewed.files] },
         },
       }),
     );

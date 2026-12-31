@@ -16,7 +16,7 @@ const content = (line: string) => line.replace(/\r?\n$/, '');
  * Pairs the positions of the lines that both versions have in the same order.
  * Returns null when the part that differs is too long to work out.
  */
-function sharedLines(a: string[], b: string[]) {
+export function sharedLines(a: string[], b: string[], largest = largestTable) {
   const pairs: [number, number][] = [];
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) {
@@ -31,7 +31,7 @@ function sharedLines(a: string[], b: string[]) {
     end++;
   const rows = a.length - end - start;
   const columns = b.length - end - start;
-  if (rows * columns > largestTable) return null;
+  if (rows * columns > largest) return null;
   // Each cell holds the length of the longest shared sequence from there on.
   const width = columns + 1;
   const longest = new Uint32Array((rows + 1) * width);

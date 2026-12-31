@@ -1,13 +1,27 @@
-import { Box, Paper, Typography } from '@mui/material';
-import { useMemo, type ReactNode } from 'react';
+import { Box, Button, Paper, Typography } from '@mui/material';
+import {
+  Children,
+  Fragment,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { reviewLayout } from '@rapid-cmi5/ui';
-import Markdown from 'react-markdown';
+import renderMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { ErrorBoundary } from '../../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
 import { compareText, type TextRun } from './compareText';
+import {
+  compareBlocks,
+  ComparingChoices,
+  coversText,
+  type Block,
+  type ComparisonRow,
+} from './compareBlocks';
 import { slideMarkdown } from './slideMarkdown';
 
 export interface SlideVersion {
@@ -24,6 +38,11 @@ export interface ComparisonSide {
 
 export interface SlideComparisonProps {
   readonly left: ComparisonSide;
+  readonly single?: boolean;
+  readonly alternatives?: boolean;
+  readonly afterCards?: ReactNode;
+  readonly inline?: boolean;
+  readonly header?: (count: number, lines?: boolean) => ReactNode;
   readonly right: ComparisonSide;
   /**
    * Returns the picture bytes of one version, or null when it has no such file.
@@ -35,62 +54,92 @@ export interface SlideComparisonProps {
   ) => Promise<Uint8Array | null>;
 }
 
+type Reader = SlideComparisonProps['readFile'];
+
+/** Parse the complete slide so references and directives keep their context on either side. */
+function renderBlocks(slide: SlideVersion | null, readFile: Reader): Block[] {
+  if (!slide || !slide.text.trim()) return [];
+  const { directives, passiveOnly, components, sources, cards } = slideMarkdown(
+    slide,
+    readFile,
+  );
+  const body = slide.text.replace(
+    /^\uFEFF?---\r?\n[\w-]+:(?=\s)[\s\S]*?\r?\n---(?:\r?\n|$)/,
+    '',
+  );
+  const skipped = slide.text.length - body.length;
+  try {
+    const result = renderMarkdown({
+      remarkPlugins: [remarkGfm, remarkMath, remarkDirective, directives],
+      rehypePlugins: [rehypeRaw, passiveOnly],
+      components,
+      urlTransform: (url) => url,
+      children: body,
+    });
+    const nodes = Children.toArray(result.props.children).filter(
+      (child) => typeof child !== 'string' || child.trim(),
+    );
+    return nodes.map((content, i) => {
+      const { source = slide.text, start, end } = sources[i] ?? {};
+      return {
+        content: cards.get(i) ?? content,
+        quiz: cards.has(i),
+        source,
+        range:
+          start !== undefined && end !== undefined
+            ? [start + skipped, end + skipped]
+            : undefined,
+      };
+    });
+  } catch {
+    return [{ content: <pre>{slide.text}</pre>, source: slide.text }];
+  }
+}
+
 export function SlidePreview({
-  slide: { version, path, text },
+  slide,
   readFile,
 }: {
   slide: SlideVersion;
-  readFile: SlideComparisonProps['readFile'];
+  readFile: Reader;
 }) {
-  // New renderers would replace every picture and read it again.
-  const drawing = useMemo(() => {
-    const { directives, passiveOnly, components } = slideMarkdown(
-      { version, path, text },
-      readFile,
-    );
-    return (
-      <Markdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkDirective, directives]}
-        rehypePlugins={[rehypeRaw, passiveOnly]}
-        components={components}
-        // Addresses are only shown or checked by SlidePicture, so none is hidden here.
-        urlTransform={(url) => url}
-      >
-        {text.replace(
-          /^\uFEFF?---\r?\n[\w-]+:(?=\s)[\s\S]*?\r?\n---(?:\r?\n|$)/,
-          '',
-        )}
-      </Markdown>
-    );
-  }, [version, path, text, readFile]);
+  const { version, path, text } = slide;
+  const blocks = useMemo(
+    () => renderBlocks({ version, path, text }, readFile),
+    [version, path, text, readFile],
+  );
   return (
     <ErrorBoundary resetKey={text} fallback={<pre>{text}</pre>}>
-      {drawing}
+      {blocks.map((block, i) => (
+        <Fragment key={i}>{block.content}</Fragment>
+      ))}
     </ErrorBoundary>
   );
 }
 
-interface SlideTextProps {
+function Source({
+  side,
+  source,
+  runs,
+  label,
+}: {
   side: 'left' | 'right';
   source: string;
-  summary: string;
-  differs: boolean;
-  /** Nothing when the texts are too long to say which lines differ. */
+  label: string;
   runs?: readonly TextRun[];
-}
-
-function SlideText({ side, source, summary, differs, runs }: SlideTextProps) {
+}) {
   return (
-    <details open={differs}>
-      <summary>{summary}</summary>
-      <pre>
+    <Box sx={reviewLayout.card}>
+      <Typography variant="caption">{label}</Typography>
+      <pre aria-label={label + ' text'}>
         {!runs
           ? source
           : runs.map(({ lines, ...run }, index) => {
               const text = run[side];
               if (!lines) return text;
-              if (text) return <mark key={index}>{text}</mark>;
-              return (
+              return text ? (
+                <mark key={index}>{text}</mark>
+              ) : (
                 <em key={index}>
                   {lines === 1 ? '1 line' : lines + ' lines'} only in the other
                   version
@@ -98,45 +147,40 @@ function SlideText({ side, source, summary, differs, runs }: SlideTextProps) {
               );
             })}
       </pre>
-    </details>
+    </Box>
   );
 }
 
 function Side({
+  side,
   label,
   action,
   slide,
-  readFile,
-  textKey,
-  ...text
-}: ComparisonSide &
-  Pick<SlideComparisonProps, 'readFile'> &
-  Omit<SlideTextProps, 'source'> & { textKey: string }) {
-  const empty = !slide?.text.trim();
+  rows,
+  onCrash,
+}: ComparisonSide & {
+  side: 'before' | 'after';
+  rows: ComparisonRow[];
+  onCrash: () => void;
+}) {
+  const removed = side === 'before';
+  const different = useContext(ComparingChoices);
   return (
     <Paper
       component="section"
       aria-label={label}
       variant="outlined"
       sx={{
-        minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'auto',
-        overflowWrap: 'anywhere',
-        p: 2,
-        '& pre': { whiteSpace: 'pre-wrap' },
-        '& th, & td': { border: 1, borderColor: 'divider', p: 1 },
-        '& table': { borderCollapse: 'collapse' },
-        '& summary': { cursor: 'pointer', color: 'text.secondary', mt: 2 },
-        '& details mark, & details em': {
-          display: 'block',
-          borderLeft: 3,
-          borderColor: 'warning.main',
-          pl: 1,
-        },
-        '& details mark': { bgcolor: 'action.selected', color: 'inherit' },
-        '& details em': { color: 'text.secondary', userSelect: 'none' },
+        ...reviewLayout.card,
+        ...reviewLayout.slide,
+        display: 'grid',
+        gridTemplateRows: 'subgrid',
+        gridRow: 'span ' + (rows.length + 1 + Number(!!action)),
+        ...(different
+          ? reviewLayout.candidate
+          : removed
+            ? reviewLayout.removed
+            : reviewLayout.added),
       }}
     >
       <Typography variant="subtitle2" color="text.secondary">
@@ -144,56 +188,231 @@ function Side({
       </Typography>
       {!slide ? (
         'No slide in this version'
-      ) : empty ? (
+      ) : !slide.text.trim() ? (
         'Empty slide'
       ) : (
-        <SlidePreview slide={slide} readFile={readFile} />
-      )}
-      {slide && (!empty || text.differs) && (
-        <SlideText key={textKey} source={slide.text} {...text} />
+        <ErrorBoundary
+          resetKey={slide.text}
+          fallback={<pre>{slide.text}</pre>}
+          onCrash={onCrash}
+        >
+          {rows.map((row, i) => {
+            if (row.hidden) return <Gap key={i} />;
+            const block = row[side];
+            if (!row.changed)
+              return <Fragment key={i}>{block?.content}</Fragment>;
+            return (
+              <div key={i} className={block ? 'changed-block' : undefined}>
+                {block && !row.text && (
+                  <span className="change-label">
+                    {different ? 'Different' : removed ? 'Removed' : 'Added'}{' '}
+                  </span>
+                )}
+                {row.text?.[side] ?? block?.content}
+              </div>
+            );
+          })}
+        </ErrorBoundary>
       )}
       {action}
     </Paper>
   );
 }
 
+function Gap() {
+  return (
+    <Typography
+      component="div"
+      variant="caption"
+      color="text.secondary"
+      align="center"
+    >
+      <span className="change-label">Unchanged content hidden</span>
+      <span aria-hidden>···</span>
+    </Typography>
+  );
+}
+
+function Inline({ rows }: { rows: ComparisonRow[] }) {
+  return (
+    <Paper
+      component="section"
+      aria-label="Inline comparison"
+      variant="outlined"
+      sx={{
+        ...reviewLayout.card,
+        ...reviewLayout.slide,
+        display: 'grid',
+        gap: 2,
+        gridTemplateColumns: 'minmax(0,1fr)',
+      }}
+    >
+      {rows.map(({ changed, text, before, after, hidden }, index) => {
+        if (hidden) return <Gap key={index} />;
+        if (!changed) return <Fragment key={index}>{after?.content}</Fragment>;
+        if (text)
+          return (
+            <div key={index} className="changed-block mixed">
+              {text.inline}
+            </div>
+          );
+        return (
+          <div key={index}>
+            {before && (
+              <Box className="changed-block" sx={reviewLayout.removed}>
+                <Typography variant="caption">Removed</Typography>
+                {before.content}
+              </Box>
+            )}
+            {after && (
+              <Box className="changed-block" sx={reviewLayout.added}>
+                <Typography variant="caption">New</Typography>
+                {after.content}
+              </Box>
+            )}
+          </div>
+        );
+      })}
+    </Paper>
+  );
+}
+
+function useBlocks(slide: SlideVersion | null, readFile: Reader) {
+  const { version, path, text } = slide ?? {};
+  return useMemo(
+    () =>
+      renderBlocks(
+        text !== undefined && path !== undefined && version !== undefined
+          ? { version, path, text }
+          : null,
+        readFile,
+      ),
+    [text, version, path, readFile],
+  );
+}
+
 export function SlideComparison({
   left,
   right,
+  inline,
+  single,
+  alternatives = false,
+  header,
   readFile,
+  afterCards,
 }: SlideComparisonProps) {
-  const leftText = left.slide?.text;
-  const rightText = right.slide?.text;
-  const text = useMemo(() => {
-    // A slide that only one version has is new or removed as a whole.
-    const compared = compareText(
-      leftText ?? rightText ?? '',
-      rightText ?? leftText ?? '',
+  const a = useBlocks(left.slide, readFile),
+    b = useBlocks(right.slide, readFile);
+  const leftText = left.slide?.text,
+    rightText = right.slide?.text;
+  const hasLeft = !!left.slide,
+    hasRight = !!right.slide;
+  const both = hasLeft && hasRight;
+  const comparison = useMemo(
+    () => compareBlocks(hasLeft ? a : b, hasRight ? b : a),
+    [a, b, hasLeft, hasRight],
+  );
+  const [expanded, setExpanded] = useState(false);
+  const rows = expanded
+    ? comparison.rows.map((row) => ({ ...row, hidden: false }))
+    : comparison.rows.filter(
+        (row, i, all) => !row.hidden || !all[i - 1]?.hidden,
+      );
+  const source = useMemo(
+    () => compareText(leftText ?? rightText ?? '', rightText ?? leftText ?? ''),
+    [leftText, rightText],
+  );
+  const key = JSON.stringify([leftText, rightText]);
+  // Text in place of a drawing that failed carries no marks.
+  const [crashed, setCrashed] = useState<string>();
+  const onCrash = () => setCrashed(key);
+  const unmarked = useMemo(
+    () =>
+      !!source?.lines &&
+      both &&
+      !coversText(comparison.rows, leftText ?? '', rightText ?? ''),
+    [comparison, source, both, leftText, rightText],
+  );
+  const uncovered = unmarked || (both && crashed === key);
+  const summary = [
+    uncovered ? 'More changes in the slide text' : 'View slide text',
+  ];
+  if (!source) summary.push('detailed comparison unavailable');
+  if (source?.lines)
+    summary.push(
+      source.lines === 1 ? '1 line differs' : source.lines + ' lines differ',
     );
-    // Another pair of texts opens again after the reader closed the last one.
-    const textKey = JSON.stringify([leftText, rightText]);
-    if (!compared)
-      return {
-        textKey,
-        differs: true,
-        summary: 'Slide text differs · detailed comparison unavailable',
-      };
-    const { lines, lineBreaks, runs } = compared;
-    const summary = ['View slide text'];
-    if (lines)
-      summary.push(lines === 1 ? '1 line differs' : lines + ' lines differ');
-    if (lineBreaks) summary.push('line breaks differ');
-    return {
-      textKey,
-      differs: summary.length > 1,
-      summary: summary.join(' · '),
-      runs,
-    };
-  }, [leftText, rightText]);
+  if (source?.lineBreaks) summary.push('line breaks differ');
+  const showText = !source || source.lineBreaks || uncovered;
   return (
-    <Box sx={reviewLayout.choices}>
-      <Side side="left" {...left} {...text} readFile={readFile} />
-      <Side side="right" {...right} {...text} readFile={readFile} />
-    </Box>
+    <>
+      {header?.(
+        uncovered && source ? source.lines : both ? comparison.count || 1 : 1,
+        uncovered,
+      )}
+      {inline && both ? (
+        <ErrorBoundary
+          resetKey={key}
+          onCrash={onCrash}
+          fallback={
+            <pre>
+              {leftText}
+              {rightText}
+            </pre>
+          }
+        >
+          <Inline rows={rows} />
+        </ErrorBoundary>
+      ) : (
+        <ComparingChoices.Provider value={alternatives}>
+          <Box sx={reviewLayout.choices}>
+            {(!single || left.slide) && (
+              <Side side="before" {...left} rows={rows} onCrash={onCrash} />
+            )}
+            {(!single || right.slide) && (
+              <Side side="after" {...right} rows={rows} onCrash={onCrash} />
+            )}
+          </Box>
+        </ComparingChoices.Provider>
+      )}
+      {afterCards}
+      {comparison.folded && !expanded && (
+        <Button
+          size="small"
+          sx={reviewLayout.fold}
+          onClick={() => setExpanded(true)}
+        >
+          Show the rest of the slide
+        </Button>
+      )}
+      {(!!leftText || !!rightText) && (
+        <Box
+          component="details"
+          key={key}
+          open={showText}
+          sx={reviewLayout.source}
+        >
+          <summary>{summary.join(' · ')}</summary>
+          <Box sx={reviewLayout.choices}>
+            {leftText !== undefined && (
+              <Source
+                side="left"
+                label={left.label}
+                source={leftText}
+                runs={source?.runs}
+              />
+            )}
+            {rightText !== undefined && (
+              <Source
+                side="right"
+                label={right.label}
+                source={rightText}
+                runs={source?.runs}
+              />
+            )}
+          </Box>
+        </Box>
+      )}
+    </>
   );
 }

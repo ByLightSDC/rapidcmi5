@@ -1218,7 +1218,10 @@ export class GitOperations {
     const failure = commitFailure(outcome, developerTools);
     if (!failure) return outcome;
     throw outcome.status === 'refused'
-      ? new CommitRefusedError(failure)
+      ? new CommitRefusedError(
+          failure,
+          outcome.reason === 'changed' ? outcome.files : undefined,
+        )
       : new CommitNotConfirmedError(failure);
   };
 

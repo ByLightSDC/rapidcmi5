@@ -190,10 +190,18 @@ export function ProjectWorkspace({
   const panels: Record<PanelTool, JSX.Element | null> = {
     outline: <LessonDrawer key={outline.key} expansion={outline.expansion} />,
     files: <FileDrawer />,
-    changes: null,
+    changes: (
+      <ChangesScreen
+        openDeveloperSettings={
+          hasDeveloperTools(host)
+            ? undefined
+            : () => host.settings.open('developer-tools')
+        }
+      />
+    ),
     'source-control': <GitDrawer />,
   };
-  const editors: Record<PanelTool, JSX.Element> = {
+  const editors: Record<PanelTool, JSX.Element | null> = {
     outline: hasNoSlide ? (
       <>
         <CourseSettings />
@@ -209,15 +217,7 @@ export function ProjectWorkspace({
       </CurrentLessonAssetsContextProvider>
     ),
     files: <RC5FileEditor />,
-    changes: (
-      <ChangesScreen
-        openDeveloperSettings={
-          hasDeveloperTools(host)
-            ? undefined
-            : () => host.settings.open('developer-tools')
-        }
-      />
-    ),
+    changes: null,
     'source-control': <RC5GitEditor />,
   };
 

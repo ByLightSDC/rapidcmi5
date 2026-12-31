@@ -1102,7 +1102,15 @@ const Cell: React.FC<Omit<CellProps, 'focus' | 'onSave'>> = ({
               props.rowIndex === 0
                 ? 'calc(100% + var(--rc-touch-height))'
                 : '100%',
-            ...(props.colIndex === 0 && { left: 0, right: 'auto' }),
+            // In the first column the tools start at the edge of the table when
+            // the cell is narrower. Otherwise they leave the start of the text in
+            // the row above free for a click.
+            ...(props.colIndex === 0 && {
+              left: 0,
+              right: 0,
+              width: 'max-content',
+              justifySelf: 'safe end',
+            }),
             zIndex: 10,
           }}
         >

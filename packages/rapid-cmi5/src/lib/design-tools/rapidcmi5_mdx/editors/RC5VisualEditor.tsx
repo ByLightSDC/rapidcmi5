@@ -357,6 +357,23 @@ function SlideEditor() {
     ref.current?.setMarkdown(markdown);
   }, []);
 
+  // A save can write out parts of the header, such as a repeated name. The slide
+  // keeps the old header so that its selection stays, but in the source a later
+  // note on the old header would not reach the file.
+  const showSavedHeader = useCallback((savedText: string) => {
+    const shownText = ref.current?.getMarkdown();
+    if (shownText === undefined) return;
+    const written = writeOutFrontmatter(shownText);
+    if (written === shownText || !differsOnlyInTargetKeys(savedText, written)) {
+      return;
+    }
+    // This is a load, so nothing counts as an edit before the next action.
+    shownTextRef.current = null;
+    hasReplacedTextRef.current = false;
+    hasUndoneRef.current = false;
+    ref.current?.setMarkdown(savedText);
+  }, []);
+
   const onAnimationsChangeCb = useCallback(
     (animations: AnimationConfig[]) => {
       const currentAnims =
@@ -615,6 +632,7 @@ function SlideEditor() {
           <RapidCmi5Toolbar
             slideFieldsRef={slideFieldsRef}
             onPlaybackChange={setPreview}
+            showSavedHeader={showSavedHeader}
           />
         ),
       }),
@@ -633,6 +651,7 @@ function SlideEditor() {
     scheduleDirtyFlag,
     noteAuthorAction,
     setPreview,
+    showSavedHeader,
     displayToaster,
   ]);
 
@@ -895,7 +914,7 @@ function SlideEditor() {
         const isOtherSlide = loadedSlideMarkRef.current !== shownSlideMark;
         const shownText = ref.current.getMarkdown();
         // Replacing a slide just to refresh the header loses the selection
-        // in the slide and in its fields. The source refreshes it on entry.
+        // in the slide and in its fields. The source shows the saved header.
         const isOwnSave = () =>
           (hasReplacedTextRef.current ||
             (!hasUndoneRef.current &&
