@@ -59,6 +59,8 @@ export * from './lib/navigation/bookmark/BookmarksContext';
 export * from './lib/navigation/bookmark/bookmarksReducer';
 export * from './lib/navigation/paging/paginationReducer';
 export * from './lib/navigation/stepper/Stepper';
+export * from './lib/data-display/changes/ChangeBar';
+export * from './lib/data-display/changes/ChangeMark';
 export * from './lib/surfaces/ViewExpander';
 export * from './lib/types/actionRowTypes';
 export * from './lib/types/form';

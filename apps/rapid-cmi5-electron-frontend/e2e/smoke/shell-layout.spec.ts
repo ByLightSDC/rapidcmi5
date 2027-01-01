@@ -233,7 +233,7 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(menu).toHaveCSS('scrollbar-width', 'thin');
       await expect(menu).toHaveCSS(
         'scrollbar-color',
-        `${await themeColour(page, '--rc-divider')} rgba(0, 0, 0, 0)`,
+        `${await themeColour(page, '--rc-scrollbar')} rgba(0, 0, 0, 0)`,
       );
       await expect
         .soft(menu.getByRole('option', { name: 'Quote', exact: true }))

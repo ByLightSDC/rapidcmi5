@@ -32,6 +32,13 @@ type SurfaceRoles = {
   critical: string;
   warning: string;
   shadow: string;
+  added: string;
+  addedLine: string;
+  removed: string;
+  removedLine: string;
+  removedText: string;
+  different: string;
+  scrollbar: string;
 };
 
 export interface ProductTokens {
@@ -102,6 +109,13 @@ export const productTokens: ProductTokens = {
       critical: '#AC372B',
       warning: '#78350F',
       shadow: '0 2px 8px rgb(18 7 21 / 7%)',
+      added: '#DCEFE4',
+      addedLine: '#3F9A6C',
+      removed: '#F8E3E0',
+      removedLine: '#CF6A5E',
+      removedText: '#7D4A45',
+      different: '#E3F1F2',
+      scrollbar: 'rgb(38 15 38 / 22%)',
     },
     dark: {
       // The canvas mixes the plum with the neutral base #0F0F0F.
@@ -125,6 +139,13 @@ export const productTokens: ProductTokens = {
       critical: '#FFB4A5',
       warning: '#FCD34D',
       shadow: '0 2px 8px rgb(0 0 0 / 25%)',
+      added: '#173A29',
+      addedLine: '#58B688',
+      removed: '#44211F',
+      removedLine: '#DD8277',
+      removedText: '#E9AAA2',
+      different: '#1D3437',
+      scrollbar: 'rgb(255 255 255 / 24%)',
     },
   },
   font: {
