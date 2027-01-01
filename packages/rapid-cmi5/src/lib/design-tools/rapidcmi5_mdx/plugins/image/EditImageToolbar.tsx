@@ -20,12 +20,7 @@ import { $getLinkAround } from './pictureLink';
 import { openEditImageDialog$ } from './index';
 import { useEffect, useState } from 'react';
 
-import { useSignalEffect } from '@preact/signals-react';
 import {
-  clickImageTextPosition$,
-  clickPosition$,
-  isLabelDropping$,
-  isTextDropping$,
   AlignmentToolbarControls,
   ToolButton,
   controlSizes,
@@ -40,7 +35,11 @@ import { $isImageNode } from './ImageNode';
 import { StyleDialog } from './StyleDialog';
 import { getTextAttribute, withAttribute } from '../mediaContent';
 
+type Placement = 'imageLabel' | 'imageText';
+
 export interface EditImageToolbarProps {
+  placing?: Placement;
+  setPlacing: (kind: Placement) => void;
   isStyleDialogOpen: boolean;
   setIsStyleDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
   nodeKey: string;
@@ -57,6 +56,8 @@ export interface EditImageToolbarProps {
 }
 
 export function EditImageToolbar({
+  placing,
+  setPlacing,
   isStyleDialogOpen,
   setIsStyleDialogOpen,
   nodeKey,
@@ -75,73 +76,26 @@ export function EditImageToolbar({
   const [editor] = useLexicalComposerContext();
   const openEditImageDialog = usePublisher(openEditImageDialog$);
 
-  const [isMarking, setIsMarking] = useState(false);
-  const [isTextDropping, setIsTextDropping] = useState(false);
   const [position, setPosition] = useState({ x: 0, y: 0 });
-
   const [isAlignOpen, setIsAlignOpen] = useState(false);
 
-  /**
-   * Set marker position to follow mouse
-   * @param e
-   */
-  const handleMouseMove = (e: MouseEvent) => {
-    setPosition({ x: e.clientX, y: e.clientY });
-  };
+  const start =
+    (kind: Placement) => (event: React.MouseEvent<HTMLButtonElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      });
+      setPlacing(kind);
+    };
 
-  /**
-   * Listen for mouse move
-   * Store mouse position when Label/Marker button is clicked
-   * clickPosition is used from ImageEditor to avoid dropping marker on the Add Marker button since the button is positioned inside the image area
-   * set a flag when label is being dropped
-   * @param e
-   */
-  const handleDragLabelStart = (e: React.MouseEvent<HTMLButtonElement>) => {
-    window.removeEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mousemove', handleMouseMove);
-    clickPosition$.value = [e?.clientX, e?.clientY];
-    isLabelDropping$.value = true;
-  };
-
-  /**
-   * Clean up mouse move listener
-   */
   useEffect(() => {
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
-
-  /**
-   * Listen for flag and update internal React state
-   */
-  useSignalEffect(() => {
-    setIsMarking(isLabelDropping$.value);
-    if (isLabelDropping$.value === false) {
-      clickPosition$.value = [-1, -1];
-    }
-  });
-
-  /**
-   * Listen for mouse move
-   * Store mouse position when text button is clicked
-   * clickPosition is used from ImageEditor to avoid dropping marker on the Add Marker button since the button is positioned inside the image area
-   * set a flag when label is being dropped
-   * @param e
-   */
-  const handlePlaceTextStart = (e: React.MouseEvent<HTMLButtonElement>) => {
-    window.removeEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mousemove', handleMouseMove);
-    clickImageTextPosition$.value = [e?.clientX, e?.clientY];
-    isTextDropping$.value = true;
-  };
-  /**
-   * Listen for text being dropped and update internal React state
-   */
-  useSignalEffect(() => {
-    setIsTextDropping(isTextDropping$.value);
-    if (isTextDropping$.value === false) {
-      clickImageTextPosition$.value = [-1, -1];
-    }
-  });
+    if (!placing) return;
+    const move = (event: MouseEvent) =>
+      setPosition({ x: event.clientX, y: event.clientY });
+    window.addEventListener('mousemove', move);
+    return () => window.removeEventListener('mousemove', move);
+  }, [placing]);
 
   return (
     <>
@@ -203,14 +157,14 @@ export function EditImageToolbar({
             Icon={MapPin}
             label="Add Label"
             disabled={readOnly}
-            onClick={handleDragLabelStart}
+            onClick={start('imageLabel')}
           />
           <ToolButton
             compact
             Icon={Type}
             label="Add Text"
             disabled={readOnly}
-            onClick={handlePlaceTextStart}
+            onClick={start('imageText')}
           />
           <ToolButton
             compact
@@ -244,21 +198,7 @@ export function EditImageToolbar({
           />
         )}
       </Paper>
-      {isTextDropping && (
-        <div
-          style={{
-            position: 'fixed',
-            top: position.y,
-            left: position.x,
-            transform: 'translate(-50%, -50%)',
-            pointerEvents: 'none',
-          }}
-        >
-          <Type size={controlSizes.icon} />
-        </div>
-      )}
-
-      {isMarking && (
+      {placing && (
         <div
           style={{
             position: 'fixed',
@@ -269,7 +209,11 @@ export function EditImageToolbar({
             zIndex: 1,
           }}
         >
-          <CirclePlus size={controlSizes.icon} />
+          {placing === 'imageLabel' ? (
+            <CirclePlus size={controlSizes.icon} />
+          ) : (
+            <Type size={controlSizes.icon} />
+          )}
         </div>
       )}
       <StyleDialog
