@@ -707,6 +707,15 @@ describe('a second enrolment after a lower retake', () => {
 describe('a lesson without a move-on rule', () => {
   const lesson: Lesson = { intro: text, lake: Passed };
 
+  it('waits for every slide in a reading lesson', async () => {
+    learner = startLearner('NotApplicable');
+    await learner.open({ intro: text, lake: text });
+    await learner.read('intro');
+    expect(learner.results()).toEqual([]);
+    await learner.read('lake');
+    expect(learner.results()).toEqual(['completed']);
+  });
+
   it('stays at the percentage at which the learner left', async () => {
     learner = startLearner('NotApplicable');
     await learner.open(lesson);

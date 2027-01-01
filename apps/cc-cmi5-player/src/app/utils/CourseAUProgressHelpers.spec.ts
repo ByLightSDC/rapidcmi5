@@ -345,7 +345,8 @@ describe('CourseAUProgressHelpers', () => {
     ['CompletedAndPassed', true, false, false, false],
     ['CompletedAndPassed', true, true, true, true],
     ['CompletedOrPassed', false, true, true, true],
-    ['NotApplicable', false, false, true, true],
+    ['NotApplicable', false, false, false, false],
+    ['NotApplicable', true, true, true, true],
   ])(
     'applies %s moveOn semantics',
     (moveOn, completed, passed, expectedCompleted, expectedPassed) => {
@@ -627,7 +628,7 @@ describe('reading and lesson completion', () => {
     { moveOn: 'CompletedAndPassed', completion: 'read', passing: 'read' },
     { moveOn: 'CompletedOrPassed', completion: 'read', passing: 'read' },
     { moveOn: 'Passed', completion: 'read', passing: 'read' },
-    { moveOn: 'NotApplicable', completion: 'always', passing: 'always' },
+    { moveOn: 'NotApplicable', completion: 'read', passing: 'read' },
   ] as const)(
     'keeps the player results for $moveOn',
     ({ moveOn, completion, passing }) => {
@@ -685,12 +686,8 @@ describe('reading and lesson completion', () => {
           isNowCompleted: read,
           isNowPassed: read,
         });
-        expect(isAUCompletedByMoveOn(unit)).toBe(
-          completion === 'always' || read,
-        );
-        expect(isAUPassed(unit)).toBe(
-          passing === 'always' || (passing === 'read' && read),
-        );
+        expect(isAUCompletedByMoveOn(unit)).toBe(completion === 'read' && read);
+        expect(isAUPassed(unit)).toBe(passing === 'read' && read);
         expect(isAUPassedByMoveOn(unit)).toBe(isAUPassed(unit));
         for (const floor of [0, 36, 99, 100]) {
           expect(lessonProgressPercentage(unit, floor)).toBe(
