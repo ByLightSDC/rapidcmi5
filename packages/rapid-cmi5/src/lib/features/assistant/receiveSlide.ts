@@ -12,6 +12,7 @@ export async function receiveSlide(
   { number, markdown, verify, about }: Request,
   target: number | 'question' | undefined,
   finished: number[],
+  brief: string | undefined,
   update: (draft: LessonDraft, review: (before: Reviews) => Reviews) => void,
 ): Promise<DraftAnswer> {
   if (
@@ -35,6 +36,11 @@ export async function receiveSlide(
       [index]: result.isError
         ? { ...before[index], failures: (before[index]?.failures ?? 0) + 1 }
         : {
+            needsSteps:
+              draft.outline.slides[index]?.practice === 'lab' &&
+              (!brief ||
+                (before[index]?.needsSteps &&
+                  earlier === draft.slides[index]?.markdown)),
             verify: verify?.replace(/\*\*|`/g, '').trim(),
             about,
             before: target === index ? earlier : undefined,

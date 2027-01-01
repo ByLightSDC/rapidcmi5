@@ -493,13 +493,15 @@ export function AssistantChat({
             </Box>
           )}
         {lesson?.draft &&
-          !isWorking &&
+          (!isWorking || target === labIndex) &&
           lesson.kept.includes(labIndex) &&
-          !lesson.brief && (
+          lesson.reviews[labIndex]?.needsSteps && (
             <Box sx={chatLayout.answer}>
               Slide {labIndex + 1} has no steps for the lab, because I don’t
               know what learners do in it.{' '}
-              <ButtonBase onClick={addSteps}>Add the steps</ButtonBase>
+              <ButtonBase disabled={isWorking} onClick={addSteps}>
+                Add the steps
+              </ButtonBase>
             </Box>
           )}
         {step === 'length' &&

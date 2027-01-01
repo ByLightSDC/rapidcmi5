@@ -157,6 +157,7 @@ export function useCourseDraft(
       request,
       turn.target,
       turn.finished,
+      entry.brief,
       (draft, review) => {
         setItems((before) =>
           before.map((item, i) =>

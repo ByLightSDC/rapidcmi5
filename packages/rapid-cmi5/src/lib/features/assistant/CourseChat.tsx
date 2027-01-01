@@ -381,11 +381,11 @@ export function CourseChat({
                 if (run.selected?.lesson === i) run.select(undefined);
               }}
             />
-            {!turn &&
+            {(!turn || (turn.index === i && turn.target === lab)) &&
               doneWriting(item) &&
               lab >= 0 &&
               !item.omitted.includes(lab) &&
-              !item.brief && (
+              item.reviews[lab]?.needsSteps && (
                 <Box sx={chatLayout.answer}>
                   In {title}, what do learners do in “
                   {item.lab?.name ?? item.outline.slides[lab].title}”?
