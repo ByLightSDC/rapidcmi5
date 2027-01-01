@@ -12,7 +12,7 @@ export const contentWidthDescriptions = new Map<ContentWidthEnum, string>([
 ]);
 
 export const blockPaddingDescriptions = new Map<BlockPaddingEnum, string>([
-  [BlockPaddingEnum.None, 'No block spacing (default)'],
+  [BlockPaddingEnum.None, 'Normal spacing between blocks (default)'],
   [BlockPaddingEnum.Small, 'Compact spacing between blocks (8px)'],
   [BlockPaddingEnum.Medium, 'Standard spacing between blocks (32px)'],
   [BlockPaddingEnum.Large, 'Generous spacing between blocks (64px)'],

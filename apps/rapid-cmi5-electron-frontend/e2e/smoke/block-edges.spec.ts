@@ -1,6 +1,12 @@
-import { chooseInsert, chooseMoreTool } from '../screens';
-import { openCourse, richText } from './support/slides';
-import { expect, type Page, test } from './support/test';
+import {
+  chooseInsert,
+  chooseMoreTool,
+  lessonPreview,
+  previewButton,
+} from '../screens';
+import { openProject, readProjectFile } from './support/project';
+import { openCourse, openSlide, richText, writeFiles } from './support/slides';
+import { expect, type Locator, type Page, test } from './support/test';
 
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
@@ -56,6 +62,86 @@ async function confirmInsert(page: Page, name: string) {
     await choose('Insert ' + name.toLowerCase());
   }
 }
+
+for (const padding of ['none', 'small'])
+  test(`boxes keep the distance of block padding ${padding}`, async ({
+    page,
+  }) => {
+    const activity = (name: string, content: object) =>
+      `:::${name}\n\`\`\`json\n${JSON.stringify(content)}\n\`\`\`\n:::`;
+    const steps = '::::steps\n:::stepContent{title="One"}\nRow\n:::\n::::';
+    await openCourse(page, [
+      'First',
+      [
+        '---\ntitle: Lakes\n---\nLake',
+        'Shore',
+        activity('quiz', {
+          cmi5QuizId: 'lakes',
+          questions: [
+            {
+              cmi5QuestionId: 'deepest',
+              question: 'Which lake?',
+              type: 'freeResponse',
+              typeAttributes: { grading: 'none' },
+            },
+          ],
+        }),
+        'After the quiz',
+        activity('scenario', { name: '', uuid: '' }),
+        'After the lab',
+        steps,
+        steps,
+        'After the steps',
+      ].join('\n\n'),
+      'Last',
+    ]);
+    const course = await readProjectFile(page, 'first/RC5.yaml');
+    expect(course).toContain('blockPadding: none');
+    await writeFiles(page, {
+      'first/RC5.yaml': (course ?? '').replace(
+        'blockPadding: none',
+        `blockPadding: ${padding}`,
+      ),
+    });
+    await openProject(page);
+    const start = (text: string) =>
+      richText(page)
+        .getByText(text, { exact: true })
+        .evaluate((line) => line.getBoundingClientRect().top);
+    const withoutHeader = await start('First');
+    await openSlide(page, 2);
+    if (padding === 'none')
+      await expect.poll(() => start('Lake')).toBe(withoutHeader);
+    const distances = (within: Locator) =>
+      within.getByText('Lake', { exact: true }).evaluate((text) => {
+        const slide = text.closest('p')?.parentElement;
+        const shown = Array.from(slide?.children ?? []).filter(
+          (block) => block.getBoundingClientRect().height,
+        );
+        const below = (isBox: boolean) =>
+          shown.slice(0, -1).flatMap((block, index) => {
+            if (block.matches('[data-lexical-decorator]') !== isBox) return [];
+            const { bottom } = block.getBoundingClientRect();
+            return shown[index + 1].getBoundingClientRect().top - bottom;
+          });
+        return { paragraphs: below(false), boxes: below(true) };
+      });
+    const areEven = async (within: Locator) => {
+      await expect(async () => {
+        const { paragraphs, boxes } = await distances(within);
+        const [normal] = paragraphs;
+        const [box] = boxes;
+        expect(paragraphs).toEqual([normal, normal, normal, normal]);
+        expect(boxes).toEqual([box, box, box, box]);
+        expect(box).toBeGreaterThan(0);
+        if (padding === 'none') expect(box).toBe(normal);
+        else expect(box).toBeLessThan(normal);
+      }).toPass();
+    };
+    await areEven(richText(page));
+    await previewButton(page).click();
+    await areEven(lessonPreview(page).getByRole('main'));
+  });
 
 test('every block in Insert follows both edges of the text column', async ({
   page,
