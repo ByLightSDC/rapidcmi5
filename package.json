@@ -57,9 +57,12 @@
     },
     "@toolpad/utils": {
       "yaml": "^2.9.1"
-    }
+    },
+    "@openai/codex": "npm:isarray@2.0.5"
   },
   "dependencies": {
+    "@agentclientprotocol/codex-acp": "2.18.0",
+    "@agentclientprotocol/sdk": "2.16.1",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@mdx-js/react": "^2.3.0",

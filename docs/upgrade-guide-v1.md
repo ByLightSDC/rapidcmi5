@@ -17,6 +17,7 @@ Your courses open in v1. Read this before you publish one again.
   slide. It no longer creates or saves courses, so create and save them yourself.
 - **The app starts on Recent projects**, with New project, Open folder and Clone above the list.
 - **The repository ZIP import is gone.** Unpack the file and use **Open folder**.
+- **AI Tools is now one of the Developer tools.** Turn them on in Settings.
 - **Hiding AI Tools or the Terminal no longer ends the program in it.** Use **End** to stop it.
 - **The desktop app runs as one instance.**
 
