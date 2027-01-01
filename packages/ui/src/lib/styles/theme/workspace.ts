@@ -51,6 +51,15 @@ export const menuLayout = {
     color: 'var(--rc-muted)',
     textTransform: 'uppercase',
   } as const,
+  /** The text at the end of a menu. */
+  note: {
+    margin: '4px',
+    padding: '8px 6px 2px',
+    borderTop: '1px solid var(--rc-divider)',
+    fontSize: 12,
+    lineHeight: 1.5,
+    color: 'var(--rc-muted)',
+  },
   rowInset: 10,
   icon: 18,
   text: 14,

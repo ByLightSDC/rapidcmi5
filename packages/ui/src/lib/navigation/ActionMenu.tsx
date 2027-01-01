@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import ListSubheader from '@mui/material/ListSubheader';
@@ -20,6 +20,10 @@ export interface ActionMenuProps {
   onClose: () => void;
   groups: readonly ActionGroup[];
   onExited?: () => void;
+  /** Opens above the trigger, for one that stands at the bottom of the screen. */
+  opensAbove?: boolean;
+  /** A text below the actions that belongs to all of them. */
+  note?: ReactNode;
 }
 
 const MenuSurface = styled(Menu)({
@@ -33,6 +37,13 @@ const MenuSurface = styled(Menu)({
 
 const Entry = styled(MenuItem)(menuRow);
 
+const Note = styled('li')(menuLayout.note);
+
+const above = {
+  anchorOrigin: { vertical: 'top', horizontal: 'right' },
+  transformOrigin: { vertical: 'bottom', horizontal: 'right' },
+} as const;
+
 /** The trigger owns the anchor. The menu closes before handing off to the selected action. */
 export function ActionMenu({
   id,
@@ -41,6 +52,8 @@ export function ActionMenu({
   onClose,
   groups,
   onExited,
+  opensAbove,
+  note,
 }: ActionMenuProps) {
   const prefix = useId();
   return (
@@ -50,8 +63,12 @@ export function ActionMenu({
       open={Boolean(anchorEl)}
       onClose={onClose}
       variant="menu"
+      {...(opensAbove && above)}
       slotProps={{
-        list: { 'aria-label': label },
+        list: {
+          'aria-label': label,
+          'aria-describedby': note ? `${prefix}-note` : undefined,
+        },
         transition: { onExited },
       }}
     >
@@ -63,6 +80,8 @@ export function ActionMenu({
             <Entry
               key={item.id}
               aria-label={item.label}
+              role={item.checked === undefined ? undefined : 'menuitemradio'}
+              aria-checked={item.checked}
               disabled={Boolean(item.disabledReason)}
               aria-describedby={
                 item.disabledReason || item.detail ? reasonId : undefined
@@ -92,6 +111,11 @@ export function ActionMenu({
           );
         return entries;
       })}
+      {note && (
+        <Note key="note" id={`${prefix}-note`} role="presentation">
+          {note}
+        </Note>
+      )}
     </MenuSurface>
   );
 }

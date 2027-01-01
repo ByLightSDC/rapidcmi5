@@ -28,4 +28,5 @@ export {
   settingsLayout,
   reviewLayout,
 } from './workspace';
+export { chatLayout, suggestedSlideLayout, suggestionBarLayout } from './chat';
 export { projectsLayout } from './projects';

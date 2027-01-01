@@ -58,3 +58,36 @@ export function SlideOptions() {
     </>
   );
 }
+
+export function Assistants() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [chosen, setChosen] = useState('Claude');
+  return (
+    <>
+      <ToolButton
+        label="Assistant"
+        Icon={Ellipsis}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      />
+      <ActionMenu
+        anchorEl={anchor}
+        label="Assistant"
+        opensAbove
+        note="Another assistant starts a new chat."
+        onClose={() => setAnchor(null)}
+        groups={[
+          {
+            items: ['Claude', 'Codex'].map((name) => ({
+              id: name,
+              label: name,
+              checked: name === chosen,
+              onSelect: () => setChosen(name),
+            })),
+          },
+        ]}
+      />
+    </>
+  );
+}
