@@ -218,7 +218,7 @@ export function ProjectWorkspace({
     return leave(viewOf[tool]);
   };
 
-  const { frame, suggestedSlide } = useChat({
+  const { frame, suggestedSlide, suggestedLessons } = useChat({
     host,
     isSlideShown:
       activeTool === 'outline' &&
@@ -229,7 +229,13 @@ export function ProjectWorkspace({
   });
 
   const panels: Record<PanelTool, JSX.Element | null> = {
-    outline: <LessonDrawer key={outline.key} expansion={outline.expansion} />,
+    outline: (
+      <LessonDrawer
+        key={outline.key}
+        expansion={outline.expansion}
+        suggested={suggestedLessons}
+      />
+    ),
     files: <FileDrawer />,
     changes: (
       <ChangesScreen

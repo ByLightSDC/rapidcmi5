@@ -87,6 +87,7 @@ export type LessonExpansion = React.MutableRefObject<NodeId[] | undefined>;
 
 interface LessonTreeViewProps {
   expansion?: LessonExpansion;
+  suggested?: React.ReactNode;
   courseData?: CourseData;
   courses?: CourseData[];
   isReadOnly?: boolean;
@@ -94,6 +95,7 @@ interface LessonTreeViewProps {
 
 function LessonTree({
   expansion,
+  suggested,
   courseData,
   isReadOnly = false,
 }: LessonTreeViewProps) {
@@ -667,6 +669,7 @@ function LessonTree({
           )}
         </>
       </DndProvider>
+      {suggested}
     </Box>
   );
 }

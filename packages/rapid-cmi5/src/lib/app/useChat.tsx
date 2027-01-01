@@ -8,6 +8,11 @@ import {
 } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useToaster } from '@rapid-cmi5/ui';
+import {
+  LessonBar,
+  LessonPage,
+  SuggestedLessons,
+} from '../features/assistant/LessonReview';
 import { useLesson } from '../features/assistant/useLesson';
 import { AssistantChat } from '../features/assistant/AssistantChat';
 import { SuggestedSlide } from '../features/assistant/SuggestedSlide';
@@ -43,6 +48,7 @@ export function useChat({
   frame: Pick<WorkspaceFrameProps, 'chat' | 'suggestionBar'>;
   /** Lies over the slide while a suggestion waits there. */
   suggestedSlide: ReactNode;
+  suggestedLessons: ReactNode;
 } {
   const writing = useLesson();
   const course = useSelector(
@@ -123,24 +129,38 @@ export function useChat({
     );
   };
 
-  const suggestedSlide = edit && waitingId !== undefined && (
-    <SuggestedSlide
-      key={edit.id}
-      path={shown?.filepath ?? ''}
-      {...edit.compared}
-      isWanted={isWanted}
-      onShown={noteSeen}
-      onLeave={noteLeft}
-    />
+  const reviewing = writing.selected !== undefined && isSlideShown && !ai.open;
+  const { show } = writing;
+  useLayoutEffect(() => show(undefined), [mark, show, isSlideShown]);
+  const suggestedLessons = assistant && <SuggestedLessons lesson={writing} />;
+  const suggestedSlide = reviewing ? (
+    <LessonPage lesson={writing} />
+  ) : (
+    edit &&
+    waitingId !== undefined && (
+      <SuggestedSlide
+        key={edit.id}
+        path={shown?.filepath ?? ''}
+        {...edit.compared}
+        isWanted={isWanted}
+        onShown={noteSeen}
+        onLeave={noteLeft}
+      />
+    )
   );
   const frame: Pick<WorkspaceFrameProps, 'chat' | 'suggestionBar'> = {
-    suggestionBar: isSlideShown && !ai.open && (
-      <SuggestionBar
-        edit={isDecidedHere ? edit : null}
-        isWanted={isWanted}
-        onShown={forgetWanted}
-        changes={seen?.changes}
-      />
+    suggestionBar: reviewing ? (
+      <LessonBar lesson={writing} />
+    ) : (
+      isSlideShown &&
+      !ai.open && (
+        <SuggestionBar
+          edit={isDecidedHere ? edit : null}
+          isWanted={isWanted}
+          onShown={forgetWanted}
+          changes={seen?.changes}
+        />
+      )
     ),
     chat: assistant && {
       open: isOpen,
@@ -153,6 +173,21 @@ export function useChat({
         <AssistantChat
           api={assistant}
           lesson={writing}
+          onShowLesson={() => {
+            if (covers) setIsOpen(false);
+            if (isSlideShown) show(writing.finished[0]);
+            else
+              showSlides()
+                .then((result) => {
+                  if (result === 'moved') show(writing.finished[0]);
+                })
+                .catch(() =>
+                  notify({
+                    message: 'The slide could not be opened.',
+                    severity: 'error',
+                  }),
+                );
+          }}
           course={course}
           isOpen={isOpen}
           slide={
@@ -169,5 +204,5 @@ export function useChat({
       ),
     },
   };
-  return { frame, suggestedSlide };
+  return { frame, suggestedSlide, suggestedLessons };
 }

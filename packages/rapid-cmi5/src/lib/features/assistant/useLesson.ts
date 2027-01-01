@@ -1,12 +1,19 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import {
   createLessonDraft,
+  parseSlideMarkdown,
   LessonOutlineSchema,
   type LessonOutline,
   type LessonDraft,
   type DraftAnswer,
 } from '@rapid-cmi5/cmi5-build-common';
 import { useElectronEvent } from '../../app/useElectronEvents';
+
+import { visit } from 'unist-util-visit';
+import { useStore } from 'react-redux';
+import type { RootState } from '../../state/store/store';
+import { RC5Context } from '../../state/course/RC5Context';
+import { inspectCourse } from '../courseProblems/courseProblems';
 
 interface Request {
   requestId: string;
@@ -17,12 +24,63 @@ interface Request {
 }
 
 export function useLesson() {
+  const store = useStore<RootState>();
+  const editor = useContext(RC5Context);
+  const latest = useRef(editor);
+  latest.current = editor;
   const [session] = useState(() =>
-    createLessonDraft({ newId: () => crypto.randomUUID() }),
+    createLessonDraft({
+      newId: () => crypto.randomUUID(),
+      hasPicture: (address) => {
+        if (/^(?:[a-z]+:|[\\/])/i.test(address)) return false;
+        const { blocks } = store.getState().courseBuilder.courseData;
+        return blocks.some((block) =>
+          block.aus.some((au) =>
+            au.slides.some(({ content }) => {
+              if (!content?.includes(address)) return false;
+              const tree = parseSlideMarkdown(content);
+              let found = false;
+              if (tree)
+                visit(tree, 'image', (node) => {
+                  if (node.url === address) found = true;
+                });
+              return found;
+            }),
+          ),
+        );
+      },
+      check: async ({ title, markdown }) => {
+        const { courseData } = store.getState().courseBuilder;
+        const slide = { slideTitle: title, content: markdown, filepath: '' };
+        const au = { auName: title, dirPath: '', slides: [slide] };
+        const report = await inspectCourse({
+          ...courseData,
+          blocks: [{ blockName: '', aus: [au] }],
+        });
+        const issues = (report?.problems ?? []).map(({ part, message }) =>
+          [part, message].filter(Boolean).join(' '),
+        );
+        const checked = latest.current.checkSlideText(markdown);
+        if (checked.status === 'refused') issues.push(checked.reason);
+        return issues;
+      },
+    }),
   );
   const [plan, setPlan] = useState<LessonOutline>();
   const [draft, setDraft] = useState<LessonDraft>();
   const writing = useRef(false);
+  const [omitted, omit] = useState<number[]>([]);
+  const [selected, show] = useState<number>();
+  const finished =
+    draft?.slides.flatMap((slide, index) => (slide.markdown ? [index] : [])) ??
+    [];
+  const kept = finished.filter((index) => !omitted.includes(index));
+  const toggle = (index: number) =>
+    omit((before) =>
+      before.includes(index)
+        ? before.filter((i) => i !== index)
+        : [...before, index],
+    );
 
   const approve = (outline: LessonOutline) => {
     const approved = LessonOutlineSchema.parse(outline);
@@ -30,7 +88,8 @@ export function useLesson() {
     if (result.isError) return result;
     setPlan(approved);
     writing.current = true;
-    setDraft(session.current());
+    const current = session.current();
+    if (current) setDraft({ ...current, slides: current.slides.slice() });
     return result;
   };
 
@@ -63,7 +122,19 @@ export function useLesson() {
     if (next) setDraft({ ...next, slides: next.slides.slice() });
     return result;
   };
-  return { plan, setPlan, approve, receive, draft };
+  return {
+    plan,
+    setPlan,
+    approve,
+    receive,
+    draft,
+    finished,
+    kept,
+    omitted,
+    toggle,
+    selected,
+    show,
+  };
 }
 
 export type Lesson = ReturnType<typeof useLesson>;

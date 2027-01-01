@@ -145,9 +145,11 @@ export const sourceFooterPlugin = realmPlugin({
 /** The paper of the open slide, which says above the text where the slide is. */
 export function SlideBody({
   isEditing = false,
+  suggestion,
   children,
 }: {
   isEditing?: boolean;
+  suggestion?: { slide: number; lesson: string };
   children: ReactNode;
 }) {
   const course = useSelector(courseDataCache);
@@ -159,7 +161,8 @@ export function SlideBody({
   const block = useSelector(currentBlock);
   const lesson = useSelector(currentAu);
   const slide = useSelector(currentSlideNum);
-  const name = course?.blocks?.[block]?.aus?.[lesson]?.auName;
+  const name =
+    suggestion?.lesson ?? course?.blocks?.[block]?.aus?.[lesson]?.auName;
   const wideCourse = resolveLessonThemeCSS(course?.courseTheme)?.maxWidth;
   return (
     <Box
@@ -182,7 +185,7 @@ export function SlideBody({
       }}
     >
       <div className="slide-caption">
-        <span>Slide {slide + 1}</span>
+        <span>Slide {(suggestion?.slide ?? slide) + 1}</span>
         {name && (
           <>
             <i aria-hidden="true" />
