@@ -3,6 +3,8 @@ import { toMarkdown } from 'mdast-util-to-markdown';
 import { directiveToMarkdown } from 'mdast-util-directive';
 import { parse } from 'yaml';
 import {
+  ActivityContent,
+  DirectiveName,
   QuizQuestion,
   QuizOption,
   QuestionResponse,
@@ -12,19 +14,23 @@ import {
   QuizContent,
 } from '../types/activities';
 
-export function renderQuizDirective(quiz: QuizContent): string {
+/** Writes an activity as the block that a slide stores. */
+export function renderDirective(
+  name: DirectiveName,
+  content: ActivityContent,
+): string {
   const root: Root = {
     type: 'root',
     children: [
       {
         type: 'containerDirective',
-        name: 'quiz',
+        name,
         attributes: {},
         children: [
           {
             type: 'code',
             lang: 'json',
-            value: JSON.stringify(quiz, null, 2),
+            value: JSON.stringify(content, null, 2),
           } as Code,
         ],
       } as RootContent,
@@ -32,6 +38,9 @@ export function renderQuizDirective(quiz: QuizContent): string {
   };
   return toMarkdown(root, { extensions: [directiveToMarkdown()] });
 }
+
+export const renderQuizDirective = (quiz: QuizContent): string =>
+  renderDirective('quiz', quiz);
 
 export function parseQuizdownFile(quizdownText: string): {
   metadata: string;

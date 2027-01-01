@@ -1,3 +1,4 @@
+import { mathFromMarkdown } from 'mdast-util-math';
 import { mdxJsxFromMarkdown } from 'mdast-util-mdx-jsx';
 import { gfmStrikethroughFromMarkdown } from 'mdast-util-gfm-strikethrough';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
@@ -5,6 +6,7 @@ import { gfmTaskListItemFromMarkdown } from 'mdast-util-gfm-task-list-item';
 import { gfmTableFromMarkdown } from 'mdast-util-gfm-table';
 import { gfmTaskListItem } from 'micromark-extension-gfm-task-list-item';
 import { gfmTable } from 'micromark-extension-gfm-table';
+import { math } from 'micromark-extension-math';
 import { mdxJsx } from 'micromark-extension-mdx-jsx';
 import { mdxMd } from 'micromark-extension-mdx-md';
 import { directiveFromMarkdown } from 'mdast-util-directive';
@@ -51,6 +53,8 @@ export function parseSlideMarkdown(
   md: string,
   slidename?: string,
   strictMode = false,
+  /** Whether formulas are read as the editor reads them, and not as text. */
+  hasFormulas = false,
 ) {
   try {
     return fromMarkdown(md, {
@@ -61,6 +65,7 @@ export function parseSlideMarkdown(
         frontmatter(),
         gfmTaskListItem(),
         gfmTable(),
+        ...(hasFormulas ? [math()] : []),
       ],
       mdastExtensions: [
         mdxJsxFromMarkdown(),
@@ -69,6 +74,7 @@ export function parseSlideMarkdown(
         frontmatterFromMarkdown('yaml'),
         gfmTaskListItemFromMarkdown(),
         gfmTableFromMarkdown(),
+        ...(hasFormulas ? [mathFromMarkdown()] : []),
       ],
     });
   } catch (error) {

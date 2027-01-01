@@ -1,10 +1,24 @@
-import { CourseAU, CourseData } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseAU,
+  CourseData,
+  RC5ActivityTypeEnum,
+  type storeBlocks as StoreBlocks,
+} from '@rapid-cmi5/cmi5-build-common';
+import type { getDefaultData as GetDefaultData } from '@rapid-cmi5/ui';
 import { loadEditor } from '../../bugCases/editorBundle.spec.helper';
 
 // The editor test setup replaces the Markdown parser that reads activities, so
 // the modules are bundled with the real one.
-const { inspectCourse } = loadEditor<typeof import('./courseProblems')>(`
+const { blockGuide, getDefaultData, inspectCourse, storeBlocks } = loadEditor<
+  typeof import('./courseProblems') & {
+    blockGuide: string;
+    storeBlocks: typeof StoreBlocks;
+    getDefaultData: typeof GetDefaultData;
+  }
+>(`
   export { inspectCourse } from '../features/courseProblems/courseProblems';
+  export { blockGuide, storeBlocks } from '@rapid-cmi5/cmi5-build-common';
+  export { getDefaultData } from '@rapid-cmi5/ui';
 `);
 
 /** The place and text of each problem, in one line as the list shows them. */
@@ -392,4 +406,35 @@ it('keeps checking questions when a saved score is not a scalar value', async ()
     'Lesson "Basics", slide "Slide 1": Could not read the quiz.',
     'Lesson "Basics", slide "Slide 1", quiz: Add a question.',
   ]);
+});
+
+describe('a slide in the short form of an assistant', () => {
+  const newId = () => 'one';
+
+  it('has no problem when it uses every block of the guide', async () => {
+    const { markdown, problems } = storeBlocks(blockGuide, { lab, newId });
+    expect(problems).toEqual([]);
+    const result = await inspectCourse(courseOf([markdown]));
+    expect(result).toEqual({
+      problems: [],
+      pictures: [],
+      questions: 7,
+      labLessons: 1,
+    });
+  });
+
+  it('has no problem while its lab is still to be picked', async () => {
+    const { markdown } = storeBlocks(':::lab\n:::', { newId });
+    expect(await findCourseProblems(courseOf([markdown]))).toEqual([]);
+  });
+
+  it('gets the settings of a quiz that the author inserts', () => {
+    const quiz = ':::quiz\n### Is it?\nTrue or false: true\n:::';
+    const { markdown } = storeBlocks(quiz, { newId });
+    const stored = JSON.parse(/{[^]*}/.exec(markdown)?.[0] ?? '');
+    const settings = JSON.parse(getDefaultData(RC5ActivityTypeEnum.quiz) ?? '');
+    delete settings.cmi5QuizId;
+    delete settings.questions;
+    expect(stored).toMatchObject(settings);
+  });
 });
