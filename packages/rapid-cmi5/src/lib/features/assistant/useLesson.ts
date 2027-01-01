@@ -23,6 +23,7 @@ export interface Review {
   about?: number[];
   before?: string;
   failures?: number;
+  needsSteps?: boolean;
 }
 export interface Request extends Review {
   requestId: string;
@@ -229,6 +230,7 @@ export function useLesson() {
       request,
       target,
       protectedSlides,
+      brief,
       (draft, review) => {
         setDraft(draft);
         setReviews(review);

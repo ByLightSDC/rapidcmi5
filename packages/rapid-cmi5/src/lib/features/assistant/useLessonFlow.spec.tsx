@@ -458,7 +458,7 @@ it.each(['stopped', 'declined', 'applied in part', 'left out'])(
         run().patch(1, { applied: defaultCourseData.blocks[0].aus[0] });
       if (outcome === 'left out') run().view(1).toggle(0);
     });
-    const view = render(
+    const page = () => (
       <CourseChat
         run={run()}
         conversation={result.current.flow.conversation}
@@ -467,14 +467,22 @@ it.each(['stopped', 'declined', 'applied in part', 'left out'])(
         busy={false}
         onShow={jest.fn()}
         onSettings={jest.fn()}
-      />,
+      />
     );
+    const view = render(page());
     expect(view.getAllByRole('button', { name: 'Add the steps' })).toHaveLength(
       1,
     );
     expect(view.queryByText('The course is ready to review.') !== null).toBe(
       outcome === 'declined' || outcome === 'applied in part',
     );
+    if (outcome === 'stopped') {
+      fireEvent.click(view.getByText('Add the steps'));
+      await act(async () => result.current.flow.start('Walk north.'));
+      act(() => fake.tell({ type: 'stopped' }));
+      view.rerender(page());
+      expect(view.getByText('Add the steps')).toBeTruthy();
+    }
   },
 );
 
@@ -535,6 +543,49 @@ it('keeps the lab question open when a different slide needs a retry', async () 
   await say('Walk one mile north.');
   expect(run().items[1].brief).toBe('Walk one mile north.');
   expect(run().changing).toBeUndefined();
+});
+
+it('keeps the lab warning through a stop and a refusal until the slide is accepted', async () => {
+  const { result, write, fake, receive } = setup();
+  await write();
+  act(() => result.current.lesson.setBrief(undefined));
+  await receive({ number: 2, markdown: 'Read the map.\n\n:::lab\n:::' });
+  act(() => fake.tell({ type: 'finished' }));
+  const addSteps = async () => {
+    act(() => result.current.flow.addSteps());
+    await act(async () => result.current.flow.start('Walk north.'));
+  };
+  await addSteps();
+  act(() => fake.tell({ type: 'stopped' }));
+  const { api } = fakeAssistants();
+  const page = () => (
+    <AppNotificationsProvider>
+      <AssistantChat
+        api={api}
+        isOpen
+        lesson={result.current.lesson}
+        edit={null}
+        onShowEdit={jest.fn()}
+      />
+    </AppNotificationsProvider>
+  );
+  const view = render(page());
+  await view.findByRole('button', { name: 'Add the steps' });
+  await addSteps();
+  await act(async () => {
+    const refused = await result.current.lesson.receive({
+      answer: 'one',
+      requestId: 'retry',
+      number: 2,
+      markdown: 'No lab block.',
+    });
+    expect(refused.isError).toBe(true);
+  });
+  view.rerender(page());
+  expect(view.getByText('Add the steps')).toBeTruthy();
+  await receive({ number: 2, markdown: 'Walk north.\n\n:::lab\n:::' });
+  view.rerender(page());
+  expect(view.queryByText('Add the steps')).toBeNull();
 });
 
 it('does not take a slide edit for the lab steps of a single lesson', async () => {
