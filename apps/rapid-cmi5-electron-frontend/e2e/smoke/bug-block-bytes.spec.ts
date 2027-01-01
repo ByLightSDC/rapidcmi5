@@ -100,6 +100,42 @@ const slides = {
     settled: (page) => paragraph(page, 'High water'),
   },
   spelling: { text: around('A _calm_ bay.') },
+  // The editor would write blank lines between the parts of these blocks.
+  closeTabs: {
+    text: around(
+      '::::tabs\n:::tabContent{title="Bay"}\n_Calm_\n:::\n:::tabContent{title="Sea"}\nWide\n:::\n::::',
+    ),
+  },
+  closeAccordion: {
+    text: around(
+      '::::accordion\n:::accordionContent{title="Bay"}\n_Calm_\n:::\n:::accordionContent{title="Sea"}\nWide\n:::\n::::',
+    ),
+  },
+  closeColumns: {
+    text: around(
+      '::::gridContainer\n:::grid\n_Calm_\n:::\n:::grid\nWide\n:::\n::::',
+    ),
+  },
+  closeSteps: {
+    text: around(
+      '::::steps\n:::stepContent{title="Look"}\n_Calm_\n:::\n:::stepContent{title="Go"}\nWide\n:::\n::::',
+    ),
+  },
+  closeLayout: {
+    text: around(
+      '::::layout{justifyContent="center" alignItems="center"}\n\n_Calm_\n:::tip\nWide\n:::\n::::',
+    ),
+  },
+  closeTip: {
+    text: around(':::tip{title="Tides"}\n\n_Calm_ snake_case\n\n:::'),
+  },
+  equalTips: {
+    text: around(
+      ':::tip{title="Tides"}\n\n_Calm_\n\n:::\n\n:::tip{title="Tides"}\n*Calm*\n:::',
+    ),
+  },
+  plainBrackets: { text: around(tip('Low water [^1] at noon')) },
+  closeQuiz: { text: around([quiz[0], '', ...quiz.slice(1)].join('\n')) },
   comment: { text: around(note) },
   commentEnds: { text: `${note}\n\nIntro\n\nOutro\n\n<!-- Last -->` },
   commentLine: { text: around(`Before ${note} after`) },
@@ -420,6 +456,32 @@ test.describe('a slide with one edited paragraph', () => {
     // The author finds changes in paragraphs that nobody edited.
     test.fail(true, 'An untouched paragraph is written in another spelling.');
     expect(saved.spelling).toBe(edited('spelling'));
+  });
+
+  for (const name of [
+    'closeTabs',
+    'closeAccordion',
+    'closeColumns',
+    'closeSteps',
+    'closeLayout',
+    'closeTip',
+    'closeQuiz',
+  ] as const) {
+    test(`keeps the spelling of the untouched block in ${name}`, () => {
+      expect(saved[name]).toBe(edited(name));
+    });
+  }
+
+  test('gives two equal blocks one spelling when theirs differ', () => {
+    expect(saved.equalTips).toBe(
+      edited('equalTips').replace('\n\n_Calm_\n\n', '\n*Calm*\n'),
+    );
+  });
+
+  test('writes brackets in a tip so that they stay text', () => {
+    expect(saved.plainBrackets).toBe(
+      edited('plainBrackets').replace('[^1]', '\\[^1]'),
+    );
   });
 
   test('keeps a comment between two paragraphs', () => {

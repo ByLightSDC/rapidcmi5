@@ -6,11 +6,12 @@ import {
   ToMarkdownOptions,
 } from '@mdxeditor/editor';
 import type { RootNode } from 'lexical';
+import type { Extension } from 'mdast-util-from-markdown';
 
 // The editor exports these, but its types leave them out.
 declare module '@mdxeditor/editor' {
   export const historyState$: NodeRef<HistoryState>;
-  export const mdastExtensions$: NodeRef<unknown[]>;
+  export const mdastExtensions$: NodeRef<(Extension | Extension[])[]>;
   export const toMarkdownExtensions$: NodeRef<ToMarkdownExtension[]>;
   export const toMarkdownOptions$: NodeRef<ToMarkdownOptions>;
   export function importMarkdownToLexical(options: {
