@@ -1,4 +1,4 @@
-import { Box, SxProps } from '@mui/material';
+import { SxProps } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 
 /* MUI */
@@ -138,49 +138,6 @@ export const QuizForm = ({
     flushSync(change);
     saveWaiting();
   };
-
-  const form = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = form.current;
-    if (!element) return;
-    // The slide acts on keys while the focus is in this form. Enter splits a
-    // paragraph, also from a button. The slide listens on an element around
-    // the form, below React, and it leaves Tab to the browser there.
-    const keepKey = (event: KeyboardEvent) => {
-      const { target, key } = event;
-      if (!(target instanceof HTMLElement)) return;
-      const isShortcut = event.ctrlKey || event.metaKey;
-      // The slide does Undo and Redo for the form. It ignores characters, and
-      // the number field checks them.
-      if (isShortcut ? /^[yz]$/i.test(key) : key.length === 1) return;
-      if (key === 'Tab') return;
-      const isSelect = target.getAttribute('role') === 'combobox';
-      // The arrows open a select and do nothing in the slide.
-      if (isSelect && !isShortcut && /^Arrow(Up|Down)$/.test(key)) return;
-      const isText =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement;
-      // Escape closes the tooltip of a button, which listens on the page.
-      if (key === 'Escape' && !isText) return;
-      event.stopPropagation();
-      if (key !== 'Enter') return;
-      // Enter in a line of text would submit the form.
-      if (
-        target instanceof HTMLInputElement ||
-        (target instanceof HTMLTextAreaElement && target.name === 'title')
-      )
-        event.preventDefault();
-      if (isSelect) {
-        // Space opens a select as Enter does, and the slide ignores it.
-        event.preventDefault();
-        target.dispatchEvent(
-          new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
-        );
-      }
-    };
-    element.addEventListener('keydown', keepKey);
-    return () => element.removeEventListener('keydown', keepKey);
-  }, []);
 
   const initial = useMemo(
     () => prepareQuestions(defaultFormData),
@@ -336,24 +293,22 @@ export const QuizForm = ({
 
   return (
     <FormControlUIProvider>
-      <Box ref={form} sx={{ display: 'contents' }}>
-        <MiniForm
-          activity
-          outerSx={outerSx}
-          outerStyle={outerStyle}
-          dataCache={initial.content}
-          doAction={onSaveAction}
-          formSxProps={innerSx ?? {}}
-          getFormFields={getFormFields}
-          loadingButtonText="Saving"
-          shouldAutoSave={true}
-          shouldCheckIsDirty={true}
-          shouldDisplaySave={false}
-          showPaper={false}
-          submitButtonText="Save"
-          validationSchema={validationSchema}
-        />
-      </Box>
+      <MiniForm
+        activity
+        outerSx={outerSx}
+        outerStyle={outerStyle}
+        dataCache={initial.content}
+        doAction={onSaveAction}
+        formSxProps={innerSx ?? {}}
+        getFormFields={getFormFields}
+        loadingButtonText="Saving"
+        shouldAutoSave={true}
+        shouldCheckIsDirty={true}
+        shouldDisplaySave={false}
+        showPaper={false}
+        submitButtonText="Save"
+        validationSchema={validationSchema}
+      />
     </FormControlUIProvider>
   );
 };

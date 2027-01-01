@@ -68,6 +68,11 @@ it('keeps the language error visible while settings are closed and accepts manua
   fireEvent.click(settings);
   const version = screen.getByRole('textbox', { name: 'Version' });
   expect(version).toHaveValue('3.12');
+  const slideKey = jest.fn();
+  document.addEventListener('keydown', slideKey);
+  fireEvent.keyDown(version, { key: 'a', ctrlKey: true });
+  document.removeEventListener('keydown', slideKey);
+  expect(slideKey).not.toHaveBeenCalled();
   expect(saved).toHaveLength(0);
   fireEvent.change(version, { target: { value: '3.11' } });
   fireEvent.click(settings);
