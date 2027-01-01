@@ -32,7 +32,7 @@ export function CourseSettings({
   return createPortal(
     !canEditSlide && panel.section !== 'player-appearance' ? (
       <Typography variant="body2">
-        Open a slide in the visual editor to change these settings.
+        Open a slide in Course outline to change these settings.
       </Typography>
     ) : (
       <CurrentCourse {...panel} />

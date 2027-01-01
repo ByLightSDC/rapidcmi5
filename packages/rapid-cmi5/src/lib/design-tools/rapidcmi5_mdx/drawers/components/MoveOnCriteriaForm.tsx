@@ -27,15 +27,15 @@ const descriptions = new Map<string, string>([
   ],
   [
     MoveOnCriteriaEnum.Completed,
-    'The Assignable Unit (AU) is satisfied when all content is completed.',
+    'The lesson is satisfied when all content is completed.',
   ],
   [
     MoveOnCriteriaEnum.Passed,
-    'The Assignable Unit (AU) is satisfied when all content is passed.',
+    'The lesson is satisfied when all content is passed.',
   ],
   [
     MoveOnCriteriaEnum.CompletedAndPassed,
-    'The Assignable Unit (AU) is satisfied when all content is completed and passed.',
+    'The lesson is satisfied when all content is completed and passed.',
   ],
   [
     MoveOnCriteriaEnum.NotApplicable,
@@ -166,7 +166,7 @@ export function MoveOnCriteriaForm({
           getFormFields={getFormFields}
           instructions=""
           submitButtonText="Save"
-          failToasterMessage="Set MoveOn Criteria for AU Failed"
+          failToasterMessage="The Move On Criteria could not be changed."
           //successToasterMessage="Changes Set Successfully"
           onClose={onClose}
           onCancel={onCancel}

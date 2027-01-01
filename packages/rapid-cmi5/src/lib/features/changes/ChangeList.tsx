@@ -17,8 +17,10 @@ export const changeNames: Record<ChangeKind, string> = {
 
 export function changeTitle(row: ChangeRow) {
   if (row.kind === 'course') {
-    if (row.settings?.includes('Theme')) return 'Player appearance';
-    if (row.settings?.length) return row.settings.join(', ');
+    if (row.settings?.length)
+      return row.settings
+        .map((name) => (name === 'Theme' ? 'Player appearance' : name))
+        .join(', ');
     if (row.oldTitle) return 'Course title';
     return row.changes.includes('added')
       ? 'New course'

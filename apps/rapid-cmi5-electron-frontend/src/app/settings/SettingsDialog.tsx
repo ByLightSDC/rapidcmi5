@@ -779,7 +779,7 @@ function CoursePage({
     <div ref={target} />
   ) : (
     <Typography variant="body2">
-      Open a slide in the visual editor to change course settings.
+      Open a slide in Course outline to change course settings.
     </Typography>
   );
 }

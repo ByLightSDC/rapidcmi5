@@ -145,6 +145,23 @@ describe('rows in the words of the author', () => {
     },
   );
 
+  it.each([
+    ['part/owls', ['lesson Hawks: renamed | was Owls']],
+    ['part/other', ['lesson Hawks: edited, renamed | was Owls | Lesson ID']],
+  ])('shows a renamed lesson with the ID %s', (keptId, rows) => {
+    const lesson = { slides: { One: 'one' } };
+    const before = course({
+      Owls: { ...lesson, fields: { keptId: 'part/owls' } },
+    });
+    const plain = course({ Owls: lesson });
+    const after = course({ Hawks: { ...lesson, fields: { keptId } } });
+    const { lessons } = compare(keptId === 'part/owls' ? plain : before, after)
+      .courses[0];
+    expect(
+      read(lessons[0].rows.filter((row) => row.kind === 'lesson')),
+    ).toEqual(rows);
+  });
+
   it('shows one edited slide when its course and lesson both change folders', () => {
     const before = course({ Owls: { slides: { One: 'before' } } });
     const after = course(
