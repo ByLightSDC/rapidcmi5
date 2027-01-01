@@ -8,6 +8,7 @@ import {
   AppNotificationsProvider,
   commonAppReducer,
   commonAppTransReducer,
+  defaultCourseData,
   modal,
   ProductThemeProvider,
   setModal,
@@ -184,6 +185,7 @@ const pullReview: Git['pullReview'] = {
 };
 
 const course = { basePath: 'maps' };
+const lostSlide = { slideTitle: 'First', filepath: 'maps/one/first.md' };
 const browserRepo = { repoName: 'network', fileSystemType: fsType.inBrowser };
 
 /** Mounts the app and opens the project, which always shows the outline first. */
@@ -390,6 +392,38 @@ describe('the tools of the frame', () => {
     await press(control('Project Files'));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('File text')).toBeInTheDocument();
+  });
+
+  it('name the missing file of the open slide, and keep the editor away', async () => {
+    open({
+      git: { currentCourse: course },
+      slides: { lessonSlides: [{ ...lostSlide, content: '' }] },
+    });
+    act(() => {
+      store.dispatch(
+        openCourse({
+          courseData: {
+            ...defaultCourseData,
+            blocks: [
+              {
+                blockName: 'Block',
+                aus: [
+                  { auName: 'One', dirPath: 'maps/one', slides: [lostSlide] },
+                ],
+              },
+            ],
+          },
+          source: { repoPath: 'network', basePath: 'maps' },
+          missingSlides: [lostSlide.filepath],
+        }),
+      );
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The file "maps/one/first.md" of this slide is missing.',
+    );
+    expect(screen.queryByText('Slide')).toBeNull();
+    expect(screen.getByText('Lessons')).toBeInTheDocument();
   });
 
   it('leave it to the editor to say why a course is closed', () => {

@@ -28,14 +28,20 @@ export type SaveStep =
   | { type: 'delete'; path: string };
 
 /**
+ * What the app knows of each slide file: the text that it last read from it or
+ * wrote into it, or null for a slide that has no file.
+ */
+export type SlideFiles = Record<string, string | null>;
+
+/**
  * Follows the text of each file through the steps of a save. A file that a
  * failed write left behind can hold anything, so its text is forgotten.
  */
-export const followSaveSteps = (
-  texts: Record<string, string>,
+export const followSaveSteps = <T extends string | null>(
+  texts: Record<string, T>,
   steps: SaveStep[],
-): Record<string, string> => {
-  const followed = new Map(Object.entries(texts));
+): Record<string, T | string> => {
+  const followed = new Map<string, T | string>(Object.entries(texts));
   for (const step of steps) {
     if (step.type === 'move') {
       for (const [path, text] of [...followed]) {
@@ -47,8 +53,9 @@ export const followSaveSteps = (
     } else if (step.type === 'delete') {
       for (const path of [...followed.keys()])
         if (isInside(step.path, path)) followed.delete(path);
-    } else if (step.content === undefined) followed.delete(step.path);
-    else followed.set(step.path, step.content);
+    } else if (step.content !== undefined)
+      followed.set(step.path, step.content);
+    else if (followed.get(step.path) !== null) followed.delete(step.path);
   }
   return Object.fromEntries(followed);
 };

@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { AuthorError } from '../../../../services/course/authorError';
 import { useContextMenu } from './useContextMenu';
 import { GitContext } from '../../../../state/session/GitContext';
 
@@ -6,6 +7,10 @@ const mockToast = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('@rapid-cmi5/ui'),
   useToaster: () => mockToast,
+}));
+const mockAsk = jest.fn(async () => true);
+jest.mock('../../../../app/leaveStep', () => ({
+  useFileStep: () => mockAsk,
 }));
 jest.mock('react-redux', () => ({
   ...jest.requireActual('react-redux'),
@@ -40,6 +45,7 @@ it.each([
         value={
           {
             currentRepo: 'repo',
+            assertCanMoveFile: async () => undefined,
             handleRenameFile: fail,
             handleDeleteFile: fail,
             handleCopyFile: fail,
@@ -65,3 +71,42 @@ it.each([
     }),
   );
 });
+
+it.each(['onRename', 'onDelete'] as const)(
+  'refuses %s before it asks about unsaved text',
+  async (action) => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockAsk.mockClear();
+    const change = jest.fn();
+    const { result } = renderHook(useContextMenu, {
+      wrapper: ({ children }) => (
+        <GitContext.Provider
+          value={
+            {
+              currentRepo: 'repo',
+              assertCanMoveFile: async () => {
+                throw new AuthorError('A course names it.');
+              },
+              handleRenameFile: change,
+              handleDeleteFile: change,
+            } as never
+          }
+        >
+          {children}
+        </GitContext.Provider>
+      ),
+    });
+
+    await act(() =>
+      action === 'onRename'
+        ? result.current.onRename('assets', folder)
+        : result.current.onDelete(folder),
+    );
+
+    expect(mockAsk).not.toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'A course names it.' }),
+    );
+  },
+);

@@ -185,6 +185,7 @@ import {
 import { AppDispatch, RootState } from '../store/store';
 import { getFsInstance } from '../../services/storage/gitFsInstance';
 import {
+  assertNoCourseNames,
   writeSampleCourses,
   createUniquePath,
   findAllCourses,
@@ -315,6 +316,8 @@ interface IGitContext {
     data?: string | Uint8Array,
   ) => Promise<void>;
   handleUpdateFile: (filepath: string, data: string) => Promise<void>;
+  /** Fails when a course names the file or folder, before anything is asked. */
+  assertCanMoveFile: (path: string) => Promise<void>;
   handleDeleteFile: (filepath: string, isDir: boolean) => Promise<void>;
   handleRenameFile: (
     oldFilepath: string,
@@ -478,6 +481,7 @@ const defaultGitContext: IGitContext = {
     auDir: string,
     repoPath: string,
   ): Promise<string> => '',
+  assertCanMoveFile: async (_path: string): Promise<void> => {},
   handleRenameFile: async (
     _oldpath: string,
     _newname: string,
@@ -1667,8 +1671,15 @@ export const GitContextProvider = (props: tProviderProps) => {
     }
   };
 
+  const assertCanMoveFile = (path: string) =>
+    assertNoCourseNames(
+      { r: getRepoAccess(repoAccessObject), fsInstance: gitFs },
+      path,
+    );
+
   const handleDeleteFile = async (filePath: string, isDir: boolean) => {
     const r = getRepoAccess(repoAccessObject);
+    await assertCanMoveFile(filePath);
 
     if (isDir) {
       await gitFs.deleteDir(r, filePath);
@@ -1756,6 +1767,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     isDir: boolean,
   ) => {
     const r = getRepoAccess(repoAccessObject);
+    await assertCanMoveFile(oldPath);
     const paths = renamePaths(oldPath, newName);
 
     // A rename that stopped halfway can leave files under each of the names.
@@ -2141,6 +2153,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleUpdateFile: onOpenProject(
           inCourseFiles(handleUpdateFile, (path) => [path]),
         ),
+        assertCanMoveFile,
         handleDeleteFile: onOpenProject(
           inCourseFiles(handleDeleteFile, (path) => [path]),
         ),

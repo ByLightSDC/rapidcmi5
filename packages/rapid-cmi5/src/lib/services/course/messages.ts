@@ -18,6 +18,11 @@ export const importRefusedMessage = (entry: string, reason: string) =>
 export const courseTitleMissingMessage = 'The course needs a title.';
 export const nameInProjectMessage = (name: string) =>
   `"${name}" already exists in this project. Choose another name.`;
+/** Why Project Files does not rename or delete a file or folder of a course. */
+export const namedByCourseMessage = (name: string) =>
+  `"${name}" belongs to a course, so rename or delete it in the Course outline.`;
+export const slideFileMissingMessage = (path: string) =>
+  `The file "${path}" of this slide is missing. Put the file back and open the course again, or delete the slide in the Course outline.`;
 export const projectNotListedMessage =
   'The project could not be read, so the course was not created. Try again.';
 export const repoNameInUseMessage =
@@ -39,7 +44,11 @@ export const unsavedFieldBlocksMessage =
 export const courseLoadingStatus = 'The course is loading.';
 export const courseLoadingMessage = `${courseLoadingStatus} Try again when this has finished.`;
 export const unsavedInReviewMessage =
+  'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. End the pull, save and commit your changes, then pull again.';
+export const unsavedHalfwayMessage =
   'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. Copy your new text, discard the changes in the course menu or in Project Files, then try again.';
+export const endPullToSaveMessage =
+  'A pull is waiting for your decisions, so nothing was saved. Your text is still in the editor. End the pull to save now. This changes no file, but it drops your decisions, and you can pull again later.';
 export const unsavedFileMessage =
   'The open file has unsaved changes. Save or discard them in Project Files, then try again.';
 export const slideGoneMessage =

@@ -29,8 +29,13 @@ export const useContextMenu = () => {
   const { fileState }: RepoState = useSelector(
     (state: RootState) => state.repoManager,
   );
-  const { handleRenameFile, handleDeleteFile, handleCopyFile, currentRepo } =
-    useContext(GitContext);
+  const {
+    assertCanMoveFile,
+    handleRenameFile,
+    handleDeleteFile,
+    handleCopyFile,
+    currentRepo,
+  } = useContext(GitContext);
   const expandedFileTreeNodesSel = useSelector(expandedFileTreeNodes);
   const clipBoard = fileState.clipBoard;
 
@@ -59,6 +64,17 @@ export const useContextMenu = () => {
     });
   };
 
+  /** Tells a refusal before the author decides about text that is not saved. */
+  const canMove = async (action: string, element: INode<IFlatMetadata>) => {
+    try {
+      await assertCanMoveFile(element.id.toString());
+      return true;
+    } catch (error) {
+      showFailure(action, error);
+      return false;
+    }
+  };
+
   const handleOpenMenu = (
     event: React.MouseEvent<HTMLElement>,
     item: INode<IFlatMetadata>,
@@ -75,7 +91,8 @@ export const useContextMenu = () => {
 
   const onRename = async (newName: string, element: INode<IFlatMetadata>) => {
     if (newName.trim() && newName !== element.name) {
-      if (!(await ask())) return;
+      const action = `Renaming "${element.name}"`;
+      if (!(await canMove(action, element)) || !(await ask())) return;
       // clean up currently expanded folders
       if (element.isBranch) {
         let currentlyExpanded =
@@ -98,7 +115,7 @@ export const useContextMenu = () => {
           Boolean(element.isBranch),
         );
       } catch (error) {
-        showFailure(`Renaming "${element.name}"`, error);
+        showFailure(action, error);
       }
       // need to toggle to remember scrollbar
       dispatch(toggleRepoFolderChange(!repoFolderChangeSel));
@@ -110,7 +127,8 @@ export const useContextMenu = () => {
       console.error('Current Repo is set to null, cannot delete');
       return;
     }
-    if (!(await ask())) return;
+    const action = `Deleting "${element.name}"`;
+    if (!(await canMove(action, element)) || !(await ask())) return;
     if (element.isBranch) {
       // clean up currently expanded folders
       let currentlyExpanded = expandedFileTreeNodesSel[currentRepo] || [];
@@ -127,7 +145,7 @@ export const useContextMenu = () => {
     try {
       await handleDeleteFile(element.id.toString(), Boolean(element.isBranch));
     } catch (error) {
-      showFailure(`Deleting "${element.name}"`, error);
+      showFailure(action, error);
     }
     // need to toggle to rember scrollbar
     dispatch(toggleRepoFolderChange(!repoFolderChangeSel));

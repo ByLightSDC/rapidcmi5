@@ -27,7 +27,10 @@ import { CourseSettings } from '../design-tools/rapidcmi5_mdx/plugins/properties
 import { ChangesScreen } from '../features/changes/ChangesScreen';
 import FolderTroubleNotice from '../features/projects/FolderTroubleNotice';
 import { tutorialName } from '../features/projects/useRecentProjects';
-import { sandBoxName } from '../services/course/messages';
+import {
+  sandBoxName,
+  slideFileMissingMessage,
+} from '../services/course/messages';
 import StorageLostNotice from '../features/projects/StorageLostNotice';
 import {
   openReviewMessage,
@@ -52,6 +55,7 @@ import {
   isFirstSaveNeeded,
   isSavingCourse,
   currentViewMode,
+  missingSlidePath,
 } from '../state/store/courseBuilderReducer';
 import { currentRepoAccessObjectSel } from '../state/store/repoManagerReducer';
 import { useShellHost } from './HostOptionsContext';
@@ -154,6 +158,8 @@ export function ProjectWorkspace({
   // Text typed without a slide would have no file to go to.
   const hasNoSlide =
     !!currentCourse && !hiddenMessage && lessonSlides.length === 0;
+  const missingFile = useSelector(missingSlidePath);
+  const hasNoEditor = hasNoSlide || (!hiddenMessage && !!missingFile);
   const name = currentRepo ?? '';
   const destination = useDestination(name);
   const displayName =
@@ -181,7 +187,7 @@ export function ProjectWorkspace({
   const notify = useToaster();
   // The slide toolbar handles its own shortcut, including drafts in nested fields.
   useSaveShortcut(
-    activeTool === 'outline' && !hasNoSlide
+    activeTool === 'outline' && !hasNoEditor
       ? undefined
       : () => {
           if (activeTool === 'files' && unsavedFile()) void askFile('save');
@@ -215,7 +221,10 @@ export function ProjectWorkspace({
   const { frame, suggestedSlide } = useChat({
     host,
     isSlideShown:
-      activeTool === 'outline' && lessonSlides.length > 0 && !hiddenMessage,
+      activeTool === 'outline' &&
+      lessonSlides.length > 0 &&
+      !hiddenMessage &&
+      !hasNoEditor,
     showSlides: () => showTool('outline'),
   });
 
@@ -234,11 +243,11 @@ export function ProjectWorkspace({
     'source-control': <GitDrawer />,
   };
   const editors: Record<PanelTool, JSX.Element | null> = {
-    outline: hasNoSlide ? (
+    outline: hasNoEditor ? (
       <>
         <CourseSettings />
         <Alert
-          severity="info"
+          severity={missingFile ? 'warning' : 'info'}
           action={
             hasLesson && (
               <Button
@@ -250,8 +259,9 @@ export function ProjectWorkspace({
             )
           }
         >
-          There is no slide to edit. Add a slide, choose one in another lesson
-          or course, or check RC5.yaml in Project Files.
+          {missingFile
+            ? slideFileMissingMessage(missingFile)
+            : 'There is no slide to edit. Add a slide, choose one in another lesson or course, or check RC5.yaml in Project Files.'}
         </Alert>
       </>
     ) : (

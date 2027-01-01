@@ -10,6 +10,13 @@ import type { Expect, Page } from '@playwright/test';
 export const hungAfter = 180_000;
 
 /**
+ * What one slide says in place of its text when its file is gone. The project
+ * is open then, and the checks of the files tell what was lost.
+ */
+const slideWithoutFile =
+  /^The file ".+" of this slide is missing\. Put the file back and open the course again, or delete the slide in the Course outline\./;
+
+/**
  * Waits until the opening of a project ends in the editor and returns null,
  * or what the author saw instead of a clean opening. The editor shows the
  * designer last, after any dialog about the project, but it can show it before
@@ -40,6 +47,10 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
     exact: true,
     ...behindDialog,
   });
+  // The slide then has no editor, and no button to save it.
+  const missingSlide = page
+    .getByRole('alert')
+    .filter({ hasText: slideWithoutFile });
   const dialog = page.getByRole('dialog').getByRole('heading');
   // The start screen says beside a project, or below the button for a folder,
   // why it did not open. Other content can use the same words.
@@ -53,6 +64,7 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
   const failed = page
     .getByRole('alert')
     .filter({ hasNotText: /successfully/ })
+    .filter({ hasNotText: slideWithoutFile })
     .or(page.getByText(/^Failed to /))
     .or(notOpened)
     .or(courseClosed)
@@ -63,7 +75,7 @@ export async function settleOpening(page: Page, expect: Pick<Expect, 'poll'>) {
         if (await failed.count()) return true;
         if (!(await designer.isVisible())) return false;
         return (await selected.isVisible())
-          ? (await ready.isVisible()) &&
+          ? (await ready.or(missingSlide).first().isVisible()) &&
               (await lessons.count()) > 0 &&
               !(await noCourse.isVisible())
           : noCourse.isVisible();

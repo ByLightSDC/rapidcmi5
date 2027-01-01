@@ -22,7 +22,13 @@ const file = { id: 'spare.txt', name: 'spare.txt', parent: null, children: [] };
 function deleteFromMenu(handleDeleteFile: () => Promise<void>) {
   render(
     <GitContext.Provider
-      value={{ currentRepo: 'repo', handleDeleteFile } as never}
+      value={
+        {
+          currentRepo: 'repo',
+          assertCanMoveFile: async () => undefined,
+          handleDeleteFile,
+        } as never
+      }
     >
       <TreeFileIcon element={file} />
     </GitContext.Provider>,
