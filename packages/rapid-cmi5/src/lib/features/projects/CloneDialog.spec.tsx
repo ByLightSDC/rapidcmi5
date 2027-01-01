@@ -373,11 +373,11 @@ describe('Clone dialog, errors', () => {
     expect(nameField()).not.toHaveAccessibleDescription();
   });
 
-  it('is amber for input to correct and red for what failed', async () => {
+  it('marks every field to correct in one colour', async () => {
     const { user } = setup({
       onClone: answers({ kind: 'failed', reason: 'not-found' }),
     });
-    const { warning, error } = createProductTheme('light').palette;
+    const { warning } = createProductTheme('light').palette;
     await user.click(button('Clone'));
     expect(urlColours()).toEqual(allIn(warning.main));
     await enterUrl(user, `https://ann:${marker}@git.example.com/a`);
@@ -385,7 +385,7 @@ describe('Clone dialog, errors', () => {
     expect(urlColours()).toEqual(allIn(warning.main));
     await clone(user);
     await screen.findByText(/^No repository was found/);
-    expect(urlColours()).toEqual(allIn(error.main));
+    expect(urlColours()).toEqual(allIn(warning.main));
   });
 
   it('refuses a name that a project already has', async () => {

@@ -30,7 +30,7 @@ function NotInstalledOverlay({
         position: 'absolute',
         inset: 0,
         overflow: 'auto',
-        p: 2,
+        py: 2,
         overflowWrap: 'anywhere',
       }}
     >

@@ -383,7 +383,7 @@ describe('opening', () => {
     expect(document.activeElement).toBe(button(/^Open(ing…| folder)$/));
   });
 
-  it('ties a failed folder pick to Open folder and puts it before Clone', async () => {
+  it('ties a failed folder pick to Open folder and puts Try again beside it', async () => {
     const onOpen: FixtureOptions['onOpen'] = {
       'pick-folder': { kind: 'failed', error: { reason: 'stalled' } },
     };
@@ -394,12 +394,11 @@ describe('opening', () => {
     );
     const describedBy = button('Open folder').getAttribute('aria-describedby');
     expect(document.getElementById(describedBy ?? '')).toBe(message);
-    for (const item of [message, button('Try again')]) {
-      expect(
-        button('Clone').compareDocumentPosition(item) &
-          Node.DOCUMENT_POSITION_PRECEDING,
-      ).toBeTruthy();
-    }
+    const notice = screen.getByRole('group', {
+      name: "Couldn't open the folder: it did not answer in time",
+    });
+    expect(document.activeElement).toBe(notice);
+    expect(notice.contains(button('Try again'))).toBe(true);
     // A second failure would move the focus to its message.
     onOpen['pick-folder'] = { kind: 'hang' };
     await user.click(button('Try again'));

@@ -137,6 +137,7 @@ function RowMessage({
         overflowWrap: 'anywhere',
         '&:focus': {
           outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+          outlineOffset: 'var(--rc-focus-width)',
         },
       }}
     >

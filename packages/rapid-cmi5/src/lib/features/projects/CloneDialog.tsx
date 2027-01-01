@@ -149,8 +149,6 @@ type FocusTarget = CloneField | 'main' | 'status' | 'message';
 interface Failure {
   message: string;
   field?: CloneField;
-  /** True when nothing failed, and the author only has to enter something. */
-  needsInput?: boolean;
 }
 
 /**
@@ -379,7 +377,6 @@ function OpenCloneDialog({
       change({ ...values, url: '' });
       setFailure({
         field: 'url',
-        needsInput: true,
         message:
           'The URL held a user name or a password, so it was removed. Enter it without them. Sign-in has its own fields under Advanced.',
       });
@@ -449,7 +446,6 @@ function OpenCloneDialog({
               }
             : {
                 field: 'signInUser',
-                needsInput: true,
                 message: 'This server asks you to sign in.',
               },
           partial?.created,
@@ -581,7 +577,6 @@ function OpenCloneDialog({
   ) => {
     const { hint, detail, ...fieldProps } = more;
     const message = problems[field] ?? hint;
-    const hasFailed = failure?.field === field && !failure.needsInput;
     return (
       <Box key={field === 'url' ? urlCount : field} data-focus={field}>
         <TextFieldMainUi
@@ -592,7 +587,7 @@ function OpenCloneDialog({
           label={label}
           defaultValue={value}
           error={Boolean(problems[field])}
-          sxProps={hasFailed ? undefined : needsInputSx}
+          sxProps={needsInputSx}
           helperText={
             message && detail ? (
               <>

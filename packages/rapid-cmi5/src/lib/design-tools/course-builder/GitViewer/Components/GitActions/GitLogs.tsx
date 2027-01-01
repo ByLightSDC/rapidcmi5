@@ -116,6 +116,7 @@ const GitLogs = ({
                           fontSize: '0.75rem',
                           px: 1,
                           minWidth: 'unset',
+                          ml: 'auto',
                         }}
                         onClick={() => onGitReset(oid)}
                       >

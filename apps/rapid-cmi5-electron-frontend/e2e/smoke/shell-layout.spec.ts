@@ -325,7 +325,7 @@ test('the writing shortcuts show individual keys in the dark dialog', async ({
   await page
     .getByRole('button', { name: 'Keyboard shortcuts', exact: true })
     .click();
-  const dialog = page.getByRole('dialog', { name: 'Writing shortcuts' });
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   const keys = dialog.locator('kbd').first();
   await expect
     .soft(dialog)
