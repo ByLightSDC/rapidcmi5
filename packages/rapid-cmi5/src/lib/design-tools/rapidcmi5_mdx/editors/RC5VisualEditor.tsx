@@ -99,6 +99,7 @@ import {
   PendingSlideEdit,
   useDebouncedDirtyFlag,
 } from './useDebouncedDirtyFlag';
+import { useSlideCursor } from './useSlideCursor';
 
 import { imagePlugin } from '../plugins/image';
 import { videoPlugin } from '../plugins/video';
@@ -1045,6 +1046,10 @@ function SlideEditor() {
     needsFocusRef.current = false;
     ref.current?.focus();
   }, [content, currentSlideIndex, currentCourse, isLoading, shownSlideMark]);
+  useSlideCursor(
+    editorContainerRef,
+    !isLoading && shownSlideMark !== undefined,
+  );
 
   /**
    * Note: Animation indicators are now updated by AnimationResolver

@@ -43,6 +43,7 @@ import {
   endCourseRead,
   isCourseLoading,
   CourseSource,
+  setSlideCursor,
 } from '../store/courseBuilderReducer';
 
 import { AppDispatch, RootState } from '../store/store';
@@ -556,6 +557,7 @@ export const useCourseOperations = (
                 }),
               );
               dispatch(changeViewMode(ViewModeEnum.Designer));
+              dispatch(setSlideCursor(slide.cursor));
             }
             return course;
           },

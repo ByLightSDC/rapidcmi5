@@ -26,7 +26,7 @@ import {
 } from '../../../styles/theme/callouts';
 import { surfaceMode } from '../../../styles/theme/adapters';
 import { controlSizes } from '../../../styles/theme/controls';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useInlineMarkdown } from '../plugins/shared/inlineToMarkdown';
 
 import {
@@ -67,12 +67,14 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     string | undefined
   >(undefined);
   const updateMdastNode = useMdastNodeUpdater();
-  const [isCollapsible, setIsCollapsible] = useState(false);
+  const collapse = mdastNode.attributes?.['collapse'];
+  const [isCollapsible, setIsCollapsible] = useState(!!collapse);
 
   const [configureAnchor, setConfigureAnchor] =
     useState<HTMLButtonElement | null>(null);
 
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(!collapse || collapse === 'open');
+  const id = useId();
   const adType =
     Object.values(AdmonitionTypeEnum).find((type) => type === mdastNode.name) ??
     AdmonitionTypeEnum.note;
@@ -104,15 +106,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
         rc5Theme?.[mode]?.palette?.text?.secondary
       : rc5Theme?.[mode]?.palette?.[severity]?.main;
   const accent = typeof custom === 'string' && custom ? custom : undefined;
-
-  let attCollapse: string | undefined | null = undefined;
-  if (mdastNode?.attributes) {
-    if (
-      Object.prototype.hasOwnProperty.call(mdastNode?.attributes, 'collapse')
-    ) {
-      attCollapse = mdastNode?.attributes['collapse'];
-    }
-  }
 
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
   const toneMode = isPlayback
@@ -177,19 +170,19 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
    * Sets local state from mdast attributes
    */
   useEffect(() => {
-    if (attCollapse) {
-      const isOpen = attCollapse;
+    if (collapse) {
+      const isOpen = collapse === 'open';
       setIsCollapsible(true);
-      setIsOpen(isOpen === 'open' ? true : false);
+      setIsOpen(isOpen);
       setDefaultCollapseSel(
-        isOpen === 'open' ? 'Collapse Start Open' : 'Collapse Start Closed',
+        isOpen ? 'Collapse Start Open' : 'Collapse Start Closed',
       );
     } else {
       setIsOpen(true);
       setIsCollapsible(false);
       setDefaultCollapseSel('No Collapse');
     }
-  }, [attCollapse, setIsOpen]);
+  }, [collapse, setIsOpen]);
 
   /**
    * UE Sets title
@@ -289,6 +282,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
           <AccordionSummary
             expandIcon={expandIcon}
             className="admonition-header"
+            aria-controls={`${id}-content`}
+            id={`${id}-header`}
             sx={{
               fontSize: layout.text,
               letterSpacing: 'var(--rc-learner-tracking)',
