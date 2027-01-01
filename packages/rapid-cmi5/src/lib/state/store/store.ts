@@ -63,6 +63,7 @@ const courseBuilderPersistConfig = {
     'openingSlide',
     'runningReads',
     'savingCourse',
+    'slideCursor',
     'lastSaveFailed',
   ],
 };

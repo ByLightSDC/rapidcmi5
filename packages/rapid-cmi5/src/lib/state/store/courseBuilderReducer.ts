@@ -15,7 +15,7 @@ import {
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { filesChangingMessage } from '../../services/course/messages';
-import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { type TextPlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
   dropFolderOperations,
@@ -75,6 +75,8 @@ export type CourseBuilderState = {
   runningReads?: number;
   /** The request to open a slide that the author still waits for. */
   openingSlide?: string;
+  /** Where the cursor goes in the slide that was just opened. */
+  slideCursor?: TextPlace;
   courseOperations: Record<string, Operation>;
   // The slides that the author edited since the last save, also when the text
   // ended as it was. Their files belong to the next save.
@@ -384,6 +386,9 @@ export const courseBuilderSlice = createSlice({
     /** Takes a request to open a slide, or drops the one there is. */
     setOpeningSlide: (state, action: PayloadAction<string | undefined>) => {
       state.openingSlide = action.payload;
+    },
+    setSlideCursor: (state, action: PayloadAction<TextPlace | undefined>) => {
+      state.slideCursor = action.payload;
     },
     /** Notes that an action has changed the files, for what was read before. */
     raiseCourseRevision: (state) => {
@@ -1071,6 +1076,7 @@ export const {
   startCourseRead,
   endCourseRead,
   setOpeningSlide,
+  setSlideCursor,
   setLastSaveFailed,
   setSavingCourse,
   resetCourseOperations,

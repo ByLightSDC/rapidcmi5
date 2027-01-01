@@ -24,12 +24,17 @@ export enum MessageType {
   changeCourseSettings = 'changeCourseSettings',
 }
 
+/** A place in the words of a slide, by up to 80 letters on each side without spaces. */
+export type TextPlace = { before: string; after: string };
+
 /** A slide in the outline of its course, as the author saw it. */
 export type SlidePlace = {
   lessonPath: string;
   slidePath: string;
   /** The text of its file when the author chose it, unless a save came after. */
   shownText?: string;
+  /** Where the cursor goes once the slide is open. */
+  cursor?: TextPlace;
 };
 
 /**
