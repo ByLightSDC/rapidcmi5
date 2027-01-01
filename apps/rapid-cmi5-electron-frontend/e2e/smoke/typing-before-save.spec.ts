@@ -5,6 +5,8 @@ import {
   toRecentProjects,
   tutorialButton,
   openSettingsSection,
+  expectSaved,
+  expectNoSaveNotice,
 } from '../screens';
 import { expect, Page, test } from './support/test';
 import { openProject, readProjectFile } from './support/project';
@@ -103,8 +105,9 @@ test('typing in a cell during a held write leaves only the newer text unsaved', 
   expect(first).toContain('LineA');
   expect(first).not.toContain('LineAB');
   await page.keyboard.type('C');
+  await expectNoSaveNotice(page);
   await page.keyboard.press('Control+s');
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expectSaved(page, 'line');
   expect(await readProjectFile(page, slidePath(2))).toContain('LineABC');
 });
 

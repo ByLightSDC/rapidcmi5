@@ -470,7 +470,8 @@ for (const [name, block] of [
       await code.click();
       await page.keyboard.press('Home');
       for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
-      await page.keyboard.type(' two');
+      // One step of Undo, however slow the computer is.
+      await page.keyboard.insertText(' two');
       await expect(code).toHaveText('one two end');
       await page.keyboard.press('Control+z');
       await expect(code).toHaveText('one end');

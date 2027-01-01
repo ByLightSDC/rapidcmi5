@@ -522,6 +522,8 @@ for (const size of [
     page,
   }) => {
     await startWithPicture(page);
+    // Without the outline, a message says that the course is saved.
+    await page.getByRole('button', { name: 'Hide side panel' }).click();
     const saveDialog = await saveFiles(page);
     const notice = page
       .getByRole('alert', { includeHidden: true })

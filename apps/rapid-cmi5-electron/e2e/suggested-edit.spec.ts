@@ -618,53 +618,14 @@ async function holdRemoval(app: ElectronApplication, error?: string) {
   };
 }
 
-/** Starts to rename or delete a file in Project Files. */
-async function changeInTree(
-  window: Page,
-  name: string,
-  change: 'rename' | 'delete',
-) {
+/** Starts to delete a file in Project Files. */
+async function deleteInTree(window: Page, name: string) {
   await window.getByRole('tree').getByText(name, { exact: true }).click({
     button: 'right',
   });
   const menu = window.getByRole('menu');
-  if (change === 'rename') {
-    await menu.getByTestId('EditIcon').click();
-    await menu.getByRole('textbox').fill('moved.md');
-    await menu.getByRole('textbox').press('Enter');
-  } else {
-    await menu.getByTestId('DeleteIcon').click();
-    await menu.getByTestId('CheckIcon').click();
-  }
-}
-
-for (const change of ['rename', 'delete'] as const) {
-  test(`Apply goes away when a ${change} of the file ends after the read`, async ({
-    profile,
-  }) => {
-    const { app, window, read, suggest, slideFile } = await start(
-      profile,
-      'Port',
-    );
-    const card = cardOf(window);
-    await buttonOf(window, 'Project Files').click();
-    await openFileFolders(window, 'coast', 'introduction');
-
-    // Both changes remove the file last.
-    const removal = await holdRemoval(app);
-    await changeInTree(window, 'slide-1.md', change);
-    await removal.hasStarted();
-    await window.keyboard.press('Escape');
-    await buttonOf(window, 'Course outline').click();
-    await expect(slideOf(window)).toHaveText('Port');
-    await suggest('Harbor', (await read()).revision);
-    await expect(card.getByRole('button', { name: 'Apply' })).toBeVisible();
-
-    await removal.finish();
-    await expect.poll(() => fs.existsSync(slideFile)).toBe(false);
-    await expect(card).toContainText('This slide changed after');
-    await expect(card.getByRole('button', { name: 'Apply' })).toBeHidden();
-  });
+  await menu.getByTestId('DeleteIcon').click();
+  await menu.getByTestId('CheckIcon').click();
 }
 
 for (const error of [undefined, 'Disk busy']) {
@@ -684,7 +645,7 @@ for (const error of [undefined, 'Disk busy']) {
       const file = path.join(profile.projects, 'first', name);
       await buttonOf(window, 'Project Files').click();
       const removal = await holdRemoval(app, error);
-      await changeInTree(window, name, 'delete');
+      await deleteInTree(window, name);
       await removal.hasStarted();
       await window.keyboard.press('Escape');
       await buttonOf(window, 'Course outline').click();

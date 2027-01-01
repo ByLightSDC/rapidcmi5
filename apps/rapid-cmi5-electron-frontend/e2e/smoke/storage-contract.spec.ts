@@ -71,6 +71,8 @@ import {
   slideNavigation,
   openSample,
   pickFolder,
+  savedLine,
+  expectSaved,
   submitVersion,
   showTool,
   tutorialButton,
@@ -936,27 +938,34 @@ function savedWith(
         .click();
       if (!commit) return;
       // An interruption can freeze the editor before it can offer a version.
-      const saved = page.getByText('Saved', { exact: true });
+      const saved = savedLine(page);
       await expect(
         saved
           .or(page.getByRole('dialog'))
           .or(page.locator('html[data-kill-after]'))
           .first(),
       ).toBeVisible();
-      if (await saved.isVisible()) await submitVersion(page, 'Save the slide');
+      if (await saved.isVisible()) {
+        await expectSaved(page, 'line');
+        await submitVersion(page, 'Save the slide');
+      }
     },
     async receipt(page) {
-      const saved = page.getByText(commit ? 'Changes committed.' : 'Saved', {
-        exact: true,
-      });
+      const saved = commit
+        ? page.getByText('Changes committed.', { exact: true })
+        : savedLine(page);
       const failed = page
         .getByRole('dialog')
         .or(page.getByRole('form', { name: 'Commit changes' }))
         .getByRole('alert')
         .filter({ hasNotText: 'Do not reload the page' });
       await expect(saved.or(failed).first()).toBeVisible();
+      if (!commit && (await saved.isVisible())) await expectSaved(page, 'line');
       return (await saved.isVisible())
-        ? { state: 'saved', message: await saved.innerText() }
+        ? {
+            state: 'saved',
+            message: commit ? await saved.innerText() : 'Saved',
+          }
         : dialogFailure(await failed.innerText());
     },
   };

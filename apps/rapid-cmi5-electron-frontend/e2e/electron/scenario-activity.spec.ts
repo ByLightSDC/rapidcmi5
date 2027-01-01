@@ -252,7 +252,7 @@ test.describe('Scenario activity form', () => {
       await getScenarioForm(window).hover();
       await clickGrip(
         window,
-        window.getByRole('button', { name: 'Consoles block actions' }),
+        window.getByRole('button', { name: 'Lab block actions' }),
       );
       await window.getByRole('menuitem', { name: 'Delete block' }).click();
       await expect(window.getByTestId('scenario-type-team')).toHaveCount(0);

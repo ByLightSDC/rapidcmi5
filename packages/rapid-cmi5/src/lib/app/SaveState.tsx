@@ -104,18 +104,37 @@ export function saveStatusText(status: SaveStatus) {
   return parts.join(' · ');
 }
 
+const saveLineId = 'save-line';
+
+/** Whether the author can see the save line, which a closed or a short outline hides. */
+export function isSaveLineInView() {
+  const line = document.getElementById(saveLineId);
+  const box = line?.getBoundingClientRect();
+  if (!line || !box?.width || line.closest('[aria-hidden="true"], [inert]'))
+    return false;
+  const shown = document.elementFromPoint(
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  );
+  return line.contains(shown);
+}
+
 /**
  * The save state in one quiet line, empty while there is nothing to say. A
- * screen reader hears only a failure, so the region is there before it.
+ * screen reader hears a save and a failure, so the region is there before them.
  */
 export function SaveLine({
   kind,
+  announce,
+  running,
   time,
   hasStepLeft,
   hasFieldLeft,
   onRetry,
 }: {
   kind?: SaveStatus['kind'];
+  announce?: boolean;
+  running?: boolean;
   /** When the course was written, in the format of the author. */
   time?: string;
   /** The files are written, but a later step of the save failed. */
@@ -136,11 +155,14 @@ export function SaveLine({
   const problem = hasStepLeft
     ? `${text}, one step left.`
     : failed && `${text}.`;
+  const isSaved = kind === 'saved' && !problem;
+  const announceSaved = isSaved && announce;
   return (
     <Stack
       ref={line}
       direction="row"
       tabIndex={-1}
+      id={saveLineId}
       data-testid="save-line"
       sx={{
         alignItems: 'center',
@@ -165,7 +187,12 @@ export function SaveLine({
         </Box>
       )}
       <span>
-        <span aria-live="polite">{problem}</span>{' '}
+        <span
+          role={announceSaved ? 'status' : undefined}
+          aria-live={isSaved && !announce && !running ? undefined : 'polite'}
+        >
+          {announceSaved ? text : problem}
+        </span>{' '}
         {problem ? (
           <Link
             component="button"
@@ -180,7 +207,7 @@ export function SaveLine({
             Try again
           </Link>
         ) : (
-          text
+          !announceSaved && text
         )}
       </span>
     </Stack>

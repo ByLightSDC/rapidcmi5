@@ -1,8 +1,7 @@
-import { type Locator, Page } from '@playwright/test';
+import { expect, type Locator, Page } from '@playwright/test';
 
 // The specs reach the controls around the editor through this file, so that a
-// new screen changes them in one place. The helpers only use the controls. Each
-// spec waits for the result that it needs.
+// new screen changes them in one place.
 
 const tools = {
   design: 'Course outline',
@@ -355,6 +354,37 @@ export async function waitForCourseSave(page: Page) {
   await page
     .getByRole('button', { name: 'Saving', exact: true })
     .waitFor({ state: 'hidden' });
+}
+
+/** The time can remain as plain text while a message announces the save. */
+export const savedLine = (page: Page) =>
+  page
+    .getByTestId('save-line')
+    .getByRole('status')
+    .filter({ hasText: /^Saved / });
+
+const savedMessage = (page: Page) =>
+  page.getByRole('alert').filter({ hasText: /^Saved(?:$|\. The slide )/ });
+
+export async function expectSaved(
+  page: Page,
+  surface: 'line' | 'message' | 'kept',
+) {
+  const [notice, other] =
+    surface === 'line'
+      ? [savedLine(page), savedMessage(page)]
+      : [savedMessage(page), savedLine(page)];
+  await expect(notice).toBeInViewport();
+  if (surface === 'message') await expect(notice).toHaveText('Saved');
+  if (surface === 'kept')
+    await expect(notice).toContainText('was left as it was');
+  expect(await other.count()).toBe(0);
+  return notice;
+}
+
+export async function expectNoSaveNotice(page: Page) {
+  await expect(savedLine(page)).toHaveCount(0);
+  await expect(savedMessage(page)).toHaveCount(0);
 }
 
 export async function saveCourse(page: Page) {

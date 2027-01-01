@@ -1,4 +1,8 @@
-import { slideNavigation } from '../../screens';
+import {
+  expectSaved,
+  expectNoSaveNotice,
+  slideNavigation,
+} from '../../screens';
 import { expect, Locator, Page } from '@playwright/test';
 import {
   createFirstCourse,
@@ -152,19 +156,12 @@ export async function breakTableWriter(page: Page, text = '') {
   }, text);
 }
 
-/** Saves and gives the message of the save. */
-export async function save(page: Page) {
-  const message = page.getByRole('alert').filter({ hasText: /^Saved(\.|$)/ });
+export async function save(page: Page, surface: 'line' | 'kept' = 'line') {
   // Only the confirmation of this save counts.
-  await expect(message).toBeHidden();
+  await expectNoSaveNotice(page);
   const dialog = await saveFiles(page);
-  // The message goes after some seconds, on a slow machine before the dialog is
-  // seen to be closed.
-  await Promise.all([
-    expect(message).toBeVisible(),
-    expect(dialog).toBeHidden(),
-  ]);
-  return message;
+  await expectSaved(page, surface);
+  await expect(dialog).toBeHidden();
 }
 
 export const readSlides = async (page: Page) => [

@@ -6,6 +6,7 @@ import { RC5Context } from '../../../../state/course/RC5Context';
 import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import {
   courseSavedAt,
+  shouldAnnounceSaveInOutline,
   hasPendingStage,
   isSavingCourse,
   lastSaveFailed,
@@ -62,6 +63,7 @@ export function SavedLine() {
   const hasEdit = useHasEditToSave();
   const hasChanges = useHasChangesToSave();
   const hasFieldEdit = useIsFieldEditPending();
+  const announce = useSelector(shouldAnnounceSaveInOutline);
   const savedAt = useSelector(courseSavedAt);
   const today = useToday();
   const { saveSlide } = useContext(RC5Context);
@@ -94,7 +96,13 @@ export function SavedLine() {
   if (hasChanges) return <SaveLine kind="editing" onRetry={retry} />;
   if (hasFieldEdit) return <SaveLine hasFieldLeft onRetry={retry} />;
   return isWritten ? (
-    <SaveLine kind="saved" time={time} onRetry={retry} />
+    <SaveLine
+      kind="saved"
+      time={time}
+      announce={announce}
+      running={running}
+      onRetry={retry}
+    />
   ) : (
     <SaveLine onRetry={retry} />
   );

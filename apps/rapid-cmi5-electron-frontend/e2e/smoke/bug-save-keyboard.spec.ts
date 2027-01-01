@@ -1,7 +1,13 @@
 import { inflateSync } from 'node:zlib';
 import { expect, Page, test } from './support/test';
 import { readProjectFile } from './support/project';
-import { chooseMoreTool, createProject, showTool } from '../screens';
+import {
+  chooseMoreTool,
+  createProject,
+  expectSaved,
+  expectNoSaveNotice,
+  showTool,
+} from '../screens';
 
 const remoteUrl = 'https://git.example.org/course.git';
 const branchRef = '.rapid-git/refs/heads/main';
@@ -107,12 +113,13 @@ for (const withRemote of [true, false]) {
       await editProject(page, withRemote);
       const before = await readProjectFile(page, branchRef);
       const earlier = updates.slice();
+      await expectNoSaveNotice(page);
       if (action === 'shortcut') await page.keyboard.press('ControlOrMeta+s');
       else
         await page
           .getByRole('button', { name: 'Save Files', exact: true })
           .press('Enter');
-      await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+      await expectSaved(page, 'line');
       await expect(page.getByRole('dialog')).toBeHidden();
       expect(await readProjectFile(page, slide)).toContain('# Revised');
       expect(await readProjectFile(page, branchRef)).toBe(before);
