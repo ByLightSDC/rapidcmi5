@@ -299,18 +299,22 @@ export const courseBuilderSlice = createSlice({
     /** Gives slides the text that another program wrote into their files. */
     takeOutsideText: (state, action: PayloadAction<SlideChoice[]>) => {
       state.slideFiles ??= {};
-      const kept = action.payload.filter(({ useOther }) => useOther);
+      const kept = action.payload.filter(
+        ({ kind, useOther }) => kind === 'delete' && useOther,
+      );
       if (kept.length)
         state.courseOperations = withSlideDeletions(
           state,
           kept.map(({ path }) => path),
         );
-      for (const { path, text, useOther, outline } of action.payload) {
-        if (outline) {
+      for (const { path, text, useOther, kind } of action.payload) {
+        if (kind === 'outline') {
           state.outline = text;
           continue;
         }
-        state.slideFiles[path] = text;
+        // A kept file no longer belongs to the lesson if it is deleted later.
+        if (kind === 'delete' && useOther) delete state.slideFiles[path];
+        else state.slideFiles[path] = text;
         if (!useOther) continue;
         for (const { aus } of state.courseData.blocks)
           for (const { slides } of aus)

@@ -423,7 +423,7 @@ it('keeps inline text when only the course file has it', async () => {
   expect(slides()[0].content).toBe('kept');
 });
 
-it('keeps an outside edit in a deleted lesson and removes the other slide', async () => {
+async function openWithAnotherLesson() {
   const path = 'course/RC5.yaml';
   const course = parseCourseDataYamlForEditor(file(path));
   const { aus } = course.blocks[0];
@@ -437,9 +437,14 @@ it('keeps an outside edit in a deleted lesson and removes the other slide', asyn
   changeOutside('course/next/next.md', 'next');
   changeOutside(path, stringifyCourseDataYaml(course));
   await act(() => project.handleLoadCourse('course'));
+  return path;
+}
+
+it('keeps an outside edit in a deleted lesson and removes the other slide', async () => {
+  const path = await openWithAnotherLesson();
   act(() => actions.deleteLesson(0));
   changeOutside(second, 'outside');
-  await save('Use the other text');
+  await save('Keep the file');
   expect(file(second)).toBe('outside');
   expect(volume.existsSync(disk + first)).toBe(false);
   expect(parseCourseDataYamlForEditor(file(path)).blocks[0].aus).toHaveLength(
@@ -447,15 +452,39 @@ it('keeps an outside edit in a deleted lesson and removes the other slide', asyn
   );
 });
 
-it('asks before removing a slide changed outside the editor', async () => {
+it('asks before removing a slide and keeps the chosen file even after deleting its lesson', async () => {
+  await openWithAnotherLesson();
   changeOutside(second, 'outside');
   act(() => {
     store.dispatch(deleteSlide({ lessonIndex: 0, slideIndex: 1 }));
   });
   expect(await save('Cancel')).toBeInstanceOf(SaveCanceledError);
   expect(file(second)).toBe('outside');
-  await save('Use the other text');
+  await save('Keep the file');
   expect(file(second)).toBe('outside');
+  act(() => actions.deleteLesson(0));
+  await save();
+  expect(file(second)).toBe('outside');
+});
+
+it('asks about changed slides before asking which files to delete', async () => {
+  type('mine');
+  act(() => {
+    store.dispatch(deleteSlide({ lessonIndex: 0, slideIndex: 1 }));
+  });
+  changeOutside(first, 'outside');
+  changeOutside(second, 'keep until confirmed');
+  const end = startSave();
+  expect((await question()).textContent).not.toContain(second);
+  await answer('Keep my text');
+  const dialog = await question();
+  expect(dialog.textContent).toContain(second);
+  expect(dialog.textContent).toContain('no longer part of the course');
+  expect(file(first)).toBe('outside');
+  await answer('Delete the file');
+  await end();
+  expect(file(first)).toBe('mine');
+  expect(volume.existsSync(disk + second)).toBe(false);
 });
 
 it('asks before the rename of a course writes the slides', async () => {

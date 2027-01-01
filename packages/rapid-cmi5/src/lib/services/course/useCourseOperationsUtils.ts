@@ -1384,7 +1384,12 @@ async function checkSlide(
     )
       return 'write';
   }
-  return { path, title: slide?.slideTitle ?? basename(path), text };
+  return {
+    path,
+    title: slide?.slideTitle ?? basename(path),
+    text,
+    kind: slide ? undefined : 'delete',
+  };
 }
 
 /** Rechecks every pending slide before any choice changes the editor. */
@@ -1405,6 +1410,8 @@ export async function findOutsideChanges(
     const result = await checkSlide(run, path, slide, choices?.get(path));
     if (typeof result !== 'string') changes.set(path, result);
   }
+  // A choice about text must never decide whether a file is deleted.
+  if (changes.size) return [...changes.values()];
   for (const [path, operation] of Object.entries(run.editor.courseOperations)) {
     if (
       operation !== Operation.Delete ||
@@ -1456,11 +1463,11 @@ const writeCourseFiles = async (
     !(current === '' && earlierChangedFiles.includes(metaPath)) &&
     plainText(current) !== plainText(outline)
   ) {
-    const change = {
+    const change: OutsideChange = {
       path: metaPath,
       title: 'Course outline',
       text: current,
-      outline: true,
+      kind: 'outline',
     };
     throw new OutsideChangesError([change], progress);
   }
