@@ -1,6 +1,11 @@
 import { Button } from '@mui/material';
-import { MermaidDiagram, type MermaidAlign } from '@rapid-cmi5/ui';
+import {
+  MermaidDiagram,
+  reviewLayout,
+  type MermaidAlign,
+} from '@rapid-cmi5/ui';
 import { createContext, useContext, type ReactNode } from 'react';
+import { InnerBlock, type Change } from './changeMarks';
 
 /** One choice for the whole slide, so that both sides show their code together. */
 export const DiagramCode = createContext({
@@ -39,8 +44,10 @@ export function isOrdinary(code: string) {
   return (
     kinds.test(text.replace(comments, '').trimStart()) &&
     !/[^\w\s"'()[\]{}|:;,.=+*?!>-]/.test(rest) &&
+    // The code of a character that nobody sees would be drawn as a part of it.
+    !/\[U\+[\dA-F]{4,}\]/.test(text) &&
     // Words that give a drawing something to open or to fetch.
-    !/(?:^|;)[ \t]*(?:click|links?|callback)\b/m.test(text) &&
+    !/(?:^|;)\s*(?:click|links?|callback)\b/m.test(text) &&
     !/\b(?:url|src|image|image-set|cross-fade)\s*\(/i.test(text)
   );
 }
@@ -64,19 +71,37 @@ export function ComparedDiagram({
   );
 }
 
-/** A changed diagram, with the comparison of its code when the author asks. */
+/** The drawings of a changed diagram, with its compared code when the author asks. */
 export function ChangedDiagram({
-  drawing,
+  change,
+  before,
+  after,
   children,
 }: {
-  drawing: ReactNode;
+  change: Change;
+  before?: ReactNode;
+  after?: ReactNode;
   children: ReactNode;
 }) {
   const { isShown, toggle } = useContext(DiagramCode);
   return (
-    <div>
-      {drawing}
-      <Button size="small" aria-expanded={isShown} onClick={toggle}>
+    <div data-diagram>
+      {before && (
+        <InnerBlock kind="removed" change={change}>
+          {before}
+        </InnerBlock>
+      )}
+      {after && (
+        <InnerBlock kind="added" change={change}>
+          {after}
+        </InnerBlock>
+      )}
+      <Button
+        size="small"
+        aria-expanded={isShown}
+        sx={reviewLayout.diagramAction}
+        onClick={toggle}
+      >
         {isShown ? 'Hide code' : 'View code'}
       </Button>
       {isShown && children}

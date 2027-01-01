@@ -12,7 +12,7 @@ import {
 } from '@testing-library/react';
 import { getAdmonitionIcon } from '@rapid-cmi5/ui';
 import { isOrdinary } from './ComparedDiagram';
-import type { SlideComparisonProps } from './SlideComparison';
+import type { ReadFile } from './useComparison';
 
 jest.mock('@rapid-cmi5/ui', () => {
   const actual =
@@ -76,8 +76,7 @@ function loadComparison() {
 const { SlideComparison, SlidePreview } = loadComparison();
 const root = join(__dirname, '../../../../../../test/old-courses');
 const desktop = join(root, 'v0.28.0/projects/fixtures');
-const read: SlideComparisonProps['readFile'] = async (_, path) =>
-  readFileSync(join(desktop, path));
+const read: ReadFile = async (_, path) => readFileSync(join(desktop, path));
 const side = (label: string, text: string, path = 'lesson/slide.md') => ({
   label,
   slide: { text, path, version: label },
@@ -167,7 +166,7 @@ it('shows ordinary text between horizontal rules', () => {
       readFile={read}
     />,
   );
-  expect(before().querySelector('h2')?.textContent).toBe('First section');
+  expect(before().querySelector('h2')?.textContent).toContain('First section');
 });
 
 it('shows a missing side separately from an empty slide', () => {
@@ -191,8 +190,10 @@ it('shows the text of an unsupported slide and still draws the other slide', () 
       readFile={read}
     />,
   );
-  expect(before().querySelector('pre')?.textContent).toBe(source);
-  expect(current().querySelector('h1')?.textContent).toBe('Still here');
+  expect(drawn(before())).toBe(source);
+  expect(within(current()).getByRole('heading').textContent).toContain(
+    'Still here',
+  );
 });
 
 it('uses the lesson directory and version for pictures, including a space in the file name', async () => {
@@ -293,7 +294,7 @@ it('keeps markup, remote media, links and paths outside the lesson inactive', ()
     />,
   );
   expect(before().textContent).toContain('Picture not shown');
-  expect(current().querySelector('pre')?.textContent).toBe(active);
+  expect(drawn(current())).toBe(active);
   expect(
     view.container.querySelector(
       'script,iframe,img,video,audio,a,button,[src],[onerror],[contenteditable],p[style]',
@@ -309,36 +310,34 @@ const compare = (left: string, right: string, readFile = read) => (
     readFile={readFile}
   />
 );
-const disclosure = (region: HTMLElement) => {
-  const details = region.parentElement?.parentElement?.querySelector('details');
+const slideText = () => {
+  const details = document.querySelector('details');
   if (!details) throw new Error('Expected the slide text');
   return details;
 };
+/** What the line above the slide says about a change that has no mark. */
+const note = () =>
+  slideText()
+    .querySelector('summary')
+    ?.textContent?.replace('View slide text', '');
 const sourceOf = (region: Element) => {
-  const source = region.parentElement?.parentElement?.querySelector(
-    'details pre[aria-label="' + region.getAttribute('aria-label') + ' text"]',
+  const source = slideText().querySelector(
+    'pre[aria-label="' + region.getAttribute('aria-label') + ' text"]',
   );
   if (!source) throw new Error('Expected the source for this side');
   return source;
 };
-const label = (region: HTMLElement) =>
-  disclosure(region).querySelector('summary')?.textContent;
 const marked = (region: HTMLElement) =>
   Array.from(sourceOf(region).querySelectorAll('mark')).map(
     (mark) => mark.textContent,
   );
-const drawn = (region: HTMLElement) =>
-  Array.from(region.cloneNode(true).childNodes)
-    .filter((child) => child.nodeName !== 'DETAILS')
-    .map((child) => {
-      if (child instanceof Element)
-        child
-          .querySelectorAll('.change-label')
-          .forEach((label) => label.remove());
-      return child.textContent;
-    })
-    .slice(1)
-    .join(' ');
+/** The words of a slide without the names of its changes and its heading. */
+const drawn = (region: Element) => {
+  const copy = region.cloneNode(true);
+  if (!(copy instanceof Element)) throw new Error('Expected a side');
+  copy.querySelectorAll('[data-spoken]').forEach((name) => name.remove());
+  return copy.textContent;
+};
 
 const quizSource = readFileSync(
   join(desktop, 'quizzes/quizzes/slide-2.md'),
@@ -354,69 +353,60 @@ it.each([
   ['a comment', '# Birds\n\n<!-- Wren -->\n\nEnd', 'Wren', 'Swift'],
   ['the code language', '```python\nfly()\n```', 'python', 'ruby'],
   ['an unclosed comment', 'Birds\n\n<!--\nWren', 'Wren', 'Swift'],
-])('marks a difference in %s that the slide does not draw', (_, text, a, b) => {
+])('says that %s changed, which the slide does not draw', (_, text, a, b) => {
   render(compare(text, text.replace(a, b)));
   expect(drawn(before())).toBe(drawn(current()));
   expect(marked(before())).toEqual([expect.stringContaining(a)]);
   expect(marked(current())).toEqual([expect.stringContaining(b)]);
-  for (const region of [before(), current()]) {
-    expect(label(region)).toBe(
-      'More changes in the slide text · 1 line differs',
-    );
-    expect(disclosure(region).open).toBe(true);
-  }
+  expect(note()).not.toBe('');
 });
 
-it('keeps the text closed and unmarked when both versions are the same', () => {
+it('keeps what follows a frame that the editor has closed in its first tag', () => {
+  const frame = '<iframe title="a > b" src="https://example.com/map" />';
+  const { container } = render(
+    compare('# Harbor', `# Harbor\n\n${frame}\n\nLow tide\n\n## Boats`),
+  );
+  expect(current().textContent).toContain('https://example.com/map');
+  expect(current().textContent).toContain('Low tide');
+  expect(screen.getByRole('heading', { name: /Boats/ })).toBeTruthy();
+  expect(container.querySelector('iframe')).toBeNull();
+});
+
+it('says nothing about two versions that are the same', () => {
   render(compare('# Birds\n\nWren', '# Birds\n\nWren'));
-  for (const region of [before(), current()]) {
-    expect(label(region)).toBe('View slide text');
-    expect(marked(region)).toEqual([]);
-    expect(disclosure(region).open).toBe(false);
-  }
+  expect(note()).toBe('');
+  expect(marked(before())).toEqual([]);
+  expect(marked(current())).toEqual([]);
 });
 
-it('says where lines are missing and marks a moved line', () => {
+it('shows in the slide text where lines are missing and which one moved', () => {
   const view = render(compare('A\n\nB\n\nC\n', 'A\n\nC\n'));
   expect(marked(before()).join('').trim()).toBe('B');
   expect(marked(current())).toEqual([]);
-  expect(disclosure(current()).textContent).toContain(
+  expect(slideText().textContent).toContain(
     '2 lines only in the other version',
   );
-  expect(label(before())).toBe('View slide text · 2 lines differ');
-  expect(label(current())).toBe('View slide text · 2 lines differ');
-
   view.rerender(compare('A\nB\n', 'B\nA\n'));
-  expect(label(before())).toBe('View slide text · 2 lines differ');
   expect(marked(before())).toHaveLength(1);
   expect(marked(current())).toHaveLength(1);
 });
 
 it('names different line breaks without marking every line', () => {
   const view = render(compare('A\nB\nC\n', 'A\r\nB\r\nC\r\n'));
-  expect(label(before())).toBe('View slide text · line breaks differ');
+  expect(note()).toContain('line breaks');
   expect(marked(current())).toEqual([]);
   view.rerender(compare('A\nB\nC\n', 'A\r\nD\r\nC\r\n'));
-  expect(label(before())).toBe(
-    'View slide text · 1 line differs · line breaks differ',
-  );
+  expect(note()).toContain('line breaks');
   expect(marked(current()).join('').trim()).toBe('D');
-  for (const changed of ['C\nB\n', 'A\nC\n']) {
-    view.rerender(compare('A\nB', changed));
-    expect(label(before())).toBe(
-      'View slide text · 1 line differs · line breaks differ',
-    );
-  }
-  expect(disclosure(before()).open).toBe(false);
+  // One more line end after the last line changes nothing to tell.
+  view.rerender(compare('A\nB', 'A\nC\n'));
+  expect(note()).toBe('');
 });
 
 it('shows how two empty slides differ and does not mark an added slide', () => {
   const view = render(compare('', ' \n'));
   expect(before().textContent).toContain('Empty slide');
-  expect(label(before())).toBe(
-    'More changes in the slide text · 1 line differs',
-  );
-  expect(marked(current())).toEqual([' \n']);
+  expect(note()).not.toBe('');
   view.rerender(
     <SlideComparison
       left={{ label: 'Before', slide: null }}
@@ -424,23 +414,23 @@ it('shows how two empty slides differ and does not mark an added slide', () => {
       readFile={read}
     />,
   );
-  expect(label(current())).toBe('View slide text');
+  expect(note()).toBe('');
   expect(marked(current())).toEqual([]);
 });
 
-it('opens the text again when the next slide differs', () => {
+it('closes the text again when the next slide is shown', () => {
   const view = render(compare('A', 'B\r\n'));
-  disclosure(before()).open = false;
+  slideText().open = true;
   view.rerender(compare('A', 'B\r\n'));
-  expect(disclosure(before()).open).toBe(false);
+  expect(slideText().open).toBe(true);
   view.rerender(compare('A', 'C\r\n'));
-  expect(disclosure(before()).open).toBe(true);
+  expect(slideText().open).toBe(false);
 });
 
 it.each([
-  [2000, 'View slide text · 2 lines differ', 2],
-  [2001, 'View slide text · detailed comparison unavailable', 0],
-])('compares %i lines with two edits', (length, summary, marks) => {
+  [2000, 2],
+  [2001, 0],
+])('compares %i lines with two edits', (length, marks) => {
   const lines = Array.from({ length }, (_, index) => 'Bird ' + index);
   const text = lines.join('\n');
   const changed = ['Wren', ...lines.slice(1, -1), 'Swift'].join('\n');
@@ -449,9 +439,7 @@ it.each([
     [before(), text],
     [current(), changed],
   ] as const) {
-    expect(label(region)).toBe(summary);
     expect(marked(region)).toHaveLength(marks);
-    expect(disclosure(region).open).toBe(length === 2001);
     expect(sourceOf(region).textContent).toBe(source);
   }
 });
@@ -475,7 +463,7 @@ it('does not present an unchanged SVG picture as missing or changed', () => {
   for (const region of [before(), current()]) {
     expect(drawn(region)).toBe(notShown + ' · Bird · ./swan.svg');
     expect(marked(region)).toEqual([]);
-    expect(disclosure(region).open).toBe(false);
+    expect(note()).toBe('');
   }
 });
 
@@ -507,7 +495,7 @@ it('reads Markdown pictures by the address the author wrote', async () => {
 
 it('keeps the pictures when the parent renders again', async () => {
   let reads = 0;
-  const readFile: SlideComparisonProps['readFile'] = async () => {
+  const readFile: ReadFile = async () => {
     reads++;
     return read('Before', 'media/media/Assets/Images/pattern.png');
   };
@@ -540,10 +528,15 @@ it('never takes a missing picture from the other version', async () => {
   expect(before().querySelector('img')).toBeNull();
 });
 
-it('shows where a link goes', () => {
+it('names a link that leads to another place, and shows where on hover', () => {
   render(compare('[Birds](https://a.example/)', '[Birds](https://b.example/)'));
-  expect(drawn(before())).toBe('Birds (https://a.example/)');
-  expect(drawn(current())).toBe('Birds (https://b.example/)');
+  expect(note()).toContain('link');
+  expect(within(before()).getByTitle('https://a.example/').textContent).toBe(
+    'Birds',
+  );
+  expect(within(current()).getByTitle('https://b.example/').textContent).toBe(
+    'Birds',
+  );
 });
 
 it('shows the passing score and which questions are ungraded', () => {
@@ -570,9 +563,11 @@ it('shows the passing score and which questions are ungraded', () => {
 it('shows the text of a slide that cannot be drawn', () => {
   const deep = '> '.repeat(5000) + 'Wren';
   render(compare(deep, '# Still here'));
-  expect(before().querySelector('pre')?.textContent).toBe(deep);
-  expect(disclosure(before()).textContent).toContain(deep);
-  expect(current().querySelector('h1')?.textContent).toBe('Still here');
+  expect(drawn(before())).toBe(deep);
+  expect(slideText().textContent).toContain(deep);
+  expect(within(current()).getByRole('heading').textContent).toContain(
+    'Still here',
+  );
 });
 
 // Check the preview independently of the complete source inside the disclosure.
@@ -629,9 +624,7 @@ for (const release of ['v0.28.0', 'v0.28.0-web']) {
         const heading = /^# (.+)$/m.exec(source)?.[1];
         const fallback = /odd-text\/slide-4\.md$/.test(path);
         if (fallback) {
-          expect(region.querySelector(':scope > pre')?.textContent).toBe(
-            source,
-          );
+          expect(drawn(region)).toBe(source);
         } else if (heading) {
           expect(region.querySelector('h1')?.textContent).toBe(heading);
         } else {
@@ -700,8 +693,6 @@ it('marks changed words in the preview and reveals the rest on both sides', () =
   );
   expect(before().querySelector('p del')?.textContent).toBe('Removed old');
   expect(current().querySelector('p mark')?.textContent).toBe('Added extra');
-  expect(before().querySelector('p')?.textContent).toContain('Removed');
-  expect(current().querySelector('p')?.textContent).toContain('Added');
   expect(screen.queryByText('Sixth')).toBeNull();
   fireEvent.click(
     screen.getByRole('button', { name: 'Show the rest of the slide' }),
@@ -736,7 +727,6 @@ it('shows removed and added words in reading order in inline paragraphs, lists a
       'Added blue',
     );
   }
-  expect(view.container.querySelectorAll('details')).toHaveLength(1);
 });
 it('keeps both versions of a changed code block in place in inline view', () => {
   const body = (line: string) => 'Start\n\n```js\n' + line + '\n```\n\nEnd';
@@ -749,7 +739,7 @@ it('keeps both versions of a changed code block in place in inline view', () => 
     />,
   );
   expect(view.container.querySelector('section')?.textContent).toMatch(
-    /Start.*Removed.*one.*New.*two.*End/s,
+    /Start.*Removed one.*Added two.*End/s,
   );
   expect(view.container.querySelectorAll('section')).toHaveLength(1);
 });
@@ -795,7 +785,7 @@ it.each([false, true])(
         (node) => node.textContent,
       ),
     ).toEqual(['Added HTTP', 'Added 80']);
-    expect(view.container.querySelector('details')?.open).toBe(false);
+    expect(note()).toBe('');
   },
 );
 
@@ -820,7 +810,7 @@ it('keeps the two whole tables inline when a new column changes the structure', 
   const area = view.container.querySelector('section');
   expect(area?.querySelectorAll('table')).toHaveLength(2);
   expect(area?.textContent).toMatch(
-    /Removed.*Name.*Wren.*New.*Name.*Size.*Wren.*Small/s,
+    /Removed Name.*Wren.*Added Name.*Size.*Wren.*Small/s,
   );
 });
 
@@ -860,6 +850,7 @@ it('draws ordinary diagrams and shows the code of the others', () => {
     'graph TD\nA --> B\nstyle A fill:#fff;#47;',
     'graph TD\nA@{ img: "bird.png" }',
     'graph TD\nclick A href "bird"',
+    'graph TD\n\u00a0click A href "bird"',
     '%%{init: {"themeCSS": "svg {}"}}%%\ngraph TD\nA --> B',
     '%% graph TD\nC4Context',
     '---\ntitle: Birds\n---\ngraph TD\nA --> B',
@@ -882,93 +873,124 @@ it('draws both forms of a changed diagram and compares their code on request', a
   // The page of this test cannot tell what is in view, so nothing waits for it.
   const { IntersectionObserver } = window;
   Reflect.deleteProperty(window, 'IntersectionObserver');
-  render(compare(diagram('Chick'), diagram('Gosling')));
-  for (const [region, bird] of [
-    [before(), 'Chick'],
-    [current(), 'Gosling'],
-  ] as const)
+  const view = render(compare(diagram('Chick'), diagram('Gosling')));
+  const drawing = async (region: HTMLElement, bird: string) =>
     expect(
       (await within(region).findByText(RegExp(bird))).closest('[inert]'),
     ).not.toBeNull();
-  Object.assign(window, { IntersectionObserver });
+  await drawing(before(), 'Chick');
+  await drawing(current(), 'Gosling');
   expect(before().querySelector('del')).toBeNull();
   fireEvent.click(within(current()).getByRole('button', { name: 'View code' }));
-  expect(before().querySelector('del')?.textContent?.trim()).toBe(
+  expect(before().querySelector('del')?.textContent).toBe(
     'Removed Egg --> Chick',
   );
-  expect(current().querySelector('mark')?.textContent?.trim()).toBe(
+  expect(current().querySelector('mark')?.textContent).toBe(
     'Added Egg --> Gosling',
   );
+  // One text shows the old drawing and the new one.
+  view.unmount();
+  render(
+    <SlideComparison
+      left={side('Before', diagram('Chick'))}
+      right={side('Current', diagram('Gosling'))}
+      readFile={read}
+      inline
+    />,
+  );
+  const inline = screen.getByRole('region', { name: 'Inline comparison' });
+  await drawing(inline, 'Chick');
+  await drawing(inline, 'Gosling');
+  Object.assign(window, { IntersectionObserver });
 });
 
+/** Shows a comparison below a header with the number of its changes. */
+const renderCounted = (left: string, right: string, readFile = read) =>
+  render(
+    <SlideComparison
+      steps={document.body}
+      left={side('Before', left)}
+      right={side('Current', right)}
+      readFile={readFile}
+    />,
+  );
 const tab = (name: string, text = name) =>
   ':::tabContent{title="' + name + '"}\n' + text + '\n:::';
 const tabs = (...parts: string[]) => ['::::tabs', ...parts, '::::'].join('\n');
-const note = (...parts: string[]) => ':::note\n' + parts.join('\n\n') + '\n:::';
+const box = (...parts: string[]) => ':::note\n' + parts.join('\n\n') + '\n:::';
+const tip = ':::tip{title="Nest"}\nWren\n:::';
+const colour = (value: string) =>
+  '<span style="color:#' + value + '">Bird</span>';
+const rows = (...names: string[]) =>
+  [
+    '| Bird | Nests |',
+    '| --- | --- |',
+    ...names.map((name) => '| ' + name + ' | 2 |'),
+  ].join('\n');
 const code = (...lines: string[]) => ['```js', ...lines, '```'].join('\n');
 it.each([
   [
     'blank lines between tabs',
     tabs(tab('Wren'), tab('Owl')),
     tabs('', tab('Wren'), '', '', tab('Owl'), ''),
-    '1 spaces',
+    '',
     [],
   ],
   [
     'a space before the next line',
     'Wren\nand owl',
     'Wren &#x20; \nand owl',
-    '1 spaces',
+    '',
     [],
   ],
-  ['a space at the end', 'Wren\n\nOwl', 'Wren\n\nOwl &#x20;', '1 spaces', []],
+  ['a space at the end', 'Wren\n\nOwl', 'Wren\n\nOwl &#x20;', '', []],
   [
     'a changed word beside other blank lines',
     tabs(tab('Wren'), tab('Owl')),
     tabs(tab('Wren', 'Robin'), '', tab('Owl')),
-    '1 changes',
+    '1 change',
     ['Removed Wren', 'Added Robin'],
   ],
   [
     'added words in place of a space',
     'See a wren.',
     'See a small brown wren.',
-    '1 changes',
+    '1 change',
     ['Added small brown'],
   ],
   [
     'an added line of code',
     code('one'),
     code('one', 'two'),
-    '1 changes',
+    '1 change',
     ['Added two'],
   ],
   [
     'a removed paragraph in a note',
-    note('Wren', 'Owl'),
-    note('Wren'),
-    '1 changes',
+    box('Wren', 'Owl'),
+    box('Wren'),
+    '1 change',
     ['Removed Owl'],
   ],
   [
     'a paragraph in a note that becomes two',
     ':::note\nWren\nOwl\n:::',
-    note('Wren', 'Owl'),
-    '1 changes',
+    box('Wren', 'Owl'),
+    '2 changes',
     ['Removed Owl', 'Added Owl'],
   ],
   [
     'a changed word beside code',
-    note('Wren', code('one')),
-    note('Owl', code('one')),
-    '1 changes',
+    box('Wren', code('one')),
+    box('Owl', code('one')),
+    '1 change',
     ['Removed Wren', 'Added Owl'],
   ],
   [
     'a block that moved up',
     'Wren\n\nOwl\n\nSwift',
     'Swift\n\nWren\n\nOwl',
-    '1 changes',
+    '1 change',
     ['Moved up'],
   ],
   [
@@ -978,35 +1000,125 @@ it.each([
     '2 changes',
     ['Added Robin', 'Moved down'],
   ],
-])('marks only what %s changes', (_, left, right, heading, marks) => {
-  render(
-    <SlideComparison
-      header={(count, kind) => (
-        <h1>
-          {count} {kind ?? 'changes'}
-        </h1>
-      )}
-      left={side('Before', left)}
-      right={side('Current', right)}
-      readFile={read}
-    />,
+  [
+    'the title of a callout',
+    tip,
+    tip.replace('Nest', 'Egg'),
+    '1 change',
+    ['Removed Nest', 'Added Egg'],
+  ],
+  [
+    'the first title of a callout',
+    box('Wren'),
+    box('Wren').replace('note', 'note{title="Nest"}'),
+    '1 change',
+    ['Removed note', 'Added Nest'],
+  ],
+  [
+    'the type of a callout',
+    tip,
+    tip.replace('tip', 'warning'),
+    '1 change',
+    ['Before', 'Changed'],
+  ],
+  [
+    'the title of a tab',
+    tabs(tab('Wren', 'Nest')),
+    tabs(tab('Owl', 'Nest')),
+    '1 change',
+    ['Removed Wren', 'Added Owl'],
+  ],
+  [
+    'a new tab',
+    tabs(tab('Wren')),
+    tabs(tab('Wren'), tab('Owl', 'Nest')),
+    '1 change',
+    ['New'],
+  ],
+  [
+    'a text colour',
+    colour('abcabc'),
+    colour('defdef'),
+    '1 change',
+    ['Changed Bird'],
+  ],
+  [
+    'a bold word',
+    'See the wren.',
+    'See the **wren**.',
+    '1 change',
+    ['Changed wren'],
+  ],
+  [
+    'a word that is no longer bold beside a new one',
+    'See **the wren** go.',
+    'See the wren fly.',
+    '2 changes',
+    ['Changed the wren', 'Removed go', 'Added fly'],
+  ],
+  [
+    'an underlined word',
+    'See the wren.',
+    'See the <u>wren</u>.',
+    '1 change',
+    ['Changed wren'],
+  ],
+  ['a line break', 'Wren<br />Owl', 'Wren Owl', '1 change', ['Removed']],
+  [
+    'a ticked box',
+    '- [ ] Wren',
+    '- [x] Wren',
+    '1 change',
+    ['Removed ☐', 'Added ☑'],
+  ],
+  [
+    'an indent in code',
+    code('if (a)', 'b = 2;'),
+    code('if (a)', '  b = 2;'),
+    '1 change',
+    ['Removed b = 2;', 'Added   b = 2;'],
+  ],
+  [
+    'a new table row',
+    rows('Wren'),
+    rows('Wren', 'Owl'),
+    '1 change',
+    ['Added Owl', 'Added 2'],
+  ],
+  [
+    'a removed table row',
+    rows('Wren', 'Owl', 'Robin'),
+    rows('Wren', 'Robin'),
+    '1 change',
+    ['Removed Owl', 'Removed 2'],
+  ],
+  [
+    'the alignment of a table',
+    rows('Wren'),
+    rows('Wren').replace('---', ':-:'),
+    '1 change',
+    ['Before', 'Changed'],
+  ],
+  [
+    'the width of a picture',
+    '<img src="./a.svg" alt="Bird" width="320" />',
+    '<img src="./a.svg" alt="Bird" width="200" />',
+    '1 change',
+    ['Before', 'Changed'],
+  ],
+])('marks only what %s changes', (_, left, right, count, marks) => {
+  renderCounted(left, right);
+  expect(screen.queryByText(count || /changes?$/)?.textContent ?? '').toBe(
+    count,
   );
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
-  expect(disclosure(before()).open).toBe(false);
-  if (!marks.length)
-    expect(current().textContent).toBe(
-      before().textContent?.replace('Before', 'Current'),
-    );
+  expect(note()).toBe(
+    marks.length ? '' : 'Only spaces and blank lines differ.',
+  );
+  if (!marks.length) expect(drawn(current())).toBe(drawn(before()));
   const shown = [before(), current()].flatMap((region) =>
-    screen
-      .queryAllByText(/^(Removed|Added|Moved)/)
-      .filter((mark) => region.contains(mark))
-      .map((mark) =>
-        (mark.textContent?.startsWith('Moved')
-          ? mark
-          : mark.parentElement
-        )?.textContent?.trim(),
-      ),
+    Array.from(region.querySelectorAll('[data-change]'), (mark) =>
+      mark.textContent?.trim(),
+    ),
   );
   expect(shown.sort()).toEqual([...marks].sort());
 });
@@ -1030,39 +1142,48 @@ it.each([
     'fast',
     'slow',
   ],
-  [
-    'text colour',
-    '<span style="color:#abcabc">Bird</span>\n\nFly fast.',
-    'abcabc',
-    'defdef',
-    'fast',
-    'slow',
-  ],
 ])(
   'shows the changed %s as well as a marked word',
   (_, text, old, next, a, b) => {
     const changed = text.replace(old, next).replace(a, b);
-    const view = render(
-      <SlideComparison
-        header={(count) => <h1>{count}</h1>}
-        left={side('Before', text)}
-        right={side('Current', changed)}
-        readFile={read}
-      />,
-    );
+    const view = renderCounted(text, changed);
     expect(view.container.querySelector('section mark')?.textContent).toContain(
       b,
     );
-    expect(label(before())).toContain('More changes in the slide text');
-    expect(disclosure(before()).open).toBe(true);
-    expect(view.container.querySelector('h1')?.textContent).toBe('2');
+    expect(note()).toContain('also');
+    expect(screen.getByText('1 change')).toBeTruthy();
   },
 );
 
-it('opens the slide text for an invisible space before punctuation', () => {
+// The slide shows these, so no line may call them invisible.
+it.each([
+  ['another list sign', '- Wren', '* Wren'],
+  ['a list that gets numbers', '- Wren', '1. Wren'],
+  ['a heading of another level', '# Wren\n\nOwl', '## Wren\n\nOwl'],
+  [
+    'a new table column',
+    '| A |\n| --- |\n| 1 |',
+    '| A | B |\n| --- | --- |\n| 1 | 2 |',
+  ],
+  [
+    'a container with its own style',
+    ':::gridContainer{style="margin: 4px"}\nWren\n:::',
+    ':::gridContainer{style="margin: 9px"}\nWren\n:::',
+  ],
+  [
+    'the alignment of a diagram',
+    '```mermaid align=left\npie\n```',
+    '```mermaid align=right\npie\n```',
+  ],
+])('does not call %s invisible', (_, left, right) => {
+  renderCounted(left, right);
+  expect(note()).not.toContain('visible');
+  expect(note() || screen.getByText('1 change')).toBeTruthy();
+});
+
+it('tells of an invisible space before punctuation', () => {
   render(compare('Wait, now!', 'Wait, now !'));
-  expect(disclosure(before()).open).toBe(true);
-  expect(label(before())).toContain('More changes in the slide text');
+  expect(note()).not.toBe('');
 });
 
 it.each([false, true])(
@@ -1091,10 +1212,10 @@ it('marks one word inside the changed accordion part', () => {
   expect(current().querySelector('mark')?.textContent).toBe('Added owl');
 });
 
-it('opens the changed source when a slide cannot be drawn', () => {
+it('marks the source when a slide cannot be drawn', () => {
   const text = ':::quiz\n```json\n{ broken\n```\n:::';
   render(compare(text, text.replace('broken', 'incomplete')));
-  expect(disclosure(before()).open).toBe(true);
+  expect(note()).not.toBe('');
   expect(marked(current())).toEqual(['{ incomplete\n']);
 });
 
@@ -1123,18 +1244,23 @@ it('pairs an edited paragraph with its original after an insertion', () => {
   const edit = original.replace('laptop', 'phone');
   render(compare(original, 'Here is another idea.\n\n' + edit));
   expect(before().querySelector('del')?.textContent).toBe('Removed laptop');
-  expect(current().querySelector('mark')?.textContent).toBe('Added phone');
+  const marks = Array.from(current().querySelectorAll('mark'));
+  expect(marks.map((mark) => mark.textContent)).toEqual([
+    'Added Here is another idea.',
+    'Added phone',
+  ]);
 });
 
-it('uses whole paragraphs for a slide with hundreds of edits', () => {
+it('marks whole paragraphs on a slide with hundreds of edits', () => {
   const slide = (word: string) =>
     Array.from({ length: 250 }, (_, i) => 'Bird ' + i + ' is ' + word).join(
       '\n\n',
     );
   render(compare(slide('red'), slide('blue')));
-  expect(current().querySelectorAll('.changed-block')).toHaveLength(250);
-  expect(current().querySelector('mark')).toBeNull();
-  expect(current().textContent).toContain('Bird 249 is blue');
+  expect(within(current()).getAllByText(/^Bird \d+ is blue$/)).toHaveLength(
+    250,
+  );
+  expect(note()).toBe('');
 });
 
 const scenarioText =
@@ -1161,19 +1287,19 @@ it.each([
     const view = render(compare(text, text.replace(old, next)));
     expect(view.container.querySelectorAll('section > pre')).toHaveLength(0);
     expect(drawn(before())).toBe(drawn(current()));
-    expect(label(before())).toBe(
-      'More changes in the slide text · 1 line differs',
-    );
-    expect(disclosure(before()).open).toBe(true);
+    expect(note()).not.toBe('');
     expect(marked(current())).toEqual([expect.stringContaining(next)]);
     if (!text.includes('wren')) return;
     view.rerender(
       compare(text, text.replace(old, next).replace('wren', 'owl')),
     );
-    expect(label(before())).toContain('More changes in the slide text');
+    expect(note()).toContain('also');
   },
 );
 
+/** A table as the editor writes it after an edit of a cell. */
+const editorTable = (cell: string) =>
+  `<table class="rc5-table"><thead><tr><th>A</th></tr></thead><tbody><tr><td>${cell}</td></tr></tbody></table>`;
 const birds = 'See the owl, then go.\n\nSee an owl then go home.';
 const list = '3. The wren, an owl\n4. Swift';
 it.each([
@@ -1185,24 +1311,98 @@ it.each([
   ['an inserted comma', birds, birds.replace('owl then', 'owl, then')],
   ['a deleted word', birds, birds.replace('See an owl', 'See owl')],
   ['another picture', '![Bird](./owl.svg)', '![Bird](./wren.svg)'],
-])('leaves the text closed when %s has its mark', (_, left, right) => {
+  ['the first edit of a table cell', '| A |\n| --- |\n| 1 |', editorTable('2')],
+])('has nothing more to say when %s has its mark', (_, left, right) => {
+  renderCounted(left, right, async () => null);
+  expect(note()).toBe('');
+  expect(screen.getByText('1 change')).toBeTruthy();
+});
+
+it.each([
+  [
+    'addresses',
+    '[wren](./a) or [owl](./b)',
+    '[wren](./b) or [owl](./a)',
+    'link',
+  ],
+  [
+    'addresses under one name',
+    '[here](./a), [here](./b)',
+    '[here](./b), [here](./a)',
+    'link',
+  ],
+  [
+    'addresses of two lines',
+    '- [wren](./a)\n- [owl](./b)',
+    '- [wren](./b)\n- [owl](./a)',
+    'link',
+  ],
+  [
+    'addresses of two paragraphs',
+    '[wren](./a) sings.\n\n[owl](./b)',
+    '[wren](./b) flies.\n\n[owl](./a)',
+    'link',
+  ],
+  [
+    'addresses while one link goes',
+    '[wren](./a) sings.\n\n[owl](./b)',
+    '[wren](./b) flies.\n\nowl',
+    "link's address also changed",
+  ],
+  [
+    'link titles',
+    '[a](./a "one") [b](./b "two")',
+    '[a](./a "two") [b](./b "one")',
+    'settings',
+  ],
+  [
+    'picture descriptions',
+    '![a](./owl.svg) ![b](./owl.svg)',
+    '![b](./owl.svg) ![a](./owl.svg)',
+    "picture's description",
+  ],
+  [
+    'comments',
+    'One <!-- a --> two <!-- b -->',
+    'One <!-- b --> two <!-- a -->',
+    'comment',
+  ],
+])(
+  'names %s that trade places beside a changed word',
+  (_, left, right, words) => {
+    render(compare(left + ' now.', right + ' today.'));
+    expect(note()).toContain(words);
+  },
+);
+
+it('has nothing more to say when links move with their words', () => {
   render(
-    <SlideComparison
-      header={(count, lines) => (
-        <h1>
-          {count} {lines ? 'lines' : 'changes'}
-        </h1>
-      )}
-      left={side('Before', left)}
-      right={side('Current', right)}
-      readFile={async () => null}
-    />,
+    compare(
+      '[wren](./a) or [owl](./b) now.',
+      '[owl](./b) or [wren](./a) today.',
+    ),
   );
-  expect(label(before())).toMatch(/^View slide text · \d lines? differs?$/);
-  expect(disclosure(before()).open).toBe(false);
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-    '1 changes',
-  );
+  expect(note()).toBe('');
+});
+
+const hiddenStyle = 'style="background:url(https://example.com/a.png)"';
+it.each([
+  ['a second style', `Good <b style="color:#aa0000" ${hiddenStyle}>words</b>`],
+  ['a cell in a paragraph', `Good <td ${hiddenStyle}>words</td>`],
+  ['a page in a paragraph', `Good <body ${hiddenStyle}>words</body>`],
+  [
+    'a tag without an end',
+    `<div ${hiddenStyle}>\nGood words\n<div ${hiddenStyle}`,
+  ],
+  ['words in an end tag', '<div>\nGood words\n</div hidden words>'],
+  ['a declaration', '<!DOCTYPE hidden words>\n\nGood words'],
+])('says that a block hides HTML code for %s', (_, block) => {
+  const view = render(compare('Wren', 'Wren\n\n' + block));
+  expect(note()).toContain('HTML code');
+  view.rerender(compare('Wren\n\nGood words today', 'Wren\n\n' + block));
+  expect(note()).toContain('HTML code');
+  view.rerender(compare('Wren\n\n' + block, 'Wren'));
+  expect(note()).toContain('HTML code');
 });
 
 const tradingQuiz = (first: string, second: string, question: string) =>
@@ -1246,7 +1446,7 @@ it.each([
     () => 'See an owl.\nGo now !',
   ],
   ['another list sign', '- Wren', () => '* Wren'],
-  ['signs that a bold word brings', 'See the wren.', () => 'See the **wren**.'],
+  ['another sign for a bold word', '**Wren**', () => '__Wren__'],
   [
     'another picture description',
     'A wren\n\n![A bird](./a.png)',
@@ -1256,11 +1456,6 @@ it.each([
     'another description beside a changed word',
     ':::note\nSee ![a bird](./a.png) here.\n:::',
     () => ':::note\nSee ![an owl](./a.png) there.\n:::',
-  ],
-  [
-    'another picture width',
-    '<img src="./a.png" alt="Bird" width="320" />',
-    () => '<img src="./a.png" alt="Bird" width="200" />',
   ],
   [
     'another sign in a quiz setting beside a changed word',
@@ -1277,11 +1472,6 @@ it.each([
         .replace('kiwi', 'robin'),
   ],
   [
-    'another table alignment beside a changed cell',
-    '| Name |\n| --- |\n| Wren |',
-    () => '| Name |\n| :-: |\n| Owl |',
-  ],
-  [
     'settings that trade values in a rewritten quiz',
     tradingQuiz(
       'passed',
@@ -1295,39 +1485,226 @@ it.each([
         'Name one bird that lives in the forest and sings before sunrise every day.',
       ),
   ],
-])('opens the text for %s', (_, left, change) => {
+])('says that there is more for %s', (_, left, change) => {
   const right = change(left);
   expect(right).not.toBe(left);
   render(compare(left, right));
-  expect(label(before())).toContain('More changes in the slide text');
-  expect(disclosure(before()).open).toBe(true);
+  expect(note()).not.toBe('');
 });
 
-it('shows a rewritten paragraph whole on both sides', () => {
-  render(
-    compare(
-      'The laptop asks the server for a page, and the server sends it.',
-      'Birds move in the autumn because food is hard to find in winter.',
+const ordinary = new Map([
+  ['callout', ':::tip{title="Nest" collapse="closed"}\nSmall birds.\n:::'],
+  ['table', '| A |\n| :-: |\n| 1 |'],
+  ['quiz', quizSource.slice(quizSource.indexOf(':::quiz'))],
+  ['code block', '```python\nfly()\n```'],
+  ['diagram', '```mermaid align=left\npie\n```'],
+  ['picture without a description', '![](./owl.svg)'],
+  [
+    'frame',
+    '<iframe src="https://example.com/map" title="Map" width="560" height="315"></iframe>',
+  ],
+  ['tab', tabs(tab('Wren'))],
+  ['coloured word', 'A ' + colour('abcabc')],
+  ['lab', ':::scenario\n{"name":"Lab","uuid":"a-1","defaultClassId":""}\n:::'],
+  // The editor writes the next ones with values that no author chose.
+  [
+    'set of tabs from the editor',
+    '::::tabs{style="margin: 4px;"}\n' + tab('Wren') + '\n::::',
+  ],
+  [
+    'quote from the editor',
+    '::::quotes{preset="1" style="margin: 4px;"}\n:::quoteContent{author="Ann" avatar="./owl.svg"}\nFly.\n:::\n::::',
+  ],
+  ['table from the editor', editorTable('1')],
+  [
+    'picture from the editor',
+    '<img id="20261221225729-c6fc8afd-7759-414b-ab44-72e749317b75" src="./owl.svg" />',
+  ],
+  [
+    'recording from the editor',
+    '<audio src="./tone.wav" controls="true" data-audio-id="4faa55a3-05ea-420e-8f59-033a5f1af721" title="Tone"></audio>',
+  ],
+  [
+    'film from the editor',
+    '<video src="./clip.webm" title="Clip" controls="true" data-video-id="4faa55a3-05ea-420e-8f59-033a5f1af721"></video>',
+  ],
+  [
+    'download from the editor',
+    ':::download\n```json\n{"files":[{"name":"Work sheet.txt","path":"Work sheet.txt","type":"text/plain"}]}\n```\n:::',
+  ],
+]);
+it.each([...ordinary])(
+  'has nothing to say about a new or removed %s',
+  (_, block) => {
+    const view = render(compare('Wren', 'Wren\n\n' + block));
+    expect(note()).toBe('');
+    view.rerender(compare('Wren\n\n' + block, 'Wren'));
+    expect(note()).toBe('');
+  },
+);
+
+it.each([
+  [
+    'a style',
+    '<div style="position:fixed;background:url(https://example.com/a.png)">Fine words</div>',
+    'settings',
+  ],
+  [
+    'a style inside a paragraph',
+    'Good <span style="background:url(https://example.com/a.png)">words</span>',
+    'settings',
+  ],
+  [
+    'a style inside a list item',
+    '- one\n- <b style="position:fixed">two</b>',
+    'settings',
+  ],
+  [
+    'a margin that the editor does not give',
+    '::::tabs{style="margin: 400px;"}\n' + tab('A') + '\n::::',
+    'settings',
+  ],
+  [
+    'another class of a table',
+    editorTable('1').replace('rc5-table', 'rc5-table wide'),
+    'settings',
+  ],
+  ['an event attribute', '<p onclick="fly()">Fine words</p>', 'settings'],
+  [
+    'a page inside a frame',
+    '<iframe src="https://example.com" title="Map" srcdoc="<b>Hi</b>" />',
+    'settings',
+  ],
+  [
+    'what a frame may do',
+    '<iframe src="https://example.com" title="Map" allow="camera"></iframe>',
+    'settings',
+  ],
+  [
+    'another address of a film',
+    '<video title="Nest"><source src="https://example.com/a.webm"></video>',
+    'settings',
+  ],
+  [
+    'an address of a download',
+    ':::download\n{"files":[{"name":"a.pdf","type":"pdf","path":"https://example.com/b.exe"}]}\n:::',
+    'settings',
+  ],
+  [
+    'a background of a tab',
+    tabs(
+      ':::tabContent{title="A" backgroundColor="url(https://example.com/a.png)"}\nB\n:::',
     ),
-  );
-  expect(before().querySelector('p')?.textContent).toContain('The laptop asks');
-  expect(before().querySelector('p del')).toBeNull();
-  expect(current().querySelector('p mark')).toBeNull();
-  expect(label(before())).toBe('View slide text · 1 line differs');
+    'settings',
+  ],
+  [
+    'another field of a quiz',
+    (ordinary.get('quiz') ?? '').replace(
+      '"passingScore"',
+      '"remark": "Hidden words", "passingScore"',
+    ),
+    'settings',
+  ],
+  [
+    'words after the language of code',
+    '```js remark="Hidden words"\nfly()\n```',
+    'settings',
+  ],
+  [
+    'the title of a link',
+    '[Map](https://example.com "Hidden words")',
+    'settings',
+  ],
+  ['a comment in a paragraph', 'Wren <!-- Hidden words -->', 'comment'],
+  ['a comment in HTML', '<div>Wren <!-- Hidden words --></div>', 'comment'],
+  [
+    'a comment in a table',
+    '| A |\n| --- |\n| <!-- Hidden words --> 1 |',
+    'comment',
+  ],
+  [
+    'the description of a picture',
+    '![Hidden words](./owl.svg)',
+    "picture's description",
+  ],
+  [
+    'the address of a link',
+    '<p><a href="https://example.com">Map</a></p>',
+    'link',
+  ],
+])('names %s that a new or removed block hides', (_, block, words) => {
+  const view = render(compare('Wren', 'Wren\n\n' + block));
+  expect(note()).toContain(words);
+  expect(note()).toContain('added');
+  view.rerender(compare('Wren\n\n' + block, 'Wren'));
+  expect(note()).toContain(words);
+  expect(note()).toContain('removed');
 });
 
-it('shows long rewritten paragraphs whole and still marks a small edit in one', () => {
-  const long = (name: string) =>
-    Array.from({ length: 900 }, (_, i) => (i % 2 ? name + i : 'bird')).join(
-      ' ',
-    );
-  const text = long('wren');
-  const view = render(compare(text, long('owl')));
-  expect(current().querySelector('p mark')).toBeNull();
-  expect(label(before())).toBe('View slide text · 1 line differs');
-  view.rerender(compare(text, text.replace('wren451', 'heron')));
+it.each([
+  [
+    'a name of a link',
+    '\u200B: Leave "the door open"',
+    '[U+200B]: Leave "the door open"',
+  ],
+  ['brackets', 'Read \u200B(quietly) this.', 'Read [U+200B](quietly) this.'],
+  [
+    'a sign of a picture',
+    'Look !\u200B(./map.png) here',
+    'Look ![U+200B](./map.png) here',
+  ],
+])('writes out a new invisible character beside %s', (_, text, shown) => {
+  render(compare('Wren', 'Wren\n\n' + text));
+  expect(drawn(current())).toContain(shown);
+  expect(note()).toBe('');
+});
+
+it('keeps an invisible character that both versions have', () => {
+  render(compare('x\u200Cy', 'x\u200Cy z'));
+  expect(drawn(current())).toBe('x\u200Cy z');
+});
+
+it('marks a rewritten paragraph as a whole on both sides', () => {
+  const old = 'The laptop asks the server for a page, and the server sends it.';
+  const now =
+    'Birds move in the autumn because food is hard to find in winter.';
+  render(compare(old, now));
+  expect(before().querySelector('del')?.textContent).toBe('Removed ' + old);
+  expect(current().querySelector('mark')?.textContent).toBe('Added ' + now);
+  expect(note()).toBe('');
+});
+
+it('marks a small edit in a very long paragraph', () => {
+  const text = Array.from({ length: 900 }, (_, i) =>
+    i % 2 ? 'wren' + i : 'bird',
+  ).join(' ');
+  render(compare(text, text.replace('wren451', 'heron')));
   expect(current().querySelector('p mark')?.textContent).toBe('Added heron');
 });
+
+it.each([
+  ['as an entity', 'Read it&#x202E;now.', 'Read it[U+202E]now.'],
+  [
+    'as an escape in a quiz',
+    ':::quiz\n```json\n{ "title": "A\\u202eb", "questions": [] }\n```\n:::',
+    'A[U+202E]b',
+  ],
+  [
+    'in the text of a picture',
+    '![Map\u202E](./ma\u200Bp.png)',
+    'Map[U+202E] · ./ma[U+200B]p.png',
+  ],
+  ['in a diagram', '```mermaid\npie\u200B\n```', 'pie[U+200B]'],
+])(
+  'writes out an invisible character that stands %s',
+  async (_, text, shown) => {
+    const old = text.replace(/[\u200B\u202E]|&#x202E;|\\u202e/g, '');
+    render(compare(old, text, async () => null));
+    await waitFor(() =>
+      expect(current().textContent?.replace('Added ', '')).toContain(shown),
+    );
+  },
+);
 
 const breaks = readFileSync(join(desktop, 'blocks/text/slide-3.md'), 'utf8');
 it.each([
@@ -1342,18 +1719,18 @@ it.each([
   expect(view.container.querySelector('section > pre')).toBeNull();
   expect(before().querySelector('del')?.textContent).toBe('Removed ' + old);
   expect(current().querySelector('mark')?.textContent).toBe('Added ' + next);
-  expect(label(before())).toBe('View slide text · 1 line differs');
+  expect(note()).toBe('');
 });
 
 it.each([false, true])(
-  'opens the text when a slide cannot be drawn with inline set to %s',
+  'leads to the text when a slide cannot be drawn with inline set to %s',
   (inline) => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.mocked(getAdmonitionIcon).mockImplementation(() => {
       throw new Error('No icon');
     });
     const text = ':::note\nSee a wren.\n:::';
-    const view = render(
+    render(
       <SlideComparison
         inline={inline}
         left={side('Before', text)}
@@ -1362,9 +1739,13 @@ it.each([false, true])(
       />,
     );
     jest.restoreAllMocks();
-    const details = view.container.querySelector('details');
-    expect(details?.open).toBe(true);
-    expect(details?.textContent).toContain('More changes in the slide text');
+    jest
+      .mocked(getAdmonitionIcon)
+      .mockImplementation(
+        jest.requireActual<typeof import('@rapid-cmi5/ui')>('@rapid-cmi5/ui')
+          .getAdmonitionIcon,
+      );
+    expect(note()).not.toBe('');
   },
 );
 
@@ -1375,7 +1756,7 @@ describe('random edits', () => {
     .filter((text) => text.trim() && text.length < 1500);
   const pieces = (text: string) =>
     text.match(/[\p{L}\p{M}\p{N}_]+|[^\s\p{L}\p{M}\p{N}_]|\s+/gu) ?? [];
-  // A picture counts by its file alone, and colours or numbers of a list by nothing.
+  // A picture counts by its file alone, and the numbers of a list by nothing.
   const picture = async () => null;
   // A diagram is drawn later, so its code stands for it here.
   const drawing = (text: string) =>
@@ -1385,38 +1766,26 @@ describe('random edits', () => {
         readFile={picture}
       />,
     )
-      .replace(/ [\w-]+="[^"]*"/g, '')
+      .replace(/ (?!style=)[\w-]+="[^"]*"/g, '')
       .replace(/(Loading picture|in this comparison) · [^<]* · /g, '$1 · ');
-  // What stays when all marks and all blocks that are marked whole are taken away.
-  const unmarkedParts = () => {
-    const sides = [before(), current()].map((side) => side.cloneNode(true));
-    const isElement = (node: Node): node is HTMLElement =>
-      node instanceof HTMLElement;
-    const [left, right] = sides.filter(isElement);
-    const rows = Array.from(left.children, (row, i) => [
-      row,
-      right.children[i],
-    ]);
-    for (const row of rows) {
-      const isWhole = row.some((side) =>
-        side.querySelector(':scope > .change-label'),
-      );
-      const hasLines = row.some((side) =>
-        side.querySelector('pre code del, pre code mark'),
-      );
-      if (isWhole && !hasLines) row.forEach((side) => side.remove());
-    }
-    return [left, right].map((side) => {
-      side
-        .querySelectorAll(
-          'h6.MuiTypography-subtitle2, del, mark, .change-label',
-        )
-        .forEach((mark) => mark.remove());
-      return side.textContent?.replace(/\s/g, '');
+  const wholeBlock = '[data-change-line] > [data-change]:not(mark, del)';
+  // What stays when all marks and all blocks that are named as a whole are taken away.
+  const unmarkedParts = () =>
+    [before(), current()].map((side) => {
+      const copy = side.cloneNode(true);
+      if (!(copy instanceof Element)) throw new Error('Expected a side');
+      copy
+        .querySelectorAll(wholeBlock)
+        .forEach((name) => name.parentElement?.remove());
+      // Words that only look different are marked on one side alone, so they stay.
+      copy.querySelectorAll('[data-spoken], [data-change]').forEach((mark) => {
+        if (!/^Changed /.test(mark.textContent ?? '')) mark.remove();
+        else mark.querySelector('[data-spoken]')?.remove();
+      });
+      return copy.textContent?.replace(/\s/g, '');
     });
-  };
 
-  it('are marked in the drawing, or the slide text is open', () => {
+  it('are marked in the drawing, or a line says that there is more', () => {
     const logged = jest.spyOn(console, 'error');
     let seed = 7;
     const random = (size: number) => {
@@ -1424,7 +1793,7 @@ describe('random edits', () => {
       return seed % size;
     };
     const signs = ['-', '_', '*', '!', '5', ':', '"', '|', '#', 'heron'];
-    let closed = 0;
+    let silent = 0;
     for (let run = 0; run < 400; run++) {
       const text = slides[run % slides.length];
       const parts = pieces(text);
@@ -1452,11 +1821,16 @@ describe('random edits', () => {
       const changed = apply(edits.flat());
       if (changed === text) continue;
       const view = render(compare(text, changed, picture));
-      if (!disclosure(before()).open) {
-        closed++;
+      if (!note()) {
+        silent++;
         const where = { text, changed };
         const [left, right] = unmarkedParts();
         expect({ ...where, left }).toEqual({ ...where, left: right });
+        // A block that is named as a whole holds every edit in it.
+        if (view.container.querySelector(wholeBlock)) {
+          view.unmount();
+          continue;
+        }
         const original = drawing(text);
         for (const edit of edits)
           if (apply(edit) !== text)
@@ -1469,7 +1843,7 @@ describe('random edits', () => {
       view.unmount();
     }
     // Edits of plain words must not all end in the slide text.
-    expect(closed).toBeGreaterThan(30);
+    expect(silent).toBeGreaterThan(30);
     const problems = logged.mock.calls.filter(([message]) =>
       String(message).includes('unique "key"'),
     );

@@ -64,19 +64,37 @@ import repoManager, {
 } from '../../state/store/repoManagerReducer';
 import { ChangesInPanel } from './test/ChangesInPanel';
 import { changedAfterReview } from './ChangeList';
-import type { SlideComparisonProps } from './SlideComparison';
+import type { useComparison } from './useComparison';
 
 jest.mock('../../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 // The comparison has a spec of its own, and its parser does not load here.
-const mockComparison = jest.fn<null, [SlideComparisonProps]>(() => null);
-jest.mock('./SlideComparison', () => ({
-  SlideComparison: (props: SlideComparisonProps) => {
-    mockComparison(props);
-    return props.header?.(1) ?? null;
+const mockCompare = jest.fn<void, Parameters<typeof useComparison>>();
+jest.mock('./useComparison', () => ({
+  useComparison: (
+    ...args: Parameters<typeof useComparison>
+  ): ReturnType<typeof useComparison> => {
+    mockCompare(...args);
+    return {
+      key: '',
+      both: true,
+      rows: [],
+      isFolded: false,
+      changes: [],
+      slideChange: undefined,
+      source: null,
+      note: undefined,
+      writeOut: (text: string) => text,
+      onCrash: () => undefined,
+    };
   },
 }));
+/** The versions of the slide on the screen. */
+const compared = () => {
+  const [left, right, readFile] = mockCompare.mock.lastCall ?? [];
+  return { left, right, readFile };
+};
 
 const repo = { repoName: 'birds', fileSystemType: fsType.localFileSystem };
 const dir = '/localFileSystem/birds';
@@ -138,7 +156,8 @@ const status = (text: string | RegExp) =>
   screen.findByText(
     text,
     /^\d+ changes?$/.test(String(text)) || typeof text !== 'string'
-      ? { selector: '[role=status]' }
+      ? // The number of changes of the open item is another one.
+        { selector: '[role=status]', ignore: '[role=main] *' }
       : undefined,
     { timeout: 5000 },
   );
@@ -201,7 +220,7 @@ async function openProject(files: Record<string, string> = {}) {
 beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
-  mockComparison.mockClear();
+  mockCompare.mockClear();
   volume = new Volume();
   fs = createNewFsInstance(false);
   fs.fs = createFsFromVolume(volume);
@@ -248,7 +267,7 @@ it('names a new lesson and calls it new', async () => {
   );
   const editor = within(screen.getByRole('main'));
   expect(editor.getByText('Lesson “Falcons”.')).toBeInTheDocument();
-  expect(editor.getByText('New')).toBeInTheDocument();
+  expect(editor.getByText('New.')).toBeInTheDocument();
   expect(editor.queryByText('1 change')).toBeNull();
 });
 
@@ -291,25 +310,19 @@ it('shows the changes under their course and lesson and opens one to compare', a
   const slide = button(/^One/);
   fireEvent.click(slide);
   expect(slide).toHaveAttribute('aria-current', 'true');
-  const [shown] = mockComparison.mock.lastCall ?? [];
-  expect(shown?.left).toMatchObject({
-    label: 'Last commit',
-    slide: { version: await head(), text: 'one' },
-  });
-  expect(shown?.right).toMatchObject({
-    label: 'Now',
-    slide: { version: 'current', text: 'one edited' },
-  });
+  const shown = compared();
+  expect(shown.left).toMatchObject({ version: await head(), text: 'one' });
+  expect(shown.right).toMatchObject({ version: 'current', text: 'one edited' });
   fireEvent.click(button(/^Lesson details/));
   expect(screen.getByText('Its earlier name is “Owls”.')).toBeInTheDocument();
   fireEvent.click(slide);
   // Another function would make the comparison read its pictures again.
-  mockComparison.mockClear();
+  mockCompare.mockClear();
   await act(async () => {
     await git.handleReadStatus();
   });
-  expect(mockComparison).toHaveBeenCalled();
-  expect(mockComparison.mock.lastCall?.[0].readFile).toBe(shown?.readFile);
+  expect(mockCompare).toHaveBeenCalled();
+  expect(compared().readFile).toBe(shown.readFile);
   fireEvent.click(button(/notes/));
   expect(screen.queryByRole('button', { name: 'Open slide' })).toBeNull();
 });
@@ -840,7 +853,7 @@ it('writes no file and nothing to Git', async () => {
   fireEvent.click(button('Check again'));
   await status('3 changes');
   for (const row of [/^Lesson details/, /^One/]) fireEvent.click(button(row));
-  await mockComparison.mock.lastCall?.[0].readFile('current', 'notes.txt');
+  await compared().readFile?.('current', 'notes.txt');
   fireEvent.click(button('Open slide'));
   await waitFor(() =>
     expect(store.getState().courseBuilder.viewMode).toBe(ViewModeEnum.Designer),
@@ -1724,7 +1737,7 @@ it('describes player appearance and withholds unknown setting values', async () 
   });
   await status('1 change');
   expect(button(/Player appearance/)).toBeInTheDocument();
-  expect(screen.getAllByText('Content width')[0]).toBeInTheDocument();
+  expect(screen.getByText(/^Content width/)).toBeInTheDocument();
   expect(screen.getByText('None')).toBeInTheDocument();
   expect(screen.getByText('Small')).toBeInTheDocument();
   expect(screen.getByText(/customField.*changed/)).toBeInTheDocument();

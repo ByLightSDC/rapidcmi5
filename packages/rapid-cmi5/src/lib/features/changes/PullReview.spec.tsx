@@ -7,7 +7,12 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { type ContextType, type ReactNode, useContext } from 'react';
+import {
+  type ComponentProps,
+  type ContextType,
+  type ReactNode,
+  useContext,
+} from 'react';
 import { AuthorError } from '../../services/course/authorError';
 import type {
   Decision,
@@ -16,9 +21,10 @@ import type {
 } from '../../services/git/pullReview';
 import { GitContext } from '../../state/session/GitContext';
 import { PullReview } from './PullReview';
-import type { SlideComparisonProps } from './SlideComparison';
+import type { SlideComparison } from './SlideComparison';
 
 // The comparison has a spec of its own, and its parser does not load here.
+type SlideComparisonProps = ComponentProps<typeof SlideComparison>;
 const mockComparison = jest.fn<null, [SlideComparisonProps]>(() => null);
 jest.mock('./SlideComparison', () => ({
   SlideComparison: (props: SlideComparisonProps) => {
@@ -197,7 +203,6 @@ it('asks one question at a time and chooses nothing itself', async () => {
   const heading = screen.getByRole('heading', { name: 'Owls' });
   expect(heading).toHaveFocus();
   expect(screen.queryByRole('progressbar')).toBeNull();
-  expect(screen.getByText('Yours comes first.')).toBeInTheDocument();
   expect(screen.getByText('Birds · Night')).toBeInTheDocument();
   const group = screen.getByRole('radiogroup', {
     name: 'Owls',

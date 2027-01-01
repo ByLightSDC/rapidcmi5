@@ -14,9 +14,15 @@ const content = (line: string) => line.replace(/\r?\n$/, '');
 
 /**
  * Pairs the positions of the lines that both versions have in the same order.
+ * When not all of them fit, a line with a higher weight stays before others.
  * Returns null when the part that differs is too long to work out.
  */
-export function sharedLines(a: string[], b: string[], largest = largestTable) {
+export function sharedLines(
+  a: string[],
+  b: string[],
+  largest = largestTable,
+  weightOf: (line: string) => number = () => 1,
+) {
   const pairs: [number, number][] = [];
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) {
@@ -32,7 +38,7 @@ export function sharedLines(a: string[], b: string[], largest = largestTable) {
   const rows = a.length - end - start;
   const columns = b.length - end - start;
   if (rows * columns > largest) return null;
-  // Each cell holds the length of the longest shared sequence from there on.
+  // Each cell holds the weight of the best shared sequence from there on.
   const width = columns + 1;
   const longest = new Uint32Array((rows + 1) * width);
   for (let row = rows - 1; row >= 0; row--) {
@@ -40,7 +46,7 @@ export function sharedLines(a: string[], b: string[], largest = largestTable) {
       const cell = row * width + column;
       longest[cell] =
         a[start + row] === b[start + column]
-          ? longest[cell + width + 1] + 1
+          ? longest[cell + width + 1] + weightOf(a[start + row])
           : Math.max(longest[cell + width], longest[cell + 1]);
     }
   }

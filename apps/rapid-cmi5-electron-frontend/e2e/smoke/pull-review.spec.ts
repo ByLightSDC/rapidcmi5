@@ -149,7 +149,7 @@ test('a slide that both sides changed is decided with the keyboard, also after a
     expect(x + width).toBeLessThanOrEqual(390);
   }
   const theirVersion = page.getByRole('radio', { name: 'Use theirs' });
-  const next = page.getByRole('button', { name: 'Next' });
+  const next = page.getByRole('button', { name: 'Next', exact: true });
   await expect(theirVersion).not.toBeChecked();
   await expect(next).toBeDisabled();
   await page.getByRole('radio', { name: 'Keep mine' }).focus();
@@ -207,7 +207,9 @@ for (const [width, end] of [
     await expect(start).toBeFocused();
     await page.keyboard.press('Enter');
     await page.getByRole('radio', { name: 'Use theirs' }).check();
-    await page.getByRole('button', { name: 'Next' }).press('Enter');
+    await page
+      .getByRole('button', { name: 'Next', exact: true })
+      .press('Enter');
     const apply = page.getByRole('button', { name: 'Apply decisions' });
     await expect(apply).toBeEnabled();
     await apply.press('Enter');
@@ -306,7 +308,7 @@ test('a slide that moved to another lesson is one decision that names the edit',
   ).toContainText('of the author');
 
   await page.getByRole('radio', { name: 'Keep mine' }).check();
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page
     .getByRole('button', { name: 'Apply decisions', exact: true })
     .click();
@@ -330,7 +332,7 @@ for (const [name, expected] of Object.entries(outOfApply))
     await pull(page);
     await page.getByRole('button', { name: 'Review 1 decision' }).click();
     await page.getByRole('radio', { name: 'Use theirs' }).check();
-    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
     const apply = page.getByRole('button', {
       name: 'Apply decisions',
       exact: true,
@@ -412,7 +414,7 @@ test('a tab closed during Apply leaves browser storage as it was', async ({
   await pull(page);
   await page.getByRole('button', { name: 'Review 1 decision' }).click();
   await page.getByRole('radio', { name: 'Use theirs' }).check();
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   const apply = page.getByRole('button', {
     name: 'Apply decisions',
     exact: true,

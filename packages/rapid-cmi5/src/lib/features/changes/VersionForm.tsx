@@ -22,6 +22,9 @@ import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
 import { ChangesPanelContext, type CommitDraft } from './ChangesPanelContext';
 import { GitContext } from '../../state/session/GitContext';
 
+/** The message grows to about 150 px and then scrolls. */
+const messageRows = 7;
+
 export const notKnown = ({
   code,
   reason,
@@ -244,7 +247,8 @@ export function VersionForm({
         isClearable={false}
         label="Commit message"
         multiline
-        maxRows={4}
+        minRows={2}
+        maxRows={messageRows}
         inputRef={field}
         defaultValue={message}
         disabled={busy}

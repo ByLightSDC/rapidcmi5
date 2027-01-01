@@ -9,7 +9,11 @@ import { $getSelection, $isRangeSelection } from 'lexical';
 import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
-import { convertMarkdownToMdast, DEFAULT_STEPS } from '@rapid-cmi5/ui';
+import {
+  convertMarkdownToMdast,
+  defaultBlockStyle,
+  DEFAULT_STEPS,
+} from '@rapid-cmi5/ui';
 
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
@@ -47,7 +51,7 @@ export const useInsertSteps = () => {
         type: 'containerDirective',
         name: 'steps',
         attributes: {
-          style: 'margin: 4px;',
+          style: defaultBlockStyle,
         },
         children: (theChildMDast?.children as BlockContent[]) || [],
       };

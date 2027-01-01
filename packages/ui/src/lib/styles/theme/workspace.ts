@@ -1,3 +1,4 @@
+import { changeLayout } from './changes';
 import { productTokens } from './tokens';
 import { controlSizes, editorBar, terminalLayout } from './controls';
 import { readingLayout } from './reading';
@@ -529,6 +530,31 @@ export const settingsLayout = {
 /** The commit form is about as tall as five controls. */
 const reviewMessageBottom = productTokens.space.page + 5 * controlSizes.target;
 
+/** The room left of a slide holds the lines of its changed blocks. */
+const pageInset = '32px';
+const smallAction = 32;
+const stacked = '@media (max-width: 704px)';
+
+/** The parts that a slide has from its text, without those of a component in it. */
+const ownParts = (names: string) => `& :is(${names}):not([class*=Mui])`;
+
+/** The text of a slide file, with a line beside what differs. */
+const slideText = {
+  '& summary + *': { paddingBlockStart: 'var(--rc-gap)' },
+  '& pre': { whiteSpace: 'pre-wrap', fontFamily: 'var(--rc-mono)' },
+  '& mark, & em': {
+    display: 'block',
+    borderInlineStart: '3px solid var(--rc-link)',
+    paddingInlineStart: 'var(--rc-gap)',
+  },
+  '& mark': { backgroundColor: 'var(--rc-different)', color: 'inherit' },
+  '& em': {
+    color: 'var(--rc-muted)',
+    borderColor: 'var(--rc-divider)',
+    userSelect: 'none',
+  },
+};
+
 /** Comparison pages leave room for two versions of the same slide. */
 export const reviewLayout = {
   panel: {
@@ -536,7 +562,7 @@ export const reviewLayout = {
     '& #workspace-side-panel-title + div': { flex: 1 },
     '& #workspace-side-panel-title + div button': { marginInlineStart: 'auto' },
   },
-  comparisonMinWidth: 736,
+  comparisonMinWidth: 784,
   reviewList: {
     '&:not(:empty)': { height: '100%' },
     '&:not(:empty) + div': { display: 'none' },
@@ -583,7 +609,6 @@ export const reviewLayout = {
       outline: 'var(--rc-focus-width) solid var(--rc-focus)',
     },
   },
-  heading: panelHeading,
   footer: {
     // Messages stay above the actions when the list fills the window.
     'body:has(&[data-covers=true])': {
@@ -594,91 +619,276 @@ export const reviewLayout = {
     backgroundColor: 'var(--rc-panel)',
     overflowWrap: 'anywhere',
   },
-  card: {
-    minWidth: 0,
-    backgroundColor: 'var(--rc-panel)',
-    border: '1px solid var(--rc-divider)',
-    borderRadius: 'var(--rc-panel-radius)',
-    padding: 'var(--rc-row)',
-  },
+  /** Everything about one change: messages, then a header above the slide. */
   detail: {
-    minHeight: '100%',
-    padding: { xs: 1.5, sm: 3 },
+    height: '100%',
+    minHeight: 0,
+    minWidth: 0,
+    position: 'relative',
     overflowWrap: 'anywhere',
+  },
+  /** Messages or a review take the page when nothing else is on it. */
+  notes: {
+    flex: 'none',
+    maxHeight: '40%',
+    overflowY: 'auto',
+    padding: 'var(--rc-row) var(--rc-panel-pad)',
+    '&:empty': { display: 'none' },
+  },
+  onlyNotes: { flex: 1, maxHeight: 'none' },
+  review: {
+    flex: 'none',
+    maxHeight: '40%',
+    overflow: 'auto',
+    '&:empty': { display: 'none' },
+  },
+  reviewBody: { padding: 'var(--rc-row) var(--rc-panel-pad)' },
+  /** The common start of two versions, above the choice between them. */
+  original: {
+    paddingBlockEnd: 'var(--rc-panel-pad)',
+    borderBlockEnd: '1px solid var(--rc-seam)',
+  },
+  item: { flex: 1, minHeight: 0, minWidth: 0 },
+  header: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    flex: 'none',
+    gap: 'var(--rc-gap) var(--rc-row)',
+    minHeight: editorBar.height,
+    padding: 'var(--rc-gap) var(--rc-panel-pad)',
+    borderBlockEnd: '1px solid var(--rc-seam)',
+    backgroundColor: 'var(--rc-canvas)',
+    '& .MuiButton-root': { minHeight: smallAction, paddingBlock: '3px' },
+  },
+  /** Stays in view above a page that scrolls as a whole. */
+  fixedHeader: { position: 'sticky', insetBlockStart: 0, zIndex: 2 },
+  title: {
+    ...panelHeading,
+    fontSize: productTokens.font.size.xs,
+    letterSpacing: panelTitleLayout.tracking,
+    flex: 1,
+    minWidth: 72,
+    overflowWrap: 'anywhere',
+  },
+  ownRow: { flexBasis: '100%' },
+  facts: { padding: 'var(--rc-panel-pad) var(--rc-panel-pad) 0' },
+  back: {
+    fontWeight: 600,
+    marginInlineStart: 'calc(-1 * var(--rc-gap))',
+    marginInlineEnd: 'auto',
+  },
+  view: {
+    '& .MuiToggleButton-root': {
+      padding: '3px 10px',
+      minHeight: smallAction,
+      fontSize: controlSizes.text,
+      textTransform: 'none',
+    },
+  },
+  steps: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    color: 'var(--rc-muted)',
+  },
+  stepText: {
+    fontSize: controlSizes.text,
+    minWidth: 58,
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+    '&:empty': { minWidth: 0 },
+  },
+  spoken: changeLayout.spoken,
+  /** How far a change keeps from the edges, with room for its bar below. */
+  stepMargin: { top: editorBar.height + 16, bottom: 72 },
+  frame: { position: 'relative', flex: 1, minHeight: 0 },
+  scroller: { height: '100%', overflow: 'auto' },
+  scrollMarks: {
+    position: 'absolute',
+    insetBlock: 2,
+    width: 3,
+    marginInlineEnd: '1px',
+    pointerEvents: 'none',
+    '& > i': {
+      position: 'absolute',
+      insetInline: 0,
+      minHeight: 6,
+      borderRadius: 3,
+    },
+  },
+  scrollMark: {
+    added: { backgroundColor: 'var(--rc-added-line)' },
+    removed: { backgroundColor: 'var(--rc-removed-line)' },
+    moved: { backgroundColor: 'var(--rc-link)' },
+    different: { backgroundColor: 'var(--rc-link)' },
+  },
+  /** One slide stands as wide as in the editor. */
+  pageOfOne: {
+    position: 'relative',
+    boxSizing: 'border-box',
+    maxWidth: `calc(var(--rc-prose-width) + 2 * ${pageInset})`,
+    marginInline: 'auto',
+    padding: `var(--rc-panel-pad) ${pageInset} 40px`,
+  },
+  pageOfTwo: {
+    position: 'relative',
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: '100%',
+    '& > details:first-of-type': { marginBlockStart: 'var(--rc-panel-pad)' },
+  },
+  /** Two versions share their rows, with a line between them down to the end. */
+  sides: {
+    flex: 1,
+    display: 'grid',
+    alignContent: 'start',
+    gridAutoRows: 'max-content',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+    background:
+      'linear-gradient(var(--rc-seam), var(--rc-seam)) center / 1px 100% no-repeat',
+    '& > section': { paddingInline: 'calc(var(--rc-panel-pad) + 6px)' },
+    [stacked]: {
+      background: 'none',
+      gridTemplateColumns: 'minmax(0, 1fr)',
+      '& > section': { padding: '0 var(--rc-page-pad) var(--rc-row)' },
+      '& > section + section': { borderBlockStart: '1px solid var(--rc-seam)' },
+    },
+  },
+  /** What stands above and below two versions keeps their inset. */
+  besideSides: { marginInline: 'calc(var(--rc-panel-pad) + 6px)' },
+  missing: {
+    paddingBlock: '18vh',
+    color: 'var(--rc-muted)',
+    fontSize: panelTitleLayout.text,
+    textAlign: 'center',
+  },
+  caption: {
+    fontSize: controlSizes.smallText,
+    fontWeight: 400,
+    lineHeight: controlSizes.leading,
+    color: 'var(--rc-muted)',
+    paddingBlock: 'var(--rc-row)',
   },
   slide: {
-    overflow: 'auto',
+    minWidth: 0,
     overflowWrap: 'anywhere',
-    '& > :is(div,p,h1,h2,h3,pre,table,ul,ol,article)': {
-      minWidth: 0,
-      marginBlock: 'var(--rc-gap)',
+    fontFamily: 'var(--rc-ui)',
+    fontSize: 'var(--rc-learner-body)',
+    lineHeight: 'var(--rc-prose-leading)',
+    letterSpacing: 'var(--rc-learner-tracking)',
+    color: 'var(--rc-text)',
+    [ownParts('p, ul, ol, pre, table, blockquote')]: {
+      marginBlock: '0 var(--rc-prose-gap)',
     },
-    '& .changed-block :is(h1,h2,h3,p,pre)': { marginBlock: 0 },
-    '& pre': { whiteSpace: 'pre-wrap' },
-    '& th, & td': { border: 1, borderColor: 'divider', p: 1 },
-    '& table': { borderCollapse: 'collapse', width: '100%' },
-    '& h1': panelHeading,
-    '& h2': { ...panelHeading, fontSize: productTokens.font.size.s },
-    '& .mixed': { '--change-color': 'var(--rc-link)' },
-    '& .changed-block': {
-      backgroundColor:
-        'color-mix(in srgb,var(--change-color) 15%, transparent)',
-      borderInlineStart: '3px solid var(--change-color)',
+    [ownParts('h1, h2, h3, h4, h5, h6')]: {
+      fontFamily: 'var(--rc-heading-font)',
+      fontWeight: 'var(--rc-heading-weight)',
+      lineHeight: 'var(--rc-learner-heading-leading)',
+      letterSpacing: 'var(--rc-prose-heading-tracking)',
+      color: 'var(--rc-heading)',
+      marginBlock: '1.4em var(--rc-prose-after-heading)',
+    },
+    [ownParts('h1')]: {
+      fontSize: productTokens.font.size.xl,
+      lineHeight: 'var(--rc-learner-title-leading)',
+      marginBlock: '0 var(--rc-prose-gap)',
+    },
+    [ownParts('h2')]: { fontSize: 'var(--rc-learner-heading)' },
+    [ownParts('h3')]: { fontSize: 'var(--rc-learner-subheading)' },
+    [ownParts('pre')]: {
+      whiteSpace: 'pre-wrap',
+      padding: 'var(--rc-row)',
+      borderRadius: 'var(--rc-control-radius)',
+      backgroundColor: 'var(--rc-subtle)',
+      fontFamily: 'var(--rc-mono)',
+      fontSize: controlSizes.text,
+    },
+    [ownParts('table')]: { borderCollapse: 'collapse', width: '100%' },
+    [ownParts('th')]: { textAlign: 'start' },
+    // The frame of a component keeps its own distance.
+    '& [class*=Mui] > :last-child, & [class*=Mui] > [data-change-line]:last-child > :last-child':
+      { marginBlockEnd: 0 },
+    [ownParts('th, td')]: {
+      border: '1px solid var(--rc-divider)',
       padding: 'var(--rc-gap)',
-      borderRadius: '0 var(--rc-control-radius) var(--rc-control-radius) 0',
     },
-
-    '& .changed-block mark': {
-      backgroundColor: 'color-mix(in srgb,var(--rc-success) 34%, transparent)',
-      color: 'inherit',
-      textDecoration: 'underline',
+    '& .slide-link': { color: 'var(--rc-link)', textDecoration: 'underline' },
+    // The line of a changed part stands left of the text of its message.
+    '& .MuiAlert-message': { overflow: 'visible' },
+  } as const,
+  /** What differs and cannot be seen, in one line with the text behind it. */
+  note: {
+    marginBlockEnd: 'var(--rc-panel-pad)',
+    padding: 'var(--rc-gap) var(--rc-row)',
+    fontSize: controlSizes.text,
+    border: '1px solid var(--rc-divider)',
+    borderRadius: 'var(--rc-control-radius)',
+    backgroundColor: 'var(--rc-outline)',
+    color: 'var(--rc-text)',
+    '& summary': {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 'var(--rc-row)',
+      cursor: 'pointer',
+      listStyle: 'none',
+      '&::-webkit-details-marker': { display: 'none' },
+      '& > span:last-child': {
+        flex: 'none',
+        color: 'var(--rc-link)',
+        fontWeight: 600,
+      },
     },
-    '& .changed-block del': {
-      backgroundColor: 'color-mix(in srgb,var(--rc-critical) 34%, transparent)',
-    },
-    '& .change-label': {
-      position: 'absolute',
-      clipPath: 'inset(50%)',
-      height: '1px',
-      width: '1px',
-      overflow: 'hidden',
-    },
+    ...slideText,
   },
   source: {
     fontSize: controlSizes.smallText,
-    overflowWrap: 'anywhere',
-    '& pre': { whiteSpace: 'pre-wrap' },
+    marginBlockStart: 'var(--rc-panel-pad)',
     '& summary': {
       cursor: 'pointer',
-      color: 'text.secondary',
+      color: 'var(--rc-muted)',
       paddingBlock: 'var(--rc-gap)',
     },
-    '& mark,& em': {
-      display: 'block',
-      borderLeft: 3,
-      borderColor: 'warning.main',
-      pl: 1,
-    },
-    '& mark': { bgcolor: 'action.selected', color: 'inherit' },
-    '& em': { color: 'text.secondary', userSelect: 'none' },
+    ...slideText,
   },
-  removed: { '--change-color': 'var(--rc-critical)' },
-  added: { '--change-color': 'var(--rc-success)' },
+  sourceSide: { minWidth: 0 },
+  sourceLines: {
+    left: {
+      '& mark': {
+        backgroundColor: 'var(--rc-removed)',
+        borderColor: 'var(--rc-removed-line)',
+      },
+    },
+    right: {
+      '& mark': {
+        backgroundColor: 'var(--rc-added)',
+        borderColor: 'var(--rc-added-line)',
+      },
+    },
+  },
+  barAction: {
+    minWidth: 0,
+    minHeight: controlSizes.compact,
+    paddingBlock: 0,
+    fontWeight: 600,
+    color: 'var(--rc-heading)',
+  },
+  diagramAction: {
+    marginBlockEnd: 'var(--rc-prose-gap)',
+    minHeight: controlSizes.compact,
+    paddingBlock: 0,
+  },
   option: {
     m: 0,
     border: '1px solid var(--rc-divider)',
     borderRadius: 'var(--rc-control-radius)',
     pr: 1.5,
-    '&:has(:checked)': { borderColor: 'var(--rc-link)' },
+    '&:has(:checked)': {
+      borderColor: 'var(--rc-link)',
+      backgroundColor: 'var(--rc-selected)',
+    },
     '&:has(:focus-visible)': {
       outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-    },
-  },
-  candidate: {
-    '--change-color': 'var(--rc-success)',
-    '& .changed-block del': {
-      backgroundColor: 'color-mix(in srgb,var(--rc-success) 34%, transparent)',
-      textDecoration: 'underline',
     },
   },
   fold: {
@@ -691,10 +901,5 @@ export const reviewLayout = {
     gridAutoRows: 'max-content',
     gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 22rem), 1fr))',
     gap: 2,
-  },
-  selected: {
-    borderRadius: 'var(--rc-control-radius)',
-    backgroundColor: 'var(--rc-selected)',
-    color: 'var(--rc-link)',
   },
 };
