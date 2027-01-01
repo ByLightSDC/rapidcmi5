@@ -1,7 +1,13 @@
 import { useEffect } from 'react';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin';
-import { addComposerChild$, realmPlugin } from '@mdxeditor/editor';
+import { $createParagraphNode, RootNode } from 'lexical';
+import {
+  $isDirectiveNode,
+  addComposerChild$,
+  createRootEditorSubscription$,
+  realmPlugin,
+} from '@mdxeditor/editor';
 import { useCellValue } from '@mdxeditor/gurx';
 import { keepStepsApart } from './steps';
 import { slideHistory$ } from './vars';
@@ -29,5 +35,12 @@ export const SlideHistoryPlugin = () => (
 export const slideHistoryPlugin = realmPlugin({
   init(realm) {
     realm.pub(addComposerChild$, KeepStepsApart);
+    // Otherwise the Markdown exporter adds the trailing paragraph in a second edit.
+    realm.pub(createRootEditorSubscription$, (editor) =>
+      editor.registerNodeTransform(RootNode, (root) => {
+        if ($isDirectiveNode(root.getLastChild()))
+          root.append($createParagraphNode());
+      }),
+    );
   },
 });
