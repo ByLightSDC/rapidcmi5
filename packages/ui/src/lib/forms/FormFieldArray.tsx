@@ -910,13 +910,8 @@ export function FormFieldArray({
           {/* array list */}
           {fields.length > 0 &&
             fields.map((item: any, index: number) => {
-              // using the index # as "key" causes misbehavior on delete of an array item
-              // see https://stackoverflow.com/questions/64244731/react-renders-the-wrong-data-when-deleting-the-item-in-the-middle-of-the-list
-              // so use the field (item) id
-              //console.log('item', item);
-              const localId = item.uuid || item.name || item.id || index;
-
-              const fieldKey = `${localId}${arrayFieldName}`; // keys are short, so need to put the unique part first
+              const localId = item.id;
+              const fieldKey = `${localId}${arrayFieldName}`;
               const indexedField = `${arrayFieldName}[${index}]`;
               const deleteLabel =
                 typeof deleteTooltip === 'function'

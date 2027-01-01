@@ -114,3 +114,30 @@ describe('FormFieldArray error on the whole list', () => {
     ).toBe(true);
   });
 });
+
+it('removes only the selected row when two files share a name', () => {
+  function Files() {
+    const form = useForm<FieldValues>({
+      defaultValues: {
+        files: [{ name: 'notes' }, { name: 'picture' }, { name: 'notes' }],
+      },
+    });
+    return (
+      <FormFieldArray
+        arrayFieldName="files"
+        defaultValues={{ name: '' }}
+        formMethods={form}
+        errors={{}}
+        arrayRenderItem={({ rowIndex }) => (
+          <span>{form.getValues(`files.${rowIndex}.name`)}</span>
+        )}
+      />
+    );
+  }
+
+  renderInApp(<Files />);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+  expect(
+    screen.getAllByText(/^(notes|picture)$/).map((row) => row.textContent),
+  ).toEqual(['picture', 'notes']);
+});
