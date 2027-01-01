@@ -233,7 +233,9 @@ async function save(window: Page, scenario: Scenario) {
     .fill(new TextDecoder().decode(scenario.written[fixturePaths.firstSlide]));
   await window.getByRole('button', { name: 'Save Files', exact: true }).click();
   if (!scenario.commits) return;
-  const saved = window.getByText('Saved', { exact: true });
+  const saved = window
+    .getByTestId('save-line')
+    .filter({ hasText: /^\s*Saved /, hasNotText: 'step left' });
   await expect(saved.or(window.getByRole('dialog')).first()).toBeVisible();
   if (!(await saved.isVisible())) return;
   await window.getByRole('button', { name: /^Changes/ }).click();

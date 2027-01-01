@@ -6,6 +6,7 @@ import {
   saveCourse,
   openAdvancedCourseFields,
   openTutorial,
+  expectNoSaveNotice,
 } from '../screens';
 import { test, expect, Page } from './support/test';
 import { readFileSync } from 'node:fs';
@@ -94,7 +95,7 @@ test('a save that does not fit in the browser storage is reported', async ({
   await expect(
     page.getByText('Do not reload the page until a save succeeds'),
   ).toBeVisible();
-  await expect(page.getByText('Saved', { exact: true })).toHaveCount(0);
+  await expectNoSaveNotice(page);
   await expect(page.locator('.cm-content').first()).toContainText(marker);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(save).toBeEnabled();

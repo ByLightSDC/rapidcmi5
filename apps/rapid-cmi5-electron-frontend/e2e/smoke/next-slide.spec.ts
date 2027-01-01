@@ -51,14 +51,20 @@ async function typeAtEnd(
   await expect(source(page)).toContainText(line + typed);
 }
 
-for (const { name, second, third } of [
+for (const { name, second, third, kept } of [
   { name: 'with the same text', second: readable, third: readable },
   { name: 'with another text', second: readable, third: '# Other\n\nEnd' },
-  { name: 'that cannot be read', second: unreadable, third: unreadable },
+  {
+    name: 'that cannot be read',
+    second: unreadable,
+    third: unreadable,
+    kept: true,
+  },
   {
     name: 'that cannot be written',
     second: table('Depth'),
     third: table('Depth'),
+    kept: true,
   },
 ]) {
   test(`text typed in source mode stays out of a slide ${name}`, async ({
@@ -70,7 +76,7 @@ for (const { name, second, third } of [
     await typeAtEnd(page, 'source', '', ' slide two');
     await openSlide(page, 3);
     await expectShown(page, 'source', third);
-    await save(page);
+    await save(page, kept ? 'kept' : 'line');
     expect(await readSlides(page)).toEqual([
       first,
       `${second} slide two`,
@@ -88,7 +94,7 @@ test('a new text in source mode stays out of the next slide', async ({
   await source(page).fill('Only on two');
   await openSlide(page, 3);
   await expectShown(page, 'source', unreadable);
-  await save(page);
+  await save(page, 'kept');
   expect(await readSlides(page)).toEqual([first, 'Only on two', unreadable]);
 });
 
@@ -104,7 +110,7 @@ for (const { name, text } of [
     await typeAfter(page, first, ' good');
     await openSlide(page, 2);
     await openSlide(page, 3);
-    await save(page);
+    await save(page, 'kept');
     expect(await readSlides(page)).toEqual([
       `${first} good`,
       text,

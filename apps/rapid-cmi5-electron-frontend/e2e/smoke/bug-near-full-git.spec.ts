@@ -1,4 +1,9 @@
-import { commitSavedFiles, chooseMoreTool, openTutorial } from '../screens';
+import {
+  commitSavedFiles,
+  chooseMoreTool,
+  openTutorial,
+  expectSaved,
+} from '../screens';
 import { expect, Page, test } from './support/test';
 import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
@@ -63,7 +68,7 @@ async function retryCommit(page: Page, target: 'blob' | 'index' = 'blob') {
     await restore.dispose();
   }
   await submit.click();
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expectSaved(page, 'message');
   await commitSavedFiles(page, 'Save the slide');
   await page.reload();
   return text;

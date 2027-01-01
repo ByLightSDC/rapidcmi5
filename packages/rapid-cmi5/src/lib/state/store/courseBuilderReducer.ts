@@ -96,6 +96,7 @@ export type CourseBuilderState = {
   // Whether the last save was refused as a whole, so the text is only in this tab
   isSaveRefused?: boolean;
   savingCourse?: boolean;
+  announceSaveInOutline?: boolean;
   lastSaveFailed?: boolean;
   /** When the open course was last written, since it was read. */
   savedAt?: number;
@@ -420,6 +421,10 @@ export const courseBuilderSlice = createSlice({
     },
     setSavingCourse: (state, action: PayloadAction<boolean>) => {
       state.savingCourse = action.payload;
+      if (action.payload) state.announceSaveInOutline = false;
+    },
+    announceSaveInOutline: (state) => {
+      state.announceSaveInOutline = true;
     },
     resetCourseOperations: (state) => {
       state.courseOperations = {};
@@ -949,6 +954,7 @@ function replaceCourse(
   state.courseSource = source;
   state.lastSaveFailed = undefined;
   state.savedAt = undefined;
+  state.announceSaveInOutline = false;
   state.closedMessage = undefined;
   state.unsafeToSaveMessage = undefined;
   state.newLessons = [];
@@ -1093,6 +1099,7 @@ export const {
   setSlideCursor,
   setLastSaveFailed,
   noteCourseWritten,
+  announceSaveInOutline,
   setSavingCourse,
   resetCourseOperations,
   recordSaveProgress,
@@ -1151,6 +1158,8 @@ export const hasUnfinishedSave = (state: RootState) =>
 export const lastSaveFailed = (state: RootState) =>
   Boolean(state.courseBuilder.lastSaveFailed);
 /** When the open course was last written, or undefined before the first save. */
+export const shouldAnnounceSaveInOutline = (state: RootState) =>
+  state.courseBuilder.announceSaveInOutline;
 export const courseSavedAt = (state: RootState) => state.courseBuilder.savedAt;
 export const isSavingCourse = (state: RootState) =>
   Boolean(state.courseBuilder.savingCourse);

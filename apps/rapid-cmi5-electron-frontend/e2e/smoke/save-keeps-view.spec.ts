@@ -4,6 +4,8 @@ import {
   showTool,
   lessonPreview,
   previewButton,
+  expectSaved,
+  expectNoSaveNotice,
 } from '../screens';
 import { Page } from '@playwright/test';
 import { expect, test } from './support/test';
@@ -362,8 +364,9 @@ for (const view of ['Preview', 'Edit Markdown']) {
       await expect(saveButton(page)).toBeEnabled();
       expect(await readProjectFile(page, slidePath(2))).toBe('Intro');
     } else await chooseMoreTool(page, view);
+    await expectNoSaveNotice(page);
     await holdSave(page);
-    await expect(page.getByText('Saved', { exact: true })).toHaveCount(1);
+    await expectSaved(page, 'line');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(await confirmSaveFiles(page)).toBeHidden();
     expect(await readProjectFile(page, slidePath(2))).toContain(

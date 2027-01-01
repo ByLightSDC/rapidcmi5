@@ -123,6 +123,9 @@ test('an edit elsewhere on the slide keeps a highlight and a footnote in the tex
   }
 });
 
+const savedExcept = (page: Page) =>
+  page.getByRole('alert').filter({ hasText: /^Saved\./ });
+
 test('a save on a slide that cannot be written names it, and source mode edits it', async ({
   page,
 }) => {
@@ -132,7 +135,8 @@ test('a save on a slide that cannot be written names it, and source mode edits i
   await openSlide(page, 2);
   await expect(notice(page)).toBeVisible();
 
-  await expect(await save(page)).toContainText(
+  await save(page, 'kept');
+  await expect(savedExcept(page)).toContainText(
     'The slide "Slide 2" was left as it was',
   );
   expect(await readSlides(page)).toEqual([
@@ -153,7 +157,8 @@ test('a save on a slide that cannot be written names it, and source mode edits i
   const menu = page.getByRole('menu');
   if (await menu.isVisible()) await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
-  await expect(await save(page)).toContainText(
+  await save(page, 'kept');
+  await expect(savedExcept(page)).toContainText(
     'The slide "Renamed" was left as it was',
   );
   const renamedPath = 'first/introduction/renamed.md';
@@ -164,7 +169,9 @@ test('a save on a slide that cannot be written names it, and source mode edits i
   await expect(notice(page)).toBeHidden();
   await expect(richText(page)).toHaveText('Only text');
 
-  await expect(await save(page)).not.toContainText('left as it was');
+  await expect(savedExcept(page)).toBeHidden();
+  await save(page);
+  expect(await savedExcept(page).count()).toBe(0);
   expect(await readProjectFile(page, renamedPath)).toBe('Only text');
 });
 
@@ -209,7 +216,9 @@ test('an edit that cannot be written is named, and the slide keeps its last good
   await makeRefusedEdit(page, 'End good');
   await editSource(page, 'End good', 'Only text');
   await expect(editNotice(page)).toBeHidden();
-  await expect(await save(page)).not.toContainText('not saved');
+  await expect(savedExcept(page)).toBeHidden();
+  await save(page);
+  expect(await savedExcept(page).count()).toBe(0);
   expect((await readSlides(page))[1]).toBe('Only text');
 });
 

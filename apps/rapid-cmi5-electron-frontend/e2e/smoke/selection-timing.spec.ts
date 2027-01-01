@@ -6,6 +6,7 @@ import {
   openSlide,
   test,
 } from './support/clearAnimation';
+import { expectSaved, expectNoSaveNotice } from '../screens';
 import { slideText } from './support/replaceText';
 import { keyBeforeSelectionChange } from './support/selection';
 
@@ -191,8 +192,9 @@ test('Ctrl+S keeps the selection made before selectionchange', async ({
   const body = editor(page);
   await body.getByText('Middle', { exact: true }).click();
   await page.keyboard.press('End');
+  await expectNoSaveNotice(page);
   await page.keyboard.press('ControlOrMeta+s');
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expectSaved(page, 'line');
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.type('ZZ');
   await expect(body).toContainText('MiddleZZ');

@@ -1,5 +1,10 @@
 import { Page } from '@playwright/test';
-import { chooseMoreTool } from '../screens';
+import {
+  chooseMoreTool,
+  expectSaved,
+  expectNoSaveNotice,
+  waitForCourseSave,
+} from '../screens';
 import { expect, test } from './support/test';
 import { readProjectFile } from './support/project';
 import {
@@ -43,8 +48,6 @@ const headers: Record<string, [string, string]> = {
 const source = (page: Page) => page.locator('.cm-sourceView .cm-content');
 const line = (page: Page, text: string | RegExp) =>
   source(page).locator('.cm-line').filter({ hasText: text });
-const saved = (page: Page) =>
-  page.getByRole('alert').filter({ hasText: /^Saved$/ });
 const readFile = (page: Page) => readProjectFile(page, slidePath(2));
 const type = (page: Page, text: string) =>
   page.keyboard.type(text, { delay: 15 });
@@ -73,17 +76,15 @@ async function typeAtEnd(page: Page, text: string) {
 
 /** Saves with the keyboard, because a click would move the focus. */
 async function save(page: Page) {
-  await expect(saved(page)).toBeHidden();
+  await expectNoSaveNotice(page);
   await page.keyboard.press('Control+s');
-  await expect(saved(page)).toBeVisible();
+  await expectSaved(page, 'line');
   await expect(saveButton(page)).toBeDisabled();
 }
 
 /** Waits for the save that ran while the author went on typing. */
 async function endSave(page: Page) {
-  await expect(
-    page.getByRole('alert').filter({ hasText: /^Saved$|^Newer changes/ }),
-  ).toBeVisible();
+  await waitForCourseSave(page);
   await expect(saveButton(page)).toBeEnabled();
 }
 

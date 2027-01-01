@@ -2,6 +2,7 @@ import {
   courseButton,
   openCourseList,
   saveCourse,
+  expectSaved,
   waitForCourseSave,
   chooseMoreTool,
   confirmSlideDeletion,
@@ -272,7 +273,7 @@ test.describe(() => {
     await expect(saveButton(page)).toBeEnabled();
     await saveCourse(page);
     await expect(dialog).toBeHidden();
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await expectSaved(page, 'line');
     await failRichText(page);
     await expect(
       page.getByRole('button', { name: 'Export', exact: true }),

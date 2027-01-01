@@ -2,7 +2,12 @@ import { Browser, BrowserContext, expect, Page, test } from './support/test';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { submitCourse } from './support/project';
-import { chooseMoreTool, chooseInProjectMenu, openTutorial } from '../screens';
+import {
+  chooseMoreTool,
+  chooseInProjectMenu,
+  openTutorial,
+  expectSaved,
+} from '../screens';
 
 // These tests end the page, or open a second one, around a save of a project
 // in the browser's own storage, and then check which files were stored.
@@ -308,7 +313,7 @@ test('a second tab lists the projects while the first one writes them', async ({
   expect(await storedRecords(second)).toEqual(before);
   await (await openSource(page)).fill(`# Edited\n\n${marker}\n`);
   await submitSave(page);
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expectSaved(page, 'line');
 });
 
 test('a refused new course leaves the course that an older tab stored under its name', async ({

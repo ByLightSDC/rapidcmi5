@@ -1,5 +1,5 @@
 import { expect, Page, test } from './support/test';
-import { chooseMoreTool, showTool } from '../screens';
+import { chooseMoreTool, expectSaved, showTool } from '../screens';
 import {
   createFirstCourse,
   openProject,
@@ -99,9 +99,7 @@ async function removeRow(
 async function save(page: Page, press = () => saveButton(page).click()) {
   await press();
   await page.clock.resume();
-  await expect(
-    page.getByRole('alert').filter({ hasText: /^Saved$/ }),
-  ).toBeVisible();
+  await expectSaved(page, 'line');
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.clock.runFor(2_000);
   return readProjectFile(page, slidePath(1));
