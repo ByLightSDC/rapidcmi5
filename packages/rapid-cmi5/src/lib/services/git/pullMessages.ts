@@ -23,6 +23,9 @@ export const inSourceControlLabel = 'Resolve conflicts in Source Control';
 export const openReviewMessage =
   'A pull is waiting for your decisions. Finish or end it in Changes, then try again.';
 
+export const savingWaitsMessage =
+  'A pull is waiting for your decisions, and saving waits until it is finished. Finish or end it in Changes.';
+
 export const outdatedReviewMessage =
   'The project has other commits now, so the decisions were dropped. Pull again.';
 

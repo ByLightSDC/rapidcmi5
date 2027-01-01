@@ -3,7 +3,6 @@ import { ModalDialog, modal, setModal, useToaster } from '@rapid-cmi5/ui';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 
-
 import { isSaveLineInView } from './SaveState';
 import { storeDecisions } from '../features/changes/PullReview';
 import {
@@ -12,12 +11,16 @@ import {
   SavedCourseHiddenError,
 } from '../services/course/authorError';
 import { PartialSaveError } from '../services/course/partialSaveError';
-import { slidesLeftOutMessage } from '../services/course/messages';
+import {
+  endPullToSaveMessage,
+  slidesLeftOutMessage,
+} from '../services/course/messages';
 import {
   errorMessage,
   SlideChangedError,
   StagingNotConfirmedError,
 } from '../services/git/gitErrors';
+import { canEndReview } from '../services/git/pullReview';
 import { getFsInstance } from '../services/storage/gitFsInstance';
 import { hasUnsavedEdits } from '../services/storage/unsavedText';
 import { RC5Context } from '../state/course/RC5Context';
@@ -53,6 +56,7 @@ const incomplete =
   'The last save did not finish. Do not reload the page or discard changes until a save succeeds.';
 const refused =
   'Your changes may only be in this tab. Do not reload the page until a save succeeds.';
+const endPullLabel = 'End the pull';
 const titles = {
   failed: "Couldn't save the course",
   partial: 'The course was only partly saved',
@@ -87,9 +91,11 @@ export function CourseSave() {
     sendMessage,
   } = useContext(RC5Context);
   const {
+    handleEndReview,
     handleStageAll,
     isRepoConnectedToRemote,
     gitRepoCommits,
+    pullReview,
     storageEnd,
   } = useContext(GitContext);
   const saving = useSelector(isSavingCourse);
@@ -107,11 +113,13 @@ export function CourseSave() {
     source: typeof source;
     message: string;
     title: string;
+    canEndPull: boolean;
   }>();
   const problem = issue?.source === source ? issue.message : '';
+  const canEndPull = !!problem && !!issue?.canEndPull;
   const setProblem = useCallback(
-    (message: string, title = titles.failed) => {
-      setIssue({ source, message, title });
+    (message: string, title = titles.failed, canEndPull = false) => {
+      setIssue({ source, message, title, canEndPull });
     },
     [source],
   );
@@ -253,6 +261,8 @@ export function CourseSave() {
       if (!current()) return;
       if (error instanceof SaveCanceledError) return close();
       dispatch(setLastSaveFailed(true));
+      if (error instanceof OpenReviewError && canEndReview(pullReview))
+        return setProblem(endPullToSaveMessage, titles.failed, true);
       const reason = errorMessage(
         error,
         'The operation could not be completed.',
@@ -314,12 +324,31 @@ export function CourseSave() {
     meta,
     notify,
     problem,
+    pullReview,
     saveCourseFile,
     saveSlide,
     setProblem,
     source,
     store,
   ]);
+
+  const endPull = async () => {
+    if (isSavingCourse(store.getState())) return;
+    dispatch(setSavingCourse(true));
+    try {
+      await handleEndReview();
+      if ('commits' in pullReview) storeDecisions(pullReview.commits, null);
+    } catch (error) {
+      return setProblem(
+        `The pull was not ended, and your text is still in the editor. ${errorMessage(error)}`,
+        titles.failed,
+        true,
+      );
+    } finally {
+      dispatch(setSavingCourse(false));
+    }
+    return save();
+  };
 
   useEffect(() => {
     if (started.current === request) return;
@@ -335,8 +364,12 @@ export function CourseSave() {
   const buttons = discard
     ? ['Cancel', canClose ? 'Close course' : 'Discard']
     : leaving
-      ? [canClose ? 'Close course' : "Don't save", 'Cancel', 'Save']
-      : ['Close', 'Try again'];
+      ? [
+          canClose ? 'Close course' : "Don't save",
+          'Cancel',
+          canEndPull ? endPullLabel : 'Save',
+        ]
+      : ['Close', canEndPull ? endPullLabel : 'Try again'];
   return (
     <ModalDialog
       inset
@@ -358,6 +391,7 @@ export function CourseSave() {
       handleAction={(index) => {
         const choice = buttons[index];
         if (choice === 'Cancel' || choice === 'Close') return close();
+        if (choice === endPullLabel) return endPull();
         if (choice === 'Save' || choice === 'Try again') return save();
         return drop();
       }}

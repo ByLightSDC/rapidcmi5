@@ -595,6 +595,20 @@ it('asks for the email again when the stored one cannot be used', async () => {
   );
 });
 
+it('finishes a committed review without asking for an author', async () => {
+  git.currentGitConfig = {
+    authorName: '',
+    authorEmail: 'me@example',
+    remoteRepoUrl: '',
+  };
+  await show({ ...open, status: 'halfway', isCommitted: true });
+  await click('Apply again');
+  expect(screen.queryByText(/Enter an email address/)).toBeNull();
+  expect(git.handleApplyReview).toHaveBeenCalledWith(
+    expect.objectContaining({ commits }),
+  );
+});
+
 it('asks for the name again when Apply goes on after a restart', async () => {
   git.currentGitConfig = { authorName: '', authorEmail: '', remoteRepoUrl: '' };
   await show({ ...open, status: 'halfway' });

@@ -21,6 +21,9 @@ export class SaveCanceledError extends AuthorError {
   }
 }
 
+/** A change that was refused, because a pull waits for decisions. */
+export class OpenReviewError extends AuthorError {}
+
 /** A commit that can be there, although nobody can tell. */
 export class CommitNotConfirmedError extends AuthorError {}
 

@@ -117,6 +117,12 @@ export type ReviewState =
       isCommitted: boolean;
     };
 
+/** Whether the pull can end now. Once files are written, the way back comes first. */
+export const canEndReview = (review: ReviewState) =>
+  review.status === 'open' ||
+  (review.status === 'unreadable' &&
+    (review.reason === 'note' || !review.isHalfway));
+
 export type ApplyOutcome =
   /** An index that somebody else changed is left alone, and may be behind here. */
   | { status: 'applied'; notStaged?: string[] }

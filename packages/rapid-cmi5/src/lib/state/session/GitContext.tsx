@@ -71,10 +71,11 @@ import {
   notPutBackMessage,
   notStagedMessage,
 } from '../../services/git/pullMessages';
-import type {
-  ApplyRequest,
-  Decision,
-  ReviewState,
+import {
+  type ApplyRequest,
+  canEndReview,
+  type Decision,
+  type ReviewState,
 } from '../../services/git/pullReview';
 import type { PullOutcome } from '../../services/git/pullRules';
 import type { ProjectChanges } from '../../services/git/projectChanges';
@@ -83,7 +84,7 @@ import {
   stagedStatuses,
   type FileStatus,
 } from '../../services/git/StatusMatrix';
-import { useGitRepoStatus } from './useGitRepoStatus';
+import { isHoldingFiles, useGitRepoStatus } from './useGitRepoStatus';
 import { useGitOperations } from './useGitOperations';
 import {
   courseCreatedNotStagedMessage,
@@ -113,6 +114,7 @@ import {
   sandboxBlockedMessage,
   slidePathsKeptMessage,
   earlierVersionMessage,
+  unsavedHalfwayMessage,
   unsavedInReviewMessage,
   unsavedFileMessage,
   unsavedTextMessage,
@@ -974,8 +976,12 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (hasUnfinishedSave(store.getState())) {
       throw new AuthorError(unfinishedSaveMessage);
     }
-    if (hasTextToSave() && pullReview.status !== 'none')
-      throw new AuthorError(unsavedInReviewMessage);
+    if (hasTextToSave() && isHoldingFiles(pullReview))
+      throw new AuthorError(
+        canEndReview(pullReview)
+          ? unsavedInReviewMessage
+          : unsavedHalfwayMessage,
+      );
     if (unsavedFile()) throw new AuthorError(unsavedFileMessage);
     if (hasTextToSave()) throw new AuthorError(unsavedTextMessage);
   };

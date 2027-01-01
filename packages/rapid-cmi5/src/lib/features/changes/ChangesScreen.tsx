@@ -443,8 +443,10 @@ export function ChangesScreen({
         >
           {facts?.unsaved.kind === 'known' && facts.unsaved.value && (
             <Alert severity="warning">
-              The editor has unsaved changes. Save them to include them in this
-              commit.
+              The editor has unsaved changes.{' '}
+              {isInReview
+                ? 'Saving waits until the pull is finished.'
+                : 'Save them to include them in this commit.'}
             </Alert>
           )}
           {frame?.narrow && (
