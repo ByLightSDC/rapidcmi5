@@ -21,6 +21,7 @@ import { TextField, Alert } from '@mui/material';
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { isDisplayDirty } from '../../../../state/store/courseBuilderReducer';
 import { useCourseData } from '../../../../state/course/useCourseData';
+import { useSlideStep } from '../../../../state/course/useSlideStep';
 import {
   createCourseModalId,
   createNewLessonModalId,
@@ -67,6 +68,7 @@ export function SelectGitDialogs() {
   );
 
   const { handleCreateLesson, courseData } = useCourseData();
+  const slideStep = useSlideStep();
   const {
     currentCourse,
     currentGitConfig,
@@ -246,6 +248,7 @@ export function SelectGitDialogs() {
             zipName: `${currentCourse?.basePath || 'cmi5 '}.zip`,
           }}
           modalObj={modalObj}
+          slideStep={slideStep}
           handleCloseModal={handleCloseModal}
           handleModalAction={handleModalResponse}
         />

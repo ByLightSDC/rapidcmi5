@@ -38,6 +38,13 @@ test('Export names missing and unreadable slides and checks and counts CTF quest
     dialog.getByText(/Slide 3.*CTF question 1.*Mark at least one/),
   ).toBeVisible();
   await expect(dialog.getByText(/not found.*Slide 4/)).toBeVisible();
+  await dialog
+    .getByRole('button', { name: /slide "Slide 3", CTF question 1/ })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByTestId('course-tree').locator('[aria-current="page"]'),
+  ).toContainText('Slide 3');
 });
 
 async function removeSlide(page: Page, number: number) {
