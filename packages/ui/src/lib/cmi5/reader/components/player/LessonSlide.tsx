@@ -92,6 +92,7 @@ import { FramePlacesContext, InFrame } from '../frame/FramePlaces';
 import { useSlideFocus } from '../frame/useSlideFocus';
 import { PageContents } from './PageContents';
 import { default as SlideControlBar } from './SlideControlBar';
+import { prepareCopy } from './copySelection';
 import { prepareSlideLink } from './slideLinks';
 import { kebabToCamel } from './StringUtils';
 import { activityCheckFailed } from '@rapid-cmi5/cmi5-build-common';
@@ -516,6 +517,7 @@ function Slide() {
           ...(reading && { backgroundColor: paper, minHeight: '100%' }),
           pb: frame ? 0 : 'var(--rc-learner-heading-inset)',
         }}
+        onCopyCapture={prepareCopy}
         // Links are read first, because a button or an animation of a question
         // keeps a click to itself.
         onClickCapture={(event) => prepareSlideLink(event, assets.openFile)}
