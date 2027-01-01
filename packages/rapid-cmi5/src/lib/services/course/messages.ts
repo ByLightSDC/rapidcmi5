@@ -33,19 +33,19 @@ export const pullRunningMessage =
 export const filesChangingMessage =
   'Files of the project are being changed. Try again when this has finished.';
 export const unsavedTextMessage =
-  'You have unsaved changes. Save or discard them in the Visual Designer, then try again.';
+  'You have unsaved changes. Save them, or choose Discard unsaved changes in the course menu, then try again.';
 export const unsavedFieldBlocksMessage =
   'A field on the slide has a change that is not saved. Correct the field and save, or discard your changes, then try again.';
 export const courseLoadingStatus = 'The course is loading.';
 export const courseLoadingMessage = `${courseLoadingStatus} Try again when this has finished.`;
 export const unsavedInReviewMessage =
-  'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. Copy your new text, discard the changes in the Visual Designer or in Project Files, then try again.';
+  'You have unsaved changes, and nothing can be saved while a pull waits for your decisions. Copy your new text, discard the changes in the course menu or in Project Files, then try again.';
 export const unsavedFileMessage =
   'The open file has unsaved changes. Save or discard them in Project Files, then try again.';
 export const slideGoneMessage =
   'The slide you were on is no longer in the course.';
 export const editorCrashedMessage =
-  'The slide editor has crashed. Open the file of the slide in Project Files and correct its text if that is the cause. Then return to the Visual Designer to start the editor again.';
+  'The slide editor has crashed. Open the file of the slide in Project Files and correct its text if that is the cause. Then open Course outline to start the editor again.';
 export const slideChangedMessage =
   'The slide has changed since it was read. Read it again before you suggest an edit.';
 export const courseRemovedMessage = (name: string, other?: string) =>
@@ -66,9 +66,9 @@ const copyThenDiscard =
 /** Why the course that is still in the editor cannot be saved, by what was found. */
 export const unsafeToSaveMessages = {
   conflicts: (name: string) =>
-    `The course "${name}" has merge conflicts, ${copyThenDiscard} After that, fix the files of the course in Project Files and stage them in Version Control.`,
+    `The course "${name}" has merge conflicts, ${copyThenDiscard} After that, fix the files of the course in Project Files and stage them in Source Control.`,
   unchecked: (name: string, reason: string) =>
-    `The app could not check the course "${name}" for merge conflicts, ${copyThenDiscard} The check changed no file. Its reason: ${reason}. After the discard, look at the files of the course in Project Files and at the changes in Version Control.`,
+    `The app could not check the course "${name}" for merge conflicts, ${copyThenDiscard} The check changed no file. Its reason: ${reason}. After the discard, look at the files of the course in Project Files and at the changes in Source Control.`,
   unreadable: (name: string) =>
     `The course "${name}" could not be read, ${copyThenDiscard} After that, check the files of the course in Project Files.`,
 };

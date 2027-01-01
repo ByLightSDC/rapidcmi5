@@ -10,6 +10,7 @@ import { ChangedBlock, reviewLayout } from '@rapid-cmi5/ui';
 import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
 import { GitContext } from '../../state/session/GitContext';
+import { moveOnName } from '../../services/course/moveOnCriteria';
 import type { TextPlace } from '../../state/dialogs/CourseBuilderTypes';
 import type { ChangeRow } from '../../services/git/projectChanges';
 import { changeNames, changeTitle, type SelectedChange } from './ChangeList';
@@ -45,12 +46,14 @@ const fields = (value: unknown) =>
 function settingValues(row: ChangeRow) {
   return (row.settingChanges ?? []).flatMap(
     ({ name, label, before, after }) => {
+      const display = (value: unknown) =>
+        name === 'moveOnCriteria' ? moveOnName(value) : value;
       if (name !== 'courseTheme')
         return [
           {
             label: label.startsWith('Another setting (') ? name : label,
-            before,
-            after,
+            before: display(before),
+            after: display(after),
             known:
               !label.startsWith('Another setting (') && name !== 'remoteGitUrl',
           },

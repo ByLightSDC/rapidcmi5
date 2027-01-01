@@ -1,5 +1,6 @@
 import { getScenarioDirectives } from '@rapid-cmi5/cmi5-build-common';
 import * as YAML from 'yaml';
+import { idInFile } from '../course/lessonIds';
 import type { Reviewed } from './commitRules';
 import {
   type Entry,
@@ -96,6 +97,7 @@ const settingNames: Fields = {
   dirPath: 'Folder',
   moveOn: 'Move On Criteria',
   moveOnCriteria: 'Move On Criteria',
+  keptId: 'Lesson ID',
   slideDwellSeconds: 'Slide dwell time (seconds)',
   ksats: 'KSATs',
   rangeosScenarioName: 'Scenario Name',
@@ -385,6 +387,13 @@ function describeCourse(
         }
       : null;
 
+  const idOf = (entry: Entry, map: Outline) =>
+    idInFile(map.get(entry.parent)?.where.title ?? '', entry.fields);
+  const hasSameId = (a: Entry, b: Entry) => {
+    const id = idOf(a, before);
+    return id !== undefined && id === idOf(b, current);
+  };
+
   for (const key of new Set([...current.keys(), ...before.keys()])) {
     const a = before.get(key);
     const b = current.get(key);
@@ -424,6 +433,8 @@ function describeCourse(
           (isRenamed || a.key === '2:' + String(b.fields[name]))
         )
           continue;
+        // A renamed lesson keeps its ID, which the app writes into the course file.
+        if (name === 'keptId' && isRenamed && hasSameId(a, b)) continue;
         if (isWrittenByApp(a, b, name, current)) hasAppData = true;
         else {
           const label = settingName(name);

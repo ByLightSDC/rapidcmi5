@@ -25,7 +25,7 @@ function Visible({ text }: { text: string }) {
 
 const sentences = {
   waiting: 'Your slide has not changed.',
-  elsewhere: 'Open that slide in the Visual Designer to apply the edit.',
+  elsewhere: 'Open that slide in Course outline to apply the edit.',
   stale:
     'This slide changed after the assistant read it. Ask it to read the slide again.',
 };
