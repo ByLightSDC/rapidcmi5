@@ -23,7 +23,7 @@ function Choices({
           <Box sx={chatLayout.answer}>
             {items
               ? 'No matching labs. Try another name.'
-              : 'Labs are not set up on this computer, or the service is unavailable.'}
+              : 'Lab search is unavailable. Check the lab service address in Integrations.'}
           </Box>
           <ButtonBase
             sx={chatLayout.row}
@@ -47,7 +47,7 @@ function Choices({
       </ButtonBase>
       {!items && (
         <ButtonBase sx={chatLayout.row} onClick={onSettings}>
-          Open the lab settings
+          Open Integrations
         </ButtonBase>
       )}
     </>

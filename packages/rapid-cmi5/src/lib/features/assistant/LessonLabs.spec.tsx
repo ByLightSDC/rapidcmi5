@@ -22,6 +22,15 @@ it('offers a place for an empty result and keeps only the lab name and local ID'
     screen.getByRole('button', { name: 'Leave a place for the lab' }),
   ).toBeVisible();
 
+  mockSearch.mockReturnValue({ error: new Error('Unavailable') });
+  rerender(<LessonLabs {...props} words="river" />);
+  expect(
+    screen.getByText(/Check the lab service address in Integrations/),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Open Integrations' }),
+  ).toBeVisible();
+
   const lab = { name: 'Map scale', uuid: 'lab-id' };
   const data = [
     { ...lab, description: 'Internal note', other: 'Not for the chat' },
