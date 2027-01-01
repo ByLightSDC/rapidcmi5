@@ -463,3 +463,30 @@ for (const destination of [
     );
   });
 }
+
+for (const promptClass of [false, true]) {
+  test(
+    'Undo and Redo reload the lab name for ' +
+      (promptClass ? 'a class' : 'one person'),
+    async ({ page }) => {
+      await openBlock(
+        page,
+        block('scenario', {
+          name: 'First',
+          uuid: '12345678-1234-4234-8234-123456789012',
+          promptClass,
+          moveOnCriteria: 'completed',
+        }),
+      );
+      await edit(page, 'name', 'Second');
+      await richText(page).getByText('Intro', { exact: true }).click();
+      await undo(page);
+      await expect.poll(() => stored(page)).toMatchObject({ name: 'First' });
+      await expect(field(page, 'name')).toHaveValue('First');
+      await redo(page);
+      await expect(field(page, 'name')).toHaveValue('Second');
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect(field(page, 'name')).toHaveValue('First');
+    },
+  );
+}
