@@ -8,11 +8,18 @@ import {
   rootEditor$,
   useCellValues,
 } from '@mdxeditor/editor';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { exportLexicalTreeToMdast } from '../../util/exportMarkdownFromLexical';
 import { isFollowing } from './followUndo';
 import {
   FieldConnection,
+  FieldEditContext,
   useFieldAttachment,
 } from '../../../../forms/autoSave';
 
@@ -121,6 +128,8 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
       jsxComponentDescriptors$,
       jsxIsAvailable$,
     );
+
+  const onFieldEdit = useContext(FieldEditContext);
 
   // The last node and content the field wrote, compared with the block later.
   const written = useRef<{
@@ -250,7 +259,14 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
           queueMicrotask(() => connected.clean());
           return;
         }
-        connected.change(readParagraphs());
+        const content = readParagraphs();
+        connected.change(content);
+        // The slide gets typed text later, but the author can save it already.
+        // A block that opens can change the field too, which is no edit.
+        const hasCursor = editor
+          .getRootElement()
+          ?.contains(document.activeElement);
+        if (hasCursor && (block || inlineContent(content))) onFieldEdit?.();
       },
     );
     return () => {
@@ -267,6 +283,7 @@ export function useNestedFieldCapture<T extends Mdast.RootContent>(options: {
     jsxIsAvailable,
     blockKey,
     parentEditor,
+    onFieldEdit,
   ]);
 
   const draft = useCallback(() => field?.pendingDraft()?.values, [field]);

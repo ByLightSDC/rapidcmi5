@@ -120,7 +120,9 @@ for (const [block, markdown] of [
     await openSlide(page, 2, 2);
     await page.getByText('Line', { exact: true }).first().click();
     await page.keyboard.press('End');
+    await expect(saveButton(page)).toBeDisabled();
     await page.keyboard.type(' abc', { delay: 60 });
+    await expect(saveButton(page)).toBeEnabled();
     await page.keyboard.press('Control+s');
     await page.keyboard.type('defghijklmnopqrstuvwxyz', { delay: 60 });
     await expect(page.getByRole('dialog')).toBeHidden();
