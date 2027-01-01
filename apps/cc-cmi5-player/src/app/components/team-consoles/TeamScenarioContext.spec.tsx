@@ -63,7 +63,7 @@ it('shares discovery and scores early completions against the full catalog', asy
   act(() =>
     result.current.setUpdate(
       'A',
-      { uuid: 'one', result: { success: true } },
+      { uuid: 'one', result: { success: false } },
       Topic.ResourceAutoGrader,
     ),
   );
@@ -75,6 +75,15 @@ it('shares discovery and scores early completions against the full catalog', asy
       Topic.ResourceAutoGrader,
     ),
   );
+  expect(submitScore).not.toHaveBeenCalled();
+  const topic = Topic.ResourceAutoGrader;
+  const report = (uuid: string, success: boolean) =>
+    act(() =>
+      result.current.setUpdate('A', { uuid, result: { success } }, topic),
+    );
+  report('one', true);
+  expect(submitScore).not.toHaveBeenCalled();
+  report('two', false);
   expect(submitScore).toHaveBeenCalledTimes(1);
   expect(submitScore).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -86,7 +95,6 @@ it('shares discovery and scores early completions against the full catalog', asy
     }),
   );
 
-  const topic = Topic.ResourceAutoGrader;
   act(() =>
     result.current.setUpdate(
       'A',
@@ -122,6 +130,15 @@ it('shares discovery and scores early completions against the full catalog', asy
       { uuid: 'one', result: { success: false } },
       topic,
     ),
+  );
+  act(() => {
+    result.current.registerExercise('B', 'other');
+    result.current.setUpdates('B', [{ uuid: 'one' }], topic);
+  });
+  expect(submitScore).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      scoreData: expect.objectContaining({ totalTasks: 1, completedTasks: 0 }),
+    }),
   );
   expect(result.current.getUpdates('B', topic).one.result.success).toBe(false);
 });
