@@ -96,6 +96,7 @@ function NothingInstalled({ onLook }: { onLook: () => void }) {
 export interface AssistantChatProps {
   api: AssistantApi;
   lesson?: Lesson;
+  onShowLesson?: () => void;
   course?: string;
   /** A hidden chat keeps its conversation. */
   isOpen: boolean;
@@ -117,6 +118,7 @@ export interface AssistantChatProps {
 export function AssistantChat({
   api,
   lesson,
+  onShowLesson,
   course,
   isOpen,
   slide,
@@ -145,6 +147,15 @@ export function AssistantChat({
   useLessonRequests(lesson, isWorking ? last.answer : undefined);
   const [request, setRequest] = useState<string>();
   const plan = lesson?.plan;
+  const count = lesson?.finished.length ?? 0;
+  const next =
+    lesson?.draft?.slides.findIndex((slide) => !slide.markdown) ?? -1;
+  const activity =
+    plan && lesson?.draft && isWorking
+      ? next < 0
+        ? 'Checking the lesson'
+        : 'Writing slide ' + (next + 1) + ', ' + plan.slides[next].title
+      : undefined;
   const isMissing = installed?.length === 0 && !last;
 
   useEffect(() => {
@@ -163,12 +174,14 @@ export function AssistantChat({
   const announced = useRef<string>();
   useEffect(() => {
     if (!last) return setAnnouncement('');
-    const news = [last.id, last.state, last.problem?.message].join();
+    const news = [last.id, last.state, last.problem?.message, count].join();
     if (news === announced.current) return;
     announced.current = news;
     const answers = log.current?.querySelectorAll('[data-answer]');
     const parts = isWorking
-      ? []
+      ? count
+        ? ['Slide ' + count + ' is ready.']
+        : []
       : [
           last.text && answers?.[answers.length - 1]?.textContent,
           last.suggestion && 'It suggests a change of the slide.',
@@ -176,7 +189,7 @@ export function AssistantChat({
           last.problem && problemText(last.problem),
         ];
     setAnnouncement(parts.filter(Boolean).join(' '));
-  }, [last, isWorking]);
+  }, [last, isWorking, count]);
 
   // The assistant of a new conversation would not know what was said in this one.
   const isLost =
@@ -316,7 +329,7 @@ export function AssistantChat({
         {turns.map((turn) => (
           <ChatTurn
             key={turn.id}
-            turn={turn}
+            turn={last === turn && activity ? { ...turn, activity } : turn}
             openSlide={slide}
             onShow={onShowEdit}
             {...(turn === last && {
@@ -331,6 +344,45 @@ export function AssistantChat({
             })}
           />
         ))}
+        {lesson?.draft && plan && (
+          <>
+            <Box component="details" sx={chatLayout.hint}>
+              <summary>Plan, {plan.slides.length} slides</summary>
+              <ol>
+                {plan.slides.map((s) => (
+                  <li key={s.title}>{s.title}</li>
+                ))}
+              </ol>
+            </Box>
+            {isWorking && (
+              <Box sx={chatLayout.hint}>
+                You can read finished slides while I write.
+              </Box>
+            )}
+            {count > 0 && (
+              <ButtonBase sx={chatLayout.suggestion} onClick={onShowLesson}>
+                <span>
+                  {plan.title}
+                  {isWorking
+                    ? ', ' + count + (count === 1 ? ' slide' : ' slides')
+                    : ''}
+                </span>
+                <span>Show</span>
+              </ButtonBase>
+            )}
+            {lesson.omitted.map(
+              (index) =>
+                plan.slides.some(
+                  (s, i) => s.practice === 'quiz' && lesson.kept.includes(i),
+                ) && (
+                  <Box key={index} sx={chatLayout.hint}>
+                    “{plan.slides[index].title}” is left out. Check whether the
+                    quiz still asks about it.
+                  </Box>
+                ),
+            )}
+          </>
+        )}
         {request &&
           ['About 20 minutes', 'About 40 minutes', 'You decide'].map(
             (choice) => (

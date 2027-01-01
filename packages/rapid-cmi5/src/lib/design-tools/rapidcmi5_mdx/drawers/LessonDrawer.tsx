@@ -24,7 +24,9 @@ import { RC5Context } from '../../../state/course/RC5Context';
 
 export const LessonDrawer = ({
   expansion,
+  suggested,
 }: {
+  suggested?: React.ReactNode;
   expansion?: LessonExpansion;
 }) => {
   const { currentCourse, currentRepo } = useContext(GitContext);
@@ -103,6 +105,7 @@ export const LessonDrawer = ({
               key={courseData.courseId}
               expansion={expansion}
               courseData={courseData}
+              suggested={suggested}
             />
           </CourseReadLock>
         </ErrorBoundary>
