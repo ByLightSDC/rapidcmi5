@@ -5,6 +5,8 @@ import { DirectiveEditorProps, useCellValues } from '@mdxeditor/editor';
 import { useReaderSession } from '../../../../ReaderSession';
 import {
   getActivityStatus,
+  getActivityStatusKey,
+  readPassedScore,
   getInteractionData,
   isActivityDataMissing,
   AuContextProps,
@@ -145,6 +147,14 @@ export const ActivityPlayback: React.FC<
     <div
       data-testid="directive-activity"
       data-activity-type={name}
+      data-result-key={
+        slideGuid &&
+        name === SlideActivityType.QUIZ &&
+        fromJson?.cmi5QuizId &&
+        !readPassedScore(status)
+          ? getActivityStatusKey(slideGuid, fromJson.cmi5QuizId)
+          : undefined
+      }
       style={{
         padding: 0,
         margin: 0,
