@@ -1,16 +1,11 @@
 import { controlSizes, editorBar } from '@rapid-cmi5/ui';
-import { $createQuoteNode, HeadingTagType } from '@lexical/rich-text';
-import { useCellValue, usePublisher } from '@mdxeditor/gurx';
-import {
-  $createParagraphNode,
-  $insertNodes,
-  $isNodeSelection,
-  $setSelection,
-} from 'lexical';
+import { useBlockType } from './useBlockType';
+import { HeadingTagType } from '@lexical/rich-text';
+import { useCellValue } from '@mdxeditor/gurx';
+import { $insertNodes, $isNodeSelection, $setSelection } from 'lexical';
 import {
   activePlugins$,
   allowedHeadingLevels$,
-  convertSelectionToNode$,
   currentBlockType$,
   Select,
   useTranslation,
@@ -18,11 +13,7 @@ import {
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $getSelection, $isRangeSelection } from 'lexical';
-import {
-  $createFootnoteReferenceNode,
-  $createTocHeadingNode,
-  githubSlugger$,
-} from '@rapid-cmi5/ui';
+import { $createFootnoteReferenceNode } from '@rapid-cmi5/ui';
 import { Box, Tooltip } from '@mui/material';
 import { tooltipStyle } from '../../styles/styles';
 
@@ -34,7 +25,7 @@ type RC5BlockType = '' | 'paragraph' | 'quote' | HeadingTagType | 'footnote';
  * @group Toolbar Components
  */
 export const BlockTypeSelect = ({ minWidth }: { minWidth?: number }) => {
-  const convertSelectionToNode = usePublisher(convertSelectionToNode$);
+  const setBlockType = useBlockType();
   const currentBlockType = useCellValue(currentBlockType$);
   const activePlugins = useCellValue(activePlugins$);
   const allowedHeadingLevels = useCellValue(allowedHeadingLevels$);
@@ -134,36 +125,10 @@ export const BlockTypeSelect = ({ minWidth }: { minWidth?: number }) => {
                   }
                 });
                 break;
-              case 'quote':
-                convertSelectionToNode(() => $createQuoteNode());
-                break;
-              case 'paragraph':
-                convertSelectionToNode(() => $createParagraphNode());
-                break;
-
               case '':
                 break;
-
               default:
-                if (blockType.startsWith('h')) {
-                  editor.update(() => {
-                    const selection = $getSelection();
-                    let headingText = '';
-
-                    if ($isRangeSelection(selection)) {
-                      headingText = selection.getTextContent(); // Get selected text
-                    }
-
-                    convertSelectionToNode(() =>
-                      $createTocHeadingNode(
-                        blockType,
-                        githubSlugger$.slug(headingText),
-                      ),
-                    );
-                  });
-                } else {
-                  throw new Error(`Unknown block type: ${blockType}`);
-                }
+                setBlockType(blockType);
             }
           }}
           triggerTitle=""
