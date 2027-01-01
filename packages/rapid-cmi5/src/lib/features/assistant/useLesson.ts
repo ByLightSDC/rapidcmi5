@@ -6,6 +6,7 @@ import {
   LessonOutlineSchema,
   type LessonOutline,
   type LessonDraft,
+  type Lab,
   type DraftAnswer,
 } from '@rapid-cmi5/cmi5-build-common';
 import { useElectronEvent } from '../../app/useElectronEvents';
@@ -34,9 +35,14 @@ export function useLesson() {
   const editor = useContext(RC5Context);
   const latest = useRef(editor);
   latest.current = editor;
+  const labs = useRef<Lab[]>([]);
+  const selectedLab = useRef<Lab>();
+  const [brief, setBrief] = useState<string>();
   const [session] = useState(() =>
     createLessonDraft({
       newId: () => crypto.randomUUID(),
+      findLabs: async (words) =>
+        labs.current.filter((lab) => lab.name === words),
       hasPicture: (address) => {
         if (/^(?:[a-z]+:|[\\/])/i.test(address)) return false;
         const { blocks } = store.getState().courseBuilder.courseData;
@@ -89,6 +95,9 @@ export function useLesson() {
     show(undefined);
     omit([]);
     actions.setProblem('');
+    selectedLab.current = undefined;
+    labs.current = [];
+    setBrief(undefined);
     change(undefined);
     restrict(undefined);
     resume(false);
@@ -108,7 +117,7 @@ export function useLesson() {
       const restored = session.current();
       if (restored) restored.slides = draft.slides.slice();
       writing.current = true;
-      setPlan(draft.outline);
+      setPlan({ ...draft.outline, lab: undefined });
       setDraft(draft);
       omit(omitted);
       previous.current = undefined;
@@ -128,7 +137,10 @@ export function useLesson() {
 
   const approve = (outline: LessonOutline) => {
     const approved = LessonOutlineSchema.parse(outline);
-    const result = session.propose(approved);
+    const result = session.propose({
+      ...approved,
+      lab: selectedLab.current?.uuid,
+    });
     if (result.isError) return result;
     setPlan(approved);
     writing.current = true;
@@ -147,7 +159,10 @@ export function useLesson() {
   }: Request): Promise<DraftAnswer> => {
     if (outline && !writing.current) {
       const proposed = LessonOutlineSchema.parse(outline);
-      const result = session.propose(proposed);
+      const result = session.propose({
+        ...proposed,
+        lab: selectedLab.current?.uuid,
+      });
       if (!result.isError) setPlan(proposed);
       return result;
     }
@@ -187,6 +202,16 @@ export function useLesson() {
   };
   return {
     ...actions,
+    brief,
+    setBrief,
+    labs,
+    pickLab: async (lab?: Lab) => {
+      selectedLab.current = lab;
+      if (lab) {
+        labs.current = [lab];
+        await session.findLabs?.(lab.name);
+      }
+    },
     reviews,
     changing,
     change,
