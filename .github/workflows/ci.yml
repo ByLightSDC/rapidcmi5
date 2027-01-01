@@ -237,10 +237,66 @@ jobs:
         if: github.event_name != 'pull_request'
         run: npx nx run-many --target=build --all --parallel=3
 
+  # A merge usually brings a release branch exactly the files that its pull request was
+  # tested with. The browser and desktop suites below then have nothing new to test.
+  tested:
+    name: Compare with the tested pull request
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'release/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      same: ${{ steps.compare.outputs.same }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare with the tested pull request
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash scripts/ci/already-tested.sh
+
+      # The suites save the installed packages where every pull request into this
+      # branch can restore them. When they are skipped, this job does it for them.
+      - name: Look for the installed packages
+        id: node-modules
+        if: steps.compare.outputs.same == 'true'
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-ubuntu-24.04-node22-${{ hashFiles('package-lock.json') }}
+          lookup-only: true
+
+      - name: Set up Node.js
+        if: steps.compare.outputs.same == 'true' && steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up Python 3.11 for node-gyp
+        if: steps.compare.outputs.same == 'true' && steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        if: steps.compare.outputs.same == 'true' && steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
   e2e-desktop:
     name: Desktop app end-to-end
     # The same trigger as the editor smoke test below, for the same reasons.
-    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    needs: tested
+    if: &release-only >-
+      !cancelled() && needs.tested.outputs.same != 'true' &&
+      startsWith(github.base_ref || github.ref_name, 'release/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -364,10 +420,14 @@ jobs:
   # its size.
   e2e-smoke:
     name: Editor smoke test (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
-    # A push to a release branch tests the merged result. It also saves the installed
-    # packages where every pull request into that branch can restore them, because a
-    # cache saved by a pull request is visible to that pull request only.
-    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    # A push to a release branch tests the merged result, unless a pull request was
+    # tested with the same files. It also saves the installed packages where every pull
+    # request into that branch can restore them, because a cache saved by a pull request
+    # is visible to that pull request only. The comparison does not run for a pull
+    # request, and a comparison that fails must not keep the suites from running, so the
+    # condition asks only that the run was not cancelled.
+    needs: tested
+    if: *release-only
     # The installed Playwright version has no Chromium build for Ubuntu 26.04, which
     # is what ubuntu-latest now means.
     runs-on: ubuntu-24.04
@@ -444,7 +504,8 @@ jobs:
   # name and the shard argument follow its size.
   e2e-known-bugs:
     name: Known-bug tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
-    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    needs: tested
+    if: *release-only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -489,7 +550,8 @@ jobs:
   # takes minutes and would fill one of their shards.
   e2e-old-courses:
     name: Old courses round trip
-    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    needs: tested
+    if: *release-only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -517,7 +579,8 @@ jobs:
   # are made up inside the browser, so it needs no address and no credentials.
   e2e-player:
     name: Player tests
-    if: startsWith(github.base_ref || github.ref_name, 'release/')
+    needs: tested
+    if: *release-only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
