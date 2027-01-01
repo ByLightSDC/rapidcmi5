@@ -128,7 +128,7 @@ it('shows the text as it is written, and names what cannot be seen', () => {
   );
   expect(status().textContent).toContain('Har[U+202E]bor');
   expect(document.querySelector('img')).toBeNull();
-  const [, after] = document.querySelectorAll('pre');
+  const [, after] = Array.from(document.querySelectorAll('pre'));
   expect(after.textContent).toBe(
     `<img src=x onerror=alert(1)>\npay[U+200B]load [U+2066]${family}\n\tend`,
   );
@@ -150,7 +150,7 @@ it.each([
 ])('marks the character %j, which has no picture of its own', (character) => {
   const code = character.codePointAt(0)?.toString(16).toUpperCase();
   render(<SuggestedEditCard edit={edit({ after: `pay${character}load` })} />);
-  const [mark] = document.querySelectorAll('mark');
+  const [mark] = Array.from(document.querySelectorAll('mark'));
   expect(mark.textContent).toBe(`[U+${code?.padStart(4, '0')}]`);
 });
 
@@ -158,11 +158,11 @@ it('tells a marked character from the same letters in the text', () => {
   const heart = '\u2764\uFE0F\u200D\u{1F525}';
   const after = `[U+200B] ${heart} \u2764\uFE0F\u200D \u2764\uFE0F\uFE0F`;
   render(<SuggestedEditCard edit={edit({ after })} />);
-  const [, shown] = document.querySelectorAll('pre');
+  const [, shown] = Array.from(document.querySelectorAll('pre'));
   expect(shown.textContent).toBe(
     `[U+200B] ${heart} \u2764\uFE0F[U+200D] \u2764\uFE0F[U+FE0F]`,
   );
-  const marks = [...shown.querySelectorAll('mark')];
+  const marks = Array.from(shown.querySelectorAll('mark'));
   expect(marks.map((mark) => mark.textContent)).toEqual([
     '[U+200D]',
     '[U+FE0F]',

@@ -641,7 +641,7 @@ describe('Reading a lesson', () => {
       await openLesson([`:::::steps\n${body}\n:::::`, 'Lake Garda']);
       await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));
       const open = () =>
-        [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')]
+        Array.from(container.querySelectorAll<HTMLElement>('[role="tabpanel"]'))
           .filter((panel) => panel.style.display !== 'none')
           .map((panel) => panel.textContent ?? '');
       expect(open()).toEqual([expect.stringContaining('Lake Como')]);

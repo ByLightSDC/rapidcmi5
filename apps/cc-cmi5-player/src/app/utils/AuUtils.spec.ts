@@ -135,7 +135,7 @@ beforeEach(() => {
   mockStoreGetState.mockReturnValue({ au: {}, navigation: { activeTab: 0 } });
   // The helpers remember what is known about the stored progress per load.
   helpers.beginCourseAUProgress({ auJson });
-  cmi5Instance.xapi = {} as typeof cmi5Instance.xapi;
+  Object.assign(cmi5Instance, { xapi: {} });
   delete process.env['NX_PUBLIC_E2E_FORCE_FRESH_LAUNCH'];
 });
 
@@ -153,7 +153,7 @@ describe('resumeAU', () => {
   });
 
   it('fails fast when XAPI is unavailable', async () => {
-    cmi5Instance.xapi = null;
+    Object.assign(cmi5Instance, { xapi: null });
 
     await expect(
       resumeAU(jest.fn(), { current: false }, auJson),

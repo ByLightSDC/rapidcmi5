@@ -1,6 +1,7 @@
 import {
   type ActivityScore,
   type CourseAU,
+  type CourseAUProgress,
   type CTFContent,
   CTFContentSchema,
   QuestionGrading,
@@ -85,6 +86,17 @@ const activity = (id: string, kind: Kind = 'quiz', needs = Passed) => ({
 const lake = activity('lake');
 const river = activity('river');
 const pathOf = (name: string) => `course/${name}.md`;
+
+type StoredDocument = Record<string, unknown>;
+
+/**
+ * The store holds no course structure. The player still reads such a document as
+ * a whole record after it has found the progress in it, and so does this check.
+ */
+const isProgressRecord = (
+  record: StoredDocument | undefined,
+): record is StoredDocument & CourseAUProgress =>
+  typeof record?.progress === 'object';
 
 /** One learner and one LMS. An activity that has to be passed needs 70%. */
 function startLearner(
@@ -173,6 +185,11 @@ function startLearner(
     const { courseAUProgress } = store.getState().au;
     if (!courseAUProgress) throw new Error('The unit is not loaded');
     return courseAUProgress.progress;
+  };
+  const savedRecord = () => {
+    const record = lms.storedProgress();
+    if (!isProgressRecord(record)) throw new Error('Nothing is saved');
+    return record;
   };
   const describeRecord = (
     { activityStatus, slideStatus, auProgress }: ReturnType<typeof inMemory>,
@@ -282,15 +299,11 @@ function startLearner(
       ]);
     },
     memory: (id: string) => describeRecord(inMemory(), id),
-    saved: (id: string) => {
-      const record = lms.storedProgress();
-      if (!record) throw new Error('Nothing is saved');
-      return describeRecord(record.progress, id);
-    },
+    saved: (id: string) => describeRecord(savedRecord().progress, id),
+    savedRecord,
     /** Changes the stored entry of an activity, as another player can do. */
     changeStored: (id: string, change: Record<string, unknown>) => {
-      const record = lms.storedProgress();
-      if (!record) throw new Error('Nothing is saved');
+      const record = savedRecord();
       const key = getActivityStatusKey(find(id).slideGuid, id);
       const { activityStatus } = record.progress;
       lms.seedProgress(activityId, {
@@ -628,8 +641,8 @@ it('keeps the time of the first pass', async () => {
   await learner.open();
   await learner.answer('lake', 3);
   const passedAt = () => {
-    const { activityStatus } = learner.lms.storedProgress()?.progress ?? {};
-    return Object.values(activityStatus ?? {})[0].passedAt;
+    const { activityStatus } = learner.savedRecord().progress;
+    return Object.values(activityStatus)[0].passedAt;
   };
   const first = passedAt();
   expect(first).toBeDefined();
@@ -643,8 +656,7 @@ it('keeps the score of the pass while its slide cannot be read', async () => {
   await learner.open();
   await learner.answer('lake', 4);
   await learner.answer('lake', 1);
-  const stored = learner.lms.storedProgress();
-  if (!stored) throw new Error('Nothing is saved');
+  const stored = learner.savedRecord();
   const slides = [{ slideTitle: 'lake', filepath: pathOf('lake') }];
   const blank = beginCourseAUProgress({
     auJson: { auName: 'Test unit', dirPath: 'course', slides },
@@ -1242,9 +1254,9 @@ describe('a code runner that does not have to be passed', () => {
     learner.sent();
     await learner.answer('runner', 0);
 
-    const { activityStatus } = learner.lms.storedProgress()?.progress ?? {};
+    const { activityStatus } = learner.savedRecord().progress;
     const key = getActivityStatusKey(pathOf('shore'), 'runner');
-    expect(activityStatus?.[key]).toEqual({
+    expect(activityStatus[key]).toEqual({
       type: SlideActivityType.CODE_RUNNER,
       slideIndex: 0,
       slideGuid: pathOf('shore'),
@@ -1328,8 +1340,7 @@ describe('a record of an older player', () => {
   });
 
   it('gets no pass back that is no longer in it', async () => {
-    const record = learner.lms.storedProgress();
-    if (!record) throw new Error('Nothing is saved');
+    const record = learner.savedRecord();
     const [slideGuid] = Object.keys(record.progress.slideStatus);
     Object.assign(record.progress.slideStatus[slideGuid], {
       completed: false,

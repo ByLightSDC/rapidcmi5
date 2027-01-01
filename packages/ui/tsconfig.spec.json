@@ -2,9 +2,10 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "../../dist/out-tsc",
-    "module": "commonjs",
-    "types": ["jest", "node"]
+    "module": "esnext",
+    "types": ["jest", "node", "@nx/react/typings/cssmodule.d.ts"]
   },
+  "files": ["src/lib/styles/palette.ts"],
   "include": [
     "**/*.test.ts",
     "**/*.spec.ts",

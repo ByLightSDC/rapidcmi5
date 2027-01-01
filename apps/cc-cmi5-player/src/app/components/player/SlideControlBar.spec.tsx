@@ -1,5 +1,5 @@
 import { ComponentProps } from 'react';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { createTheme, Theme, ThemeProvider } from '@mui/material/styles';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SlideControlBar } from '@rapid-cmi5/ui/reader';
 
@@ -8,7 +8,9 @@ jest.mock(
   () => jest.requireActual('../testSupport/controls').controls,
 );
 
-const theme = createTheme({ button: { iconColor: '#000000' } });
+const theme = createTheme({}, {
+  button: { iconColor: '#000000', gradient: '' },
+} satisfies Partial<Theme>);
 const noop = () => undefined;
 const getElementById = document.getElementById;
 

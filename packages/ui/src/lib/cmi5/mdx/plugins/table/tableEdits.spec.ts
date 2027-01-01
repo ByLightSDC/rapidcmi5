@@ -81,7 +81,7 @@ const editInPlace = async (field: Element | null, change: () => void) => {
 };
 
 const cellOf = ({ container }: Page, text: string) =>
-  [...container.querySelectorAll(`td ${EDITABLE}`)].find(
+  Array.from(container.querySelectorAll(`td ${EDITABLE}`)).find(
     (field) => field.textContent === text,
   ) ?? null;
 const type = async (page: Page, text: string, added: string) => {
@@ -94,18 +94,18 @@ const type = async (page: Page, text: string, added: string) => {
 
 /** The rows of the table that the editor shows. */
 const shown = ({ container }: Page) =>
-  [...container.querySelectorAll('tbody tr')].map((row) =>
-    [
-      ...row.querySelectorAll(
+  Array.from(container.querySelectorAll('tbody tr')).map((row) =>
+    Array.from(
+      row.querySelectorAll(
         `:scope > * > ${EDITABLE}, :scope > * > * > ${EDITABLE}`,
       ),
-    ].map((field) => field.textContent),
+    ).map((field) => field.textContent),
   );
 /** The rows of the table in the text of the slide. */
 const written = ({ getMarkdown }: Page) => {
   const page = new DOMParser().parseFromString(getMarkdown(), 'text/html');
-  return [...page.querySelectorAll('tr')].map((row) =>
-    [...row.children].map((cell) => cell.textContent),
+  return Array.from(page.querySelectorAll('tr')).map((row) =>
+    Array.from(row.children).map((cell) => cell.textContent),
   );
 };
 
@@ -230,7 +230,7 @@ it('Undo takes the settings of a table on the slide back in one step', async () 
     const dialog = document.querySelector('[role="dialog"]');
     await click(dialog?.querySelector('[type="checkbox"]'));
     await click(
-      [...(dialog?.querySelectorAll('button') ?? [])].find(
+      Array.from(dialog?.querySelectorAll('button') ?? []).find(
         (button) => button.textContent === 'Apply',
       ),
     );
@@ -255,7 +255,7 @@ it('Undo brings the title of a tip with a table back and leaves the table', asyn
         ).dispatchCommand(editor[name], undefined);
       });
     const title =
-      [...page.container.querySelectorAll(EDITABLE)].find(
+      Array.from(page.container.querySelectorAll(EDITABLE)).find(
         (field) => field.textContent === 'Trip',
       ) ?? null;
     await editInPlace(title, () => {

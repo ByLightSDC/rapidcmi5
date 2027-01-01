@@ -373,7 +373,9 @@ const heading = () =>
   (screen.queryByRole('heading', { level: 3 }) ?? screen.getByRole('heading'))
     .textContent;
 const openNumber = () => {
-  const [current] = document.querySelectorAll('[aria-current="step"]');
+  const [current] = Array.from(
+    document.querySelectorAll('[aria-current="step"]'),
+  );
   return current.textContent;
 };
 

@@ -111,7 +111,7 @@ function quiz(questions: ReturnType<typeof question>[]): QuizContent {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  cmi5Instance.xapi = xapi;
+  Object.assign(cmi5Instance, { xapi });
   mockCheckForDevMode.mockReturnValue(false);
   mockCreateState.mockResolvedValue(undefined);
   mockSetState.mockResolvedValue(undefined);
@@ -547,7 +547,7 @@ describe('interaction statements', () => {
 
 describe('AutoGrader state', () => {
   it('rejects when XAPI is unavailable', async () => {
-    cmi5Instance.xapi = null;
+    Object.assign(cmi5Instance, { xapi: null });
 
     await expect(getAutoGradersProgress()).rejects.toThrow('without XAPI');
   });

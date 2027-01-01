@@ -149,7 +149,9 @@ async function openAndSave(
     subscribe: () => () => undefined,
     dispatch: () => undefined,
   };
-  root.render(createElement(editor.Provider, { store: store as never }, slide));
+  root.render(
+    createElement(editor.Provider, { store: store as never, children: slide }),
+  );
   const hasNested = /^(:::|\||<table)/.test(markdown);
   await waitFor(() => {
     expect(errors).toEqual([]);
