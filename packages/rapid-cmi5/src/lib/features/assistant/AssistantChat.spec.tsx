@@ -188,7 +188,11 @@ it.each([
     tell({ type: 'finished' });
     await ask('Write a quiz');
     const problem = { kind, message: 'Codex cannot answer.' };
+    if (kind === 'limitReached')
+      tell({ type: 'text', text: 'You have hit your usage limit.' });
     tell({ type: 'failed', isOver, problem });
+    expect(log()).toHaveTextContent(problem.message);
+    expect(log()).not.toHaveTextContent('You have hit your usage limit.');
     await user.click(button('Use Claude'));
 
     expect(fake.calls.slice(-2)).toEqual([

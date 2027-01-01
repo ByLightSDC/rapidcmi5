@@ -125,7 +125,9 @@ function hear(
       return { ...turn, state: 'stopped' };
     case 'failed': {
       const { problem, isOver } = event;
-      return { ...turn, state: 'failed', problem, isOver };
+      // Codex sends its limit notice as an answer before reporting the same limit.
+      const text = problem.kind === 'limitReached' ? '' : turn.text;
+      return { ...turn, text, state: 'failed', problem, isOver };
     }
   }
 }
