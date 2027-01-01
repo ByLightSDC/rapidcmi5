@@ -215,7 +215,8 @@ export class Conversation {
     tools: chatTools,
     lesson: {
       propose: (outline) => this.draft({ outline }),
-      course: (outline) => this.draft({ outline, course: true }),
+      course: (outline, previousLesson) =>
+        this.draft({ outline, course: true, previousLesson }),
       findLabs: (words) => this.draft({ words }),
       write: (number, markdown, verify, about) =>
         this.draft({ number, markdown, verify, about }),

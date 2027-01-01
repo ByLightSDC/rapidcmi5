@@ -40,13 +40,19 @@ beforeAll(async () => {
 const lab = { uuid: 'a-uuid', name: 'Trace it' };
 
 /** Connects an assistant to the lesson tools. */
-async function connect(hasLabSearch: boolean) {
+async function connect(
+  hasLabSearch: boolean,
+  course?: (
+    outline: unknown,
+    previousLesson?: number,
+  ) => Promise<{ text: string }>,
+) {
   const draft = bundle.createLessonDraft({
     newId: () => 'one',
     findLabs: hasLabSearch ? async () => [lab] : undefined,
   });
   const server = new McpServer({ name: 'lesson', version: '1' });
-  bundle.registerLessonTools(server, draft);
+  bundle.registerLessonTools(server, { ...draft, course });
   const client = new Client({ name: 'assistant', version: '1' });
   const [one, other] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(one), client.connect(other)]);
@@ -114,4 +120,18 @@ describe('the lesson tools', () => {
       expect.arrayContaining(['rc5_propose_outline', 'rc5_write_slide']),
     );
   });
+});
+
+test('a revised outline carries its position in the previous plan', async () => {
+  const { use } = await connect(false, async (_, position) => ({
+    text: 'From lesson ' + position,
+  }));
+  const revise = (previousLesson: number) =>
+    use('rc5_propose_outline', {
+      ...outline,
+      course: true,
+      previousLesson,
+    });
+  expect((await revise(2)).text).toContain('From lesson 2');
+  expect((await revise(0)).isError).toBe(true);
 });

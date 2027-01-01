@@ -570,6 +570,7 @@ export const useCourseOperations = (
                   courseData,
                   source: { repoPath: getRepoPath(r), basePath: coursePath },
                   missingSlides,
+                  renamedFrom,
                   outline: readOutlines.get(courseData),
                 }),
               );
@@ -853,8 +854,11 @@ export const useCourseOperations = (
       if (!currentCourse?.basePath) throw Error('No course selected');
       // The author can open another project before the files have moved.
       const renameSelected = () => {
-        if (isSelected(r, currentCourse.basePath))
-          dispatch(renameCurrentCourse(newCourseName));
+        if (!isSelected(r, currentCourse.basePath)) return;
+        dispatch(renameCurrentCourse(newCourseName));
+        // The project can react to the selection before the rename starts its read.
+        openedCourse.current =
+          store.getState().repoManager.fileState.selectedCourse;
       };
       const cleanedCourseName = slugifyPath(newCourseName);
       if (
@@ -956,7 +960,6 @@ export const useCourseOperations = (
           renamed !== before &&
           isSelected(r, slugifyPath(newCourseName))
         ) {
-          openedCourse.current = renamed;
           await showSelectedCourse(
             r,
             renamed.basePath,

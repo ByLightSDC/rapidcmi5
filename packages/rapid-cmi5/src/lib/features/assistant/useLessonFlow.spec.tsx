@@ -1,4 +1,7 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
+import { AppNotificationsProvider, defaultCourseData } from '@rapid-cmi5/ui';
+import { CourseChat } from './CourseChat';
+import { AssistantChat } from './AssistantChat';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import courseBuilder from '../../state/store/courseBuilderReducer';
@@ -37,13 +40,8 @@ function setup() {
   const { result, rerender } = renderHook(
     (folder: string | null) => {
       const key = useConversationKey(
-        folder
-          ? {
-              repoPath: 'first',
-              basePath: folder,
-              renamedFrom: folder === 'new-folder' ? 'maps' : undefined,
-            }
-          : null,
+        folder ? { repoPath: 'first', basePath: folder } : null,
+        folder === 'new-folder' ? 'maps' : undefined,
       );
       const chat = useAssistantChat(api, null);
       const lesson = useLesson();
@@ -216,12 +214,13 @@ const coursePlan = async () => {
   const all = setup();
   const { result, fake } = all;
   const run = () => result.current.lesson.course;
-  const propose = (title: string) =>
+  const propose = (title: string, previousLesson?: number) =>
     act(async () => {
       const response = await run().receive({
         answer: 'one',
         requestId: title,
         outline: { ...outline, title },
+        previousLesson,
         course: true,
       });
       expect(response.isError).toBeFalsy();
@@ -328,4 +327,231 @@ it('counts refused slides, continues the course and sends the reason when retryi
   expect(JSON.stringify(sent())).toContain(reason);
   await write(2, 'Walk north.\n\n:::lab\n:::');
   expect(run().items[0].reviews[1]?.failures).toBeUndefined();
+});
+
+it('sends the selected message to the other assistant after a settled course', async () => {
+  const { result, run, finish, limit, say, fake } = await coursePlan();
+  finish();
+  act(() => {
+    run().setStage('writing');
+    run().patch(0, { declined: true });
+    run().patch(1, { declined: true });
+  });
+  const text = 'Explain this slide';
+  await say(text);
+  limit();
+  await act(async () => result.current.flow.askOther('codex'));
+  expect(fake.calls.slice(-2)).toEqual([
+    ['start', 'codex'],
+    ['send', 'conversation-2', { text, selection: 'selected words' }],
+  ]);
+  act(() =>
+    fake.tell({
+      type: 'failed',
+      isOver: true,
+      problem: { kind: 'connectionLost', message: 'Disconnected' },
+    }),
+  );
+  expect(result.current.flow.canAsk).toBe(false);
+});
+
+it('retries the approved lesson without replacing its finished slides', async () => {
+  const { result, fake, write, receive, sent } = setup();
+  await write();
+  await receive({ number: 1, markdown: 'Face north.' });
+  const prompt = sent();
+  act(() =>
+    fake.tell({
+      type: 'failed',
+      isOver: true,
+      problem: { kind: 'limitReached', message: 'Limit' },
+    }),
+  );
+  await act(async () => result.current.flow.askOther('codex'));
+  expect(fake.calls.slice(-2)).toEqual([
+    ['start', 'codex'],
+    ['send', 'conversation-3', prompt],
+  ]);
+  await act(async () => {
+    const response = await result.current.lesson.receive({
+      answer: 'new',
+      requestId: 'repeat',
+      number: 1,
+      markdown: 'Replacement.',
+    });
+    expect(response.isError).toBe(true);
+  });
+  await receive({ number: 2, markdown: 'Walk north.\n\n:::lab\n:::' });
+  expect(result.current.lesson.finished).toEqual([0, 1]);
+});
+
+it('resumes the interrupted course lesson with the other assistant', async () => {
+  const { result, run, finish, limit, sent, fake } = await coursePlan();
+  finish();
+  await act(async () => result.current.flow.conversation.write(0, 'Write it'));
+  const prompt = sent();
+  limit();
+  await act(async () => result.current.flow.askOther('codex'));
+  expect(fake.calls.slice(-2)).toEqual([
+    ['start', 'codex'],
+    ['send', 'conversation-3', prompt],
+  ]);
+  expect(run().turn?.index).toBe(0);
+  await act(async () => {
+    await run().receive({
+      answer: 'new',
+      requestId: 'one',
+      number: 1,
+      markdown: 'Use a compass.',
+    });
+    await run().receive({
+      answer: 'new',
+      requestId: 'two',
+      number: 2,
+      markdown: 'Walk north.\n\n:::lab\n:::',
+    });
+  });
+  finish();
+  expect(run().turn?.index).toBe(1);
+});
+
+it.each(['stopped', 'declined', 'applied in part', 'left out'])(
+  'offers steps for the finished lesson when the next is %s',
+  async (outcome) => {
+    const { result, run, finish, fake } = await coursePlan();
+    finish();
+    const write = (number: number, markdown: string) =>
+      act(async () => {
+        await run().receive({
+          answer: 'one',
+          requestId: 'part',
+          number,
+          markdown,
+        });
+      });
+    await act(async () =>
+      result.current.flow.conversation.write(0, 'Write it'),
+    );
+    await write(1, 'Use the compass.');
+    await write(2, 'Walk north.\n\n:::lab\n:::');
+    finish();
+    await write(1, 'Return home.');
+    act(() => fake.tell({ type: 'stopped' }));
+    act(() => {
+      if (outcome === 'declined') run().patch(1, { declined: true });
+      if (outcome === 'applied in part')
+        run().patch(1, { applied: defaultCourseData.blocks[0].aus[0] });
+      if (outcome === 'left out') run().view(1).toggle(0);
+    });
+    const view = render(
+      <CourseChat
+        run={run()}
+        conversation={result.current.flow.conversation}
+        working={false}
+        busy={false}
+        onShow={jest.fn()}
+        onSettings={jest.fn()}
+      />,
+    );
+    expect(view.getAllByRole('button', { name: 'Add the steps' })).toHaveLength(
+      1,
+    );
+    expect(view.queryByText('The course is ready to review.') !== null).toBe(
+      outcome === 'declined' || outcome === 'applied in part',
+    );
+  },
+);
+
+it('keeps the lab and slides in place when only the titles change', async () => {
+  const { run, propose, finish, say } = await coursePlan();
+  finish();
+  act(() => {
+    run().patch(0, { lab });
+    run().patch(1, { placeholder: true });
+  });
+  await say('Use shorter titles');
+  await propose('Up');
+  await propose('Down');
+  finish();
+  expect(run().items).toMatchObject([
+    { outline: { title: 'Up', slides: outline.slides }, lab },
+    { outline: { title: 'Down', slides: outline.slides }, placeholder: true },
+  ]);
+});
+
+it('matches a revised lesson by the position sent before considering its title', async () => {
+  const { run, propose, finish, say, sent } = await coursePlan();
+  finish();
+  act(() => run().patch(1, { lab }));
+  await say('Move the second lesson first and call both North');
+  expect(JSON.stringify(sent())).toContain('previousLesson');
+  await propose('North', 2);
+  await propose('North', 1);
+  finish();
+  expect(run().items.map((item) => item.lab)).toEqual([lab, undefined]);
+});
+
+it('does not copy a moved lesson’s lab onto its replacement', async () => {
+  const { run, propose, finish, say } = await coursePlan();
+  finish();
+  act(() => run().patch(0, { lab }));
+  await say('Replace South with East and put East first');
+  await propose('East');
+  await propose('North');
+  finish();
+  expect(run().items.map((item) => item.lab)).toEqual([undefined, lab]);
+});
+
+it('keeps the lab question open when a different slide needs a retry', async () => {
+  const { result, run, finish, say } = await coursePlan();
+  finish();
+  act(() => run().change({ lesson: 1, slide: 1, steps: true }));
+  await act(async () =>
+    result.current.flow.conversation.write(
+      0,
+      'Leave the question out',
+      0,
+      'Leave the faulty question out and keep the other questions.',
+    ),
+  );
+  expect(run().items[0].brief).toBeUndefined();
+  finish();
+  await say('Walk one mile north.');
+  expect(run().items[1].brief).toBe('Walk one mile north.');
+  expect(run().changing).toBeUndefined();
+});
+
+it('does not take a slide edit for the lab steps of a single lesson', async () => {
+  const { result, write, fake } = setup();
+  await write();
+  act(() => {
+    fake.tell({ type: 'finished' });
+    result.current.lesson.setBrief(undefined);
+  });
+  act(() => result.current.flow.addSteps());
+  act(() => result.current.lesson.change(0));
+  await act(async () => result.current.flow.start('Use a shorter title'));
+  expect(result.current.lesson.brief).toBeUndefined();
+});
+
+it('keeps Applied without Undo once a hand edit prevents undoing a lesson', async () => {
+  const { result } = setup();
+  const { api } = fakeAssistants();
+  const applied = defaultCourseData.blocks[0].aus[0];
+  const chat = (undoable: typeof result.current.lesson.undoable) => (
+    <AppNotificationsProvider>
+      <AssistantChat
+        api={api}
+        isOpen
+        lesson={{ ...result.current.lesson, applied, undoable }}
+        edit={null}
+        onShowEdit={jest.fn()}
+      />
+    </AppNotificationsProvider>
+  );
+  const view = render(chat([[applied]]));
+  await view.findByRole('button', { name: 'Undo' });
+  view.rerender(chat([]));
+  expect(view.getByText('Applied')).toBeTruthy();
+  expect(view.queryByRole('button', { name: 'Undo' })).toBeNull();
 });

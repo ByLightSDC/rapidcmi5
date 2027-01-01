@@ -396,13 +396,16 @@ export function AssistantChat({
               {lesson.applied?.auName ?? lesson.previous?.draft.outline.title}
             </span>
             <span>{lesson.declined ? 'Declined' : 'Applied'}</span>
-            <Button
-              size="small"
-              disabled={lesson.busy || isWorking}
-              onClick={lesson.undo}
-            >
-              Undo
-            </Button>
+            {(lesson.declined ||
+              lesson.undoable.some(([first]) => first === lesson.applied)) && (
+              <Button
+                size="small"
+                disabled={lesson.busy || isWorking}
+                onClick={lesson.undo}
+              >
+                Undo
+              </Button>
+            )}
           </Box>
         )}
         {lesson?.draft && plan && (

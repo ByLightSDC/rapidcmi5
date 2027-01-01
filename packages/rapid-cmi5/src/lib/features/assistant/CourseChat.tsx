@@ -378,7 +378,8 @@ export function CourseChat({
                 if (run.selected?.lesson === i) run.select(undefined);
               }}
             />
-            {stage === 'ready' &&
+            {!turn &&
+              doneWriting(item) &&
               lab >= 0 &&
               !item.omitted.includes(lab) &&
               !item.brief && (

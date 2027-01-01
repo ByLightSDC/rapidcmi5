@@ -16,7 +16,10 @@ const resultOf = ({ text, isError }: DraftAnswer): CallToolResult => ({
 export function registerLessonTools(
   server: McpServer,
   draft: {
-    course?: (outline: LessonOutline) => Promise<DraftAnswer>;
+    course?: (
+      outline: LessonOutline,
+      previousLesson?: number,
+    ) => Promise<DraftAnswer>;
     propose: (outline: LessonOutline) => DraftAnswer | Promise<DraftAnswer>;
     write: (
       number: number,
@@ -37,6 +40,14 @@ export function registerLessonTools(
       inputSchema: draft.course
         ? {
             ...LessonOutlineSchema.omit({ lab: true }).shape,
+            previousLesson: z
+              .number()
+              .int()
+              .positive()
+              .optional()
+              .describe(
+                'For a revision, copy the previousLesson number from the original plan, even after a rename or move. Omit it for a new lesson.',
+              ),
             course: z
               .boolean()
               .optional()
@@ -49,11 +60,13 @@ export function registerLessonTools(
           : LessonOutlineSchema.omit({ lab: true }).shape,
       annotations: { destructiveHint: false },
     },
-    async (outline: LessonOutline & { course?: boolean }) => {
+    async (
+      outline: LessonOutline & { course?: boolean; previousLesson?: number },
+    ) => {
       const plan = LessonOutlineSchema.parse(outline);
       return resultOf(
         await (draft.course && 'course' in outline && outline.course
-          ? draft.course(plan)
+          ? draft.course(plan, outline.previousLesson)
           : draft.propose(plan)),
       );
     },

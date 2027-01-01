@@ -43,6 +43,8 @@ export function useCourseMenu() {
   const selected = availableCourses.find((course) => course.basePath === path);
   const retry = closed ? (path ?? availableCourses[0]?.basePath) : undefined;
   const open = !closed && path && source?.basePath === path ? path : undefined;
+  // A course keeps its name while it is renamed and read again.
+  const shown = open ?? (loading ? selected?.basePath : undefined);
   return {
     courses: availableCourses,
     askFile,
@@ -54,8 +56,8 @@ export function useCourseMenu() {
         : hasChanges || hasFieldEdit
           ? undefined
           : 'There are no unsaved changes',
-    path: open,
-    title: open ? title || selected?.courseTitle || open : retry,
+    path: shown,
+    title: shown ? (open && title) || selected?.courseTitle || shown : retry,
     retry,
     reason: loading ? 'The course is loading' : closed ? undefined : hidden,
     select: (next: string) => {

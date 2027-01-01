@@ -95,7 +95,8 @@ export function coursePlanPrompt(
     items.length
       ? 'Previous plan as data: ' +
         JSON.stringify(
-          items.map(({ outline, lab, placeholder }) => ({
+          items.map(({ outline, lab, placeholder }, index) => ({
+            previousLesson: index + 1,
             ...outline,
             lab: lab?.name,
             placeholder,

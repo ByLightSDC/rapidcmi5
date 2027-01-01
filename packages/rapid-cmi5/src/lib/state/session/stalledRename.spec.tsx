@@ -426,3 +426,19 @@ describe.each([
     });
   });
 });
+
+it('leaves the renamed course to the editor even when the project reacts before the read', async () => {
+  const editor = operations();
+  let openWhenSelected: Promise<boolean> | undefined;
+  const unsubscribe = store.subscribe(() => {
+    const { selectedCourse } = store.getState().repoManager.fileState;
+    if (selectedCourse?.basePath === 'd') {
+      unsubscribe();
+      openWhenSelected = Promise.resolve().then(editor.isCourseInEditor);
+    }
+  });
+  await ending(editor.renameCourse(r, 'D'));
+  expect(await openWhenSelected).toBe(true);
+  expect(editor.isCourseInEditor()).toBe(true);
+  expect(store.getState().courseBuilder.courseSource?.basePath).toBe('d');
+});
