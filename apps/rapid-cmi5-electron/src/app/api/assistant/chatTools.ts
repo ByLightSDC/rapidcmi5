@@ -12,6 +12,7 @@ export const chatTools: readonly ToolName[] = [
   'rc5_get_directive_format',
   'rc5_propose_outline',
   'rc5_write_slide',
+  'rc5_find_lab',
 ];
 
 /** What the author reads while the assistant uses a tool. A suggestion has an event of its own. */
@@ -19,6 +20,8 @@ export function labelOf(tool: ToolName, slide?: string): string | undefined {
   switch (tool) {
     case 'rc5_propose_outline':
       return 'Preparing the lesson plan';
+    case 'rc5_find_lab':
+      return 'Looking for labs';
     case 'rc5_write_slide':
       return 'Writing the suggested slides';
     case 'rc5_get_outline':

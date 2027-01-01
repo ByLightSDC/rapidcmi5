@@ -514,6 +514,9 @@ it('waits for a topic and sends the chosen length with the lesson request', asyn
   await user.click(button('Write a lesson'));
   expect(box()).toHaveFocus();
   expect(box()).toHaveValue('Build a lesson on ');
+  await user.click(button('Assistant: Claude'));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Codex' }));
+  await user.click(box());
   await user.keyboard('rain for gardeners{Enter}');
   expect(sent()).toHaveLength(0);
   await user.click(button('About 20 minutes'));

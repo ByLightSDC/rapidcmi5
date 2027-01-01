@@ -26,6 +26,7 @@ const tools = {
 export type ToolName =
   | keyof typeof tools
   | 'rc5_propose_outline'
+  | 'rc5_find_lab'
   | 'rc5_write_slide';
 
 const isTool = (name: string): name is ToolName => name in tools;

@@ -499,6 +499,7 @@ export const useCourseOperations = (
       isAlwaysInEditor = false,
       slide?: SlidePlace,
       isDiscard = false,
+      renamedFrom?: string,
     ): Promise<CourseRead | OpenRefusal | { status: 'unwanted' }> => {
       const before = store.getState().courseBuilder.courseData;
       const read = async () => {
@@ -611,9 +612,18 @@ export const useCourseOperations = (
       r: RepoAccessObject,
       isWanted: () => boolean = chooseCourse(),
       isAlwaysInEditor = false,
+      renamedFrom?: string,
     ) =>
       runCourseRead(() =>
-        readIntoEditor(coursePath, r, isWanted, isAlwaysInEditor),
+        readIntoEditor(
+          coursePath,
+          r,
+          isWanted,
+          isAlwaysInEditor,
+          undefined,
+          false,
+          renamedFrom,
+        ),
       ),
     [chooseCourse, readIntoEditor, runCourseRead],
   );
@@ -623,8 +633,13 @@ export const useCourseOperations = (
    * its files cannot be shown.
    */
   const showSelectedCourse = useCallback(
-    async (r: RepoAccessObject, basePath: string, isWanted: () => boolean) => {
-      const course = await loadCourse(basePath, r, isWanted, true);
+    async (
+      r: RepoAccessObject,
+      basePath: string,
+      isWanted: () => boolean,
+      renamedFrom?: string,
+    ) => {
+      const course = await loadCourse(basePath, r, isWanted, true, renamedFrom);
       if (course.status === 'removed') {
         dispatch(openCourse({ courseData: defaultCourseData, source: null }));
       } else if ('message' in course) {
@@ -946,6 +961,7 @@ export const useCourseOperations = (
             r,
             renamed.basePath,
             () => selected() === renamed,
+            before?.basePath,
           ).catch((error: unknown) =>
             debugLogError(`Could not read the renamed course: ${error}`),
           );

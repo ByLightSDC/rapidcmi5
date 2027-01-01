@@ -16,16 +16,43 @@ import { SuggestedSlide } from './SuggestedSlide';
 import { SlidePreview } from '../changes/SlideComparison';
 import type { Lesson } from './useLesson';
 
-export function SuggestedLessons({ lesson }: { lesson: Lesson }) {
+type ReviewLesson = Pick<
+  Lesson,
+  | 'draft'
+  | 'plan'
+  | 'reviews'
+  | 'omitted'
+  | 'selected'
+  | 'finished'
+  | 'kept'
+  | 'toggle'
+  | 'busy'
+> & {
+  show: (i?: number) => void;
+  change: (i?: number) => void;
+  apply: () => void;
+};
+
+export function SuggestedLessons({
+  lesson,
+  heading = true,
+}: {
+  lesson: ReviewLesson;
+  heading?: boolean;
+}) {
   const { finished, selected, show, draft, omitted } = lesson;
   const [open, setOpen] = useState(true);
   if (!draft || !finished.length) return null;
   return (
     <>
-      <Divider />
-      <Typography variant="caption" color="text.secondary">
-        Suggested
-      </Typography>
+      {heading && (
+        <>
+          <Divider />
+          <Typography variant="caption" color="text.secondary">
+            Suggested
+          </Typography>
+        </>
+      )}
       <button
         type="button"
         className="outline-row outline-lesson"
@@ -62,7 +89,7 @@ export function SuggestedLessons({ lesson }: { lesson: Lesson }) {
 
 const ignoreScroll = () => undefined;
 
-export function LessonPage({ lesson }: { lesson: Lesson }) {
+export function LessonPage({ lesson }: { lesson: ReviewLesson }) {
   const { readVersion } = useContext(GitContext);
   const { selected, draft } = lesson;
   const page = useRef<HTMLDivElement>(null);
@@ -140,11 +167,15 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
 export function LessonBar({
   lesson,
   working,
+  course,
+  canApplyWhileWriting,
   onChange,
 }: {
   onChange: () => void;
-  lesson: Lesson;
+  lesson: ReviewLesson;
   working: boolean;
+  course?: boolean;
+  canApplyWhileWriting?: boolean;
 }) {
   const { selected, show, finished, omitted, toggle } = lesson;
   if (selected === undefined) return null;
@@ -192,20 +223,23 @@ export function LessonBar({
             Change
           </Button>
         )}
-        {!working && (
-          <Button
-            variant="contained"
-            size="small"
-            disabled={lesson.busy || !lesson.kept.length}
-            onClick={lesson.apply}
-          >
-            {lesson.kept.length !== lesson.plan?.slides.length
-              ? 'Apply ' +
-                lesson.kept.length +
-                (lesson.kept.length === 1 ? ' slide' : ' slides')
-              : 'Apply all'}
-          </Button>
-        )}
+        {(!course || finished.length === lesson.plan?.slides.length) &&
+          (!working || canApplyWhileWriting) && (
+            <Button
+              variant="contained"
+              size="small"
+              disabled={lesson.busy || !lesson.kept.length}
+              onClick={lesson.apply}
+            >
+              {lesson.kept.length !== lesson.plan?.slides.length
+                ? 'Apply ' +
+                  lesson.kept.length +
+                  (lesson.kept.length === 1 ? ' slide' : ' slides')
+                : course
+                  ? 'Apply lesson'
+                  : 'Apply all'}
+            </Button>
+          )}
       </Box>
     </Box>
   );

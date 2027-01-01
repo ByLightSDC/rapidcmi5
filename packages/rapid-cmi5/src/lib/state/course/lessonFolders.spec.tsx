@@ -369,4 +369,117 @@ it('saves only kept slides and undoes the lesson after another edit and save', a
   await save();
   expect(filesOnDisk()).toEqual(before);
   expect(await reloadedText('intro')).toEqual([['Another edit']]);
+
+  const placeholder = createLessonDraft({ newId: () => 'new' });
+  placeholder.propose(draft.outline);
+  await placeholder.write(1, 'Start here.');
+  await placeholder.write(3, ':::lab\n:::');
+  const empty = placeholder.current();
+  if (!empty?.isLabMissing) throw new Error('Expected a place for a lab.');
+  await act(() => suggestion.apply(empty, [0, 2], () => undefined));
+  expect(suggestion.problem).toBe('');
+  await act(() => suggestion.undo(() => undefined));
+  expect(suggestion.problem).toBe('');
+  expect(lessons()).toHaveLength(1);
+});
+
+const plannedLesson = (title: string) => ({
+  draft: {
+    outline: { title, goal: title, slides: [{ title, goal: title }] },
+    slides: [{ title, markdown: '# ' + title + '\n', problems: [] }],
+    isLabMissing: false,
+  },
+  kept: [0],
+});
+it('replaces only the untouched starter and undoes just the last group after Save', async () => {
+  const first = lessons()[0];
+  const apply = (...titles: string[]) =>
+    act(() =>
+      suggestion.applyMany(titles.map(plannedLesson), () => undefined, first),
+    );
+  const undo = () => act(() => suggestion.undo(() => undefined));
+  const names = () => lessons().map((au) => au.auName);
+  await apply('Cables', 'Cables');
+  expect(suggestion.problem).toContain('different lesson title');
+  expect(names()).toEqual(['intro']);
+  await apply('Cables');
+  expect(names()).toEqual(['Cables']);
+  await save();
+  await undo();
+  await save();
+  expect(names()).toEqual(['intro']);
+  expect(savedSlides('intro')[0][1]).toBe(first.slides[0].content);
+  await apply('Cables');
+  await save();
+  await apply('Names', 'Routes');
+  await save();
+  expect(names()).toEqual(['Cables', 'Names', 'Routes']);
+  await undo();
+  await save();
+  expect(names()).toEqual(['Cables']);
+  await undo();
+  expect(names()).toEqual(['intro']);
+  expect(await reloadedText('Cables')).toEqual([['# Cables\n']]);
+});
+
+it('can undo an earlier group independently and append after a later lesson is removed', async () => {
+  const apply = (title: string, before?: string) =>
+    act(() =>
+      suggestion.applyMany([plannedLesson(title)], () => undefined, undefined, [
+        before,
+      ]),
+    );
+  await apply('Names');
+  const later = lessons()[1].dirPath;
+  const first = suggestion.applied;
+  await apply('Routes');
+  await act(() => suggestion.undo(() => undefined, first));
+  expect(lessons().map((au) => au.auName)).toEqual(['intro', 'Routes']);
+  await apply('Cables', later);
+  expect(suggestion.problem).toBe('');
+  expect(lessons().map((au) => au.auName)).toEqual([
+    'intro',
+    'Routes',
+    'Cables',
+  ]);
+});
+
+it('appends when a later lesson was deleted and saved', async () => {
+  await act(() =>
+    suggestion.applyMany([plannedLesson('Names')], () => undefined),
+  );
+  const later = lessons()[1].dirPath;
+  expect(suggestion.undoable).toHaveLength(1);
+  type('Keep these edits');
+  expect(suggestion.undoable).toHaveLength(0);
+  await save();
+  remove('Names');
+  await save();
+  await act(() =>
+    suggestion.applyMany(
+      [plannedLesson('Cables')],
+      () => undefined,
+      undefined,
+      [later],
+    ),
+  );
+  expect(suggestion.problem).toBe('');
+  expect(lessons().map((au) => au.auName)).toEqual(['intro', 'Cables']);
+});
+
+it('keeps a starter edited while the course was being planned', async () => {
+  const first = lessons()[0];
+  type('Keep this');
+  const title = 'Cables';
+  const draft = {
+    outline: { title, goal: title, slides: [{ title, goal: title }] },
+    slides: [{ title, markdown: '# Cables\n', problems: [] }],
+    isLabMissing: false,
+  };
+  await act(() =>
+    suggestion.applyMany([{ draft, kept: [0] }], () => undefined, first),
+  );
+  await save();
+  expect(lessons().map((lesson) => lesson.auName)).toEqual(['intro', 'Cables']);
+  expect(await reloadedText('intro')).toEqual([['Keep this']]);
 });

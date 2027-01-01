@@ -229,7 +229,7 @@ export default class App {
           defaultId: 0,
           cancelId: 0,
           message: App.pendingLesson
-            ? `Closing will lose the suggested lesson “${App.pendingLesson}” and any unsaved changes.`
+            ? `Closing will lose the ${App.pendingLesson} and any unsaved changes.`
             : 'You have changes that are not saved.',
         });
         // Preventing this event overrides the editor's request to stay.

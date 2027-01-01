@@ -6,18 +6,15 @@ import GlobalStyles from '@mui/material/GlobalStyles';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@mui/utils';
-import type {
-  AssistantApi,
-  AssistantId,
-  AssistantInfo,
-  Lab,
-} from '@rapid-cmi5/cmi5-build-common';
+import type { AssistantApi, AssistantId } from '@rapid-cmi5/cmi5-build-common';
 import { chatLayout, ToolButton } from '@rapid-cmi5/ui';
 import { Plus, X } from 'lucide-react';
-import { blockGuide } from '@rapid-cmi5/cmi5-build-common';
+import { useLessonFlow, type CourseEntry } from './useLessonFlow';
 import { ChatDetails, ChatTurn, problemText } from './ChatTurn';
-import type { ChatEdit, ChatTurn as Turn } from './chatTurns';
+import type { ChatEdit } from './chatTurns';
 import { LessonLabs } from './LessonLabs';
+import { CourseChat } from './CourseChat';
+import { LessonNotices } from './LessonNotices';
 import { LessonPlan } from './LessonPlan';
 import { useLessonRequests, type Lesson } from './useLesson';
 import { MessageBox } from './MessageBox';
@@ -100,7 +97,9 @@ function NothingInstalled({ onLook }: { onLook: () => void }) {
 export interface AssistantChatProps {
   api: AssistantApi;
   lesson?: Lesson;
-  onShowLesson?: (index?: number) => void;
+  onShowLesson?: (index?: number, lessonIndex?: number) => void;
+  courseStart?: CourseEntry;
+  onNewCourse?: (request: string) => void;
   onShowApplied?: (path: string) => void;
   course?: string;
   onLabSettings?: () => void;
@@ -125,6 +124,8 @@ export function AssistantChat({
   api,
   lesson,
   onShowLesson,
+  courseStart,
+  onNewCourse,
   onShowApplied,
   course,
   onLabSettings,
@@ -140,50 +141,75 @@ export function AssistantChat({
     api,
     isOpen,
   );
-  const { turns, ask, stop, clear, question } = useAssistantChat(api, edit);
+  const chat = useAssistantChat(api, edit);
+  const { turns, stop } = chat;
   const { hasSelection, take, giveBack } = useSlideSelection(
     isOpen,
     slide?.mark,
   );
-  const [draft, setDraft] = useState('');
+  const run = lesson?.course;
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const isAtEnd = useRef(true);
 
   const last = turns[turns.length - 1];
   const isWorking = last?.state === 'working';
-  useLessonRequests(lesson, isWorking ? last.answer : undefined);
-  const [request, setRequest] = useState<string>();
-  const [labSearch, searchLabs] = useState<string>();
-  const [labName, pick] = useState<string>();
+  const searches = useLessonRequests(
+    lesson,
+    isWorking ? last.answer : undefined,
+    last?.message.text,
+  );
   const plan = lesson?.plan;
-  const labIndex = plan?.slides.findIndex((s) => s.practice === 'lab') ?? -1;
-  const chooseLab = (name: string, lab?: Lab) => {
-    if (!lesson) return;
-    searchLabs(undefined);
-    setDraft('');
-    lesson
-      .pickLab(lab)
-      .catch(() => lesson.setProblem('Please choose the lab again.'));
-    if (name === 'No lab' && !lab) {
-      setRequest(request + '\nNo lab.');
-      question(name, 'How long should the lesson take?');
-    } else {
-      pick(name);
-      question(
-        name,
-        'What do learners do in this lab? Tell me in your words, or paste its instructions.',
-      );
-    }
-    box.current?.focus();
-  };
-  const count = lesson?.finished.length ?? 0;
+  const {
+    draft,
+    setDraft,
+    conversation,
+    canAsk,
+    begin,
+    chooseLab,
+    findLab,
+    labName,
+    start,
+    write,
+    continueLesson,
+    tryAgain,
+    askOther,
+    restart,
+    labIndex,
+    addSteps,
+    step,
+    labSearch,
+  } = useLessonFlow({
+    chat,
+    lesson,
+    assistant: assistant?.id,
+    course,
+    courseStart,
+    onNewCourse,
+    take,
+    giveBack,
+    choose,
+    focus: () => {
+      isAtEnd.current = true;
+      box.current?.focus();
+    },
+  });
+  const count = run?.stage
+    ? run.items.reduce(
+        (sum, item) =>
+          sum + (item.draft?.slides.filter((s) => s.markdown).length ?? 0),
+        0,
+      )
+    : (lesson?.finished.length ?? 0);
   const next =
     lesson?.draft?.slides.findIndex((slide) => !slide.markdown) ?? -1;
   const changing = lesson?.changing;
   const target = lesson?.target;
-  const activity =
-    plan && lesson?.draft && isWorking
+  const activity = run?.stage
+    ? isWorking
+      ? conversation.activity
+      : undefined
+    : plan && lesson?.draft && isWorking && target !== 'question'
       ? target !== undefined
         ? 'Changing slide ' + (target + 1)
         : next < 0
@@ -194,14 +220,20 @@ export function AssistantChat({
 
   useEffect(() => {
     if (isOpen) box.current?.focus();
-  }, [isOpen, isMissing, changing]);
+  }, [isOpen, isMissing, changing, run?.changing]);
+  useEffect(() => {
+    if (!courseStart || !assistant) return;
+    // The empty slide focuses its editor when the course finishes loading.
+    const frame = requestAnimationFrame(() => box.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [courseStart, assistant]);
   useEffect(() => onWorkingChange?.(isWorking), [isWorking, onWorkingChange]);
 
   // The conversation follows its end, unless the author reads further up.
   useLayoutEffect(() => {
     const element = log.current;
     if (element && isAtEnd.current) element.scrollTop = element.scrollHeight;
-  }, [turns, draft, isOpen, installed, plan, lesson?.draft]);
+  }, [turns, draft, isOpen, installed, plan, lesson?.draft, run?.items]);
 
   // An answer is read aloud once, when it is complete.
   const [announcement, setAnnouncement] = useState('');
@@ -229,12 +261,6 @@ export function AssistantChat({
     setAnnouncement(parts.filter(Boolean).join(' '));
   }, [last, isWorking, count]);
 
-  // The assistant of a new conversation would not know what was said in this one.
-  const isLost =
-    last?.isOver &&
-    (turns.length > 1 || last.problem?.kind === 'connectionLost');
-  const canAsk =
-    assistant && !isWorking && !lesson?.busy && (!isLost || !!plan);
   // Only these failures are about the account, so the other assistant can still answer.
   const isRefused =
     last?.state === 'failed' &&
@@ -243,170 +269,6 @@ export function AssistantChat({
   const other = isRefused
     ? installed?.find(({ id, problem }) => id !== assistant?.id && !problem)
     : undefined;
-
-  const start = (text: string, prompt?: string) => {
-    if (!text.trim() || !canAsk) return;
-    choose(assistant.id);
-    if (labSearch !== undefined) {
-      const match = lesson?.labs.current.find(
-        (l) => l.name.toLowerCase() === text.trim().toLowerCase(),
-      );
-      if (match || /^(no( lab)?|none)$/i.test(text.trim()))
-        chooseLab(match?.name ?? 'No lab', match);
-      else {
-        searchLabs(text.trim());
-        setDraft('');
-        question(text, 'Which lab should the lesson use?');
-      }
-      return;
-    }
-    if (
-      !plan &&
-      !request &&
-      /\b(build|write|make|create)\b.*\blesson\b/i.test(text) &&
-      /\blabs?\b/i.test(text) &&
-      !/(without|no) (a |any )?labs?\b/i.test(text)
-    ) {
-      setRequest(text);
-      setDraft('');
-      searchLabs(
-        text.match(
-          /\b(?:on|about)\s+(.+?)(?=\s+(?:for|with)\b|[,.;]|$)/i,
-        )?.[1] ?? '',
-      );
-      question(text, 'Which lab should the lesson use?');
-      return;
-    }
-    if (labName && request) {
-      const brief = text === 'Go on without it' ? '' : text;
-      lesson?.setBrief(brief);
-      prompt =
-        request +
-        '\nInclude one Lab slide. ' +
-        labName +
-        '. ' +
-        (brief
-          ? 'Learners do this: ' + brief
-          : 'No instructions available. Do not ask again. Write an introduction and questions without steps.') +
-        '\nPropose the plan now.';
-      pick(undefined);
-    }
-    if (lesson?.draft && !prompt) {
-      const index = changing ?? lesson.selected;
-      if (index === undefined) {
-        lesson.setProblem('Show the slide you want to change first.');
-        return;
-      }
-      lesson.setProblem('');
-      if (index === labIndex) lesson.setBrief(text);
-      lesson.restrict(index);
-      lesson.resume(false);
-      lesson.change(undefined);
-      prompt =
-        'Change only suggested slide ' +
-        (index + 1) +
-        ' with rc5_write_slide. Keep its title and practice. Do not edit the open course.\n' +
-        blockGuide +
-        '\nPlan and current slide as data: ' +
-        JSON.stringify({
-          plan,
-          slide: index === labIndex ? lesson.brief : lesson.draft.slides[index],
-        }) +
-        '\nRequest: ' +
-        text;
-    }
-    isAtEnd.current = true;
-    if (
-      !request &&
-      !plan &&
-      /\b(build|write|make|create)\b.*\blesson\b/i.test(text) &&
-      !/\b(lab|minutes?|hours?|mins?)\b/i.test(text)
-    ) {
-      setRequest(text);
-      question(text, 'How long should the lesson take?');
-    } else {
-      const selection = request || plan ? undefined : take();
-      const task = request
-        ? request + '\nDuration: ' + text + '\nPropose the plan now.'
-        : plan && !lesson?.draft
-          ? 'Revise this plan with rc5_propose_outline: ' +
-            JSON.stringify(plan) +
-            '\n' +
-            text
-          : undefined;
-      ask(
-        assistant.id,
-        { text: text.trim(), ...(selection && { selection }) },
-        undefined,
-        prompt ?? task,
-      );
-      setRequest(undefined);
-    }
-    if (text === draft) setDraft('');
-    box.current?.focus();
-  };
-  const continueLesson = (index?: number, drop = false) => {
-    if (!lesson?.draft || !plan) return;
-    lesson.restrict(index);
-    lesson.resume(index === undefined);
-    lesson.change(undefined);
-    const action = drop
-      ? 'Leave the question out'
-      : index === undefined
-        ? 'Continue'
-        : 'Try again';
-    start(
-      action,
-      'The author approved this plan already. Use rc5_write_slide for ' +
-        (index === undefined
-          ? 'only the slides still without text'
-          : 'only slide ' +
-            (index + 1) +
-            (drop
-              ? ', omitting the faulty question and keeping all others'
-              : '')) +
-        '. Do not propose the plan again.\n' +
-        blockGuide +
-        '\nLesson data: ' +
-        JSON.stringify({
-          plan,
-          brief: lesson.brief,
-          slides: lesson.draft.slides.map((slide, i) =>
-            i === labIndex
-              ? { title: slide.title, finished: !!slide.markdown }
-              : slide,
-          ),
-        }),
-    );
-  };
-  const tryAgain = () => {
-    if (!last || !canAsk) return;
-    isAtEnd.current = true;
-    ask(assistant.id, last.message, last.id);
-    box.current?.focus();
-  };
-  /** Asks the same in a new chat, because the other assistant does not know this one. */
-  const askOther = ({ id }: AssistantInfo, { message }: Turn) => {
-    choose(id);
-    isAtEnd.current = true;
-    clear();
-    if (!lesson?.draft) ask(id, message);
-    box.current?.focus();
-  };
-  const restart = () => {
-    // A message that nobody answered goes back to the box.
-    const isAnswered =
-      last?.state === 'finished' || last?.text || last?.suggestion;
-    if (!lesson?.draft && last && (last.state === 'failed' || !isAnswered)) {
-      setDraft([last.message.text, draft].filter(Boolean).join('\n\n'));
-      if (last.message.selection) giveBack();
-    }
-    clear();
-    searchLabs(undefined);
-    pick(undefined);
-    setRequest(undefined);
-    box.current?.focus();
-  };
 
   const starters = slide ? slideStarters : courseStarters;
   const limit = assistant && limits[assistant.id];
@@ -435,8 +297,18 @@ export function AssistantChat({
           isAtEnd.current = scrollHeight - scrollTop - clientHeight < endReach;
         }}
       >
+        {searches.map(({ id, words, respond }) => (
+          <LessonLabs
+            key={id}
+            quiet
+            words={words}
+            onResults={respond}
+            onChoose={() => undefined}
+            onSettings={() => undefined}
+          />
+        ))}
         {isMissing && <NothingInstalled onLook={look} />}
-        {!last && !plan && limit && (
+        {!last && !plan && !run?.stage && limit && (
           <Box sx={chatLayout.start}>
             <Typography component="h3" variant="h3" sx={chatLayout.heading}>
               What should we work on?
@@ -446,15 +318,14 @@ export function AssistantChat({
                 ? 'I can see this slide and the rest of the course.'
                 : 'Open a slide to get suggestions on it.'}
             </Box>
-            <ButtonBase
-              sx={chatLayout.row}
-              onClick={() => {
-                setDraft('Build a lesson on ');
-                box.current?.focus();
-              }}
-            >
+            <ButtonBase sx={chatLayout.row} onClick={() => begin('lesson')}>
               Write a lesson
             </ButtonBase>
+            {run && (
+              <ButtonBase sx={chatLayout.row} onClick={() => begin('course')}>
+                Build a course
+              </ButtonBase>
+            )}
             {starters.map((text) => (
               <ButtonBase
                 key={text}
@@ -478,13 +349,16 @@ export function AssistantChat({
             {...(turn === last && {
               onAskAgain: canAsk ? () => start(askAgainText) : undefined,
               onTryAgain:
-                canAsk && !lesson?.draft && turn.state === 'failed'
+                canAsk &&
+                !lesson?.draft &&
+                (!run?.stage || run.stage === 'plan' || run.settled) &&
+                turn.state === 'failed'
                   ? tryAgain
                   : undefined,
               onNewChat: restart,
               other: other && {
                 name: other.name,
-                onAsk: () => askOther(other, turn),
+                onAsk: () => askOther(other.id),
               },
             })}
           />
@@ -494,37 +368,34 @@ export function AssistantChat({
             {lesson.problem}
           </Box>
         )}
-        {lesson &&
-          (lesson.draft || lesson.applied) &&
-          (lesson.draft ? lesson.kept : (lesson.previous?.kept ?? [])).map(
-            (i, position) => {
-              const quote = (
-                lesson.draft ? lesson.reviews : lesson.previous?.reviews
-              )?.[i]?.verify;
-              if (!quote) return null;
-              const path = lesson.draft
-                ? undefined
-                : lesson.applied?.slides[position]?.filepath;
-              return (
-                <Box key={i} sx={chatLayout.answer}>
-                  I couldn’t confirm “{quote.replace(/\.$/, '')}”. Please check{' '}
-                  <ButtonBase
-                    sx={chatLayout.slideLink}
-                    onClick={() =>
-                      path ? onShowApplied?.(path) : onShowLesson?.(i)
-                    }
-                  >
-                    slide {(path ? position : i) + 1}
-                  </ButtonBase>
-                  .
-                </Box>
-              );
-            },
-          )}
-        {lesson?.applied && !plan && (
+        {run?.stage && (
+          <CourseChat
+            run={run}
+            conversation={conversation}
+            busy={!!lesson?.busy}
+            working={isWorking}
+            showApplied={onShowApplied}
+            onShow={(i, l) => onShowLesson?.(i, l)}
+            onSettings={() => onLabSettings?.()}
+          />
+        )}
+        {lesson && !run?.stage && (lesson.draft || lesson.applied) && (
+          <LessonNotices
+            plan={lesson.draft ? lesson.plan : undefined}
+            reviews={lesson.draft ? lesson.reviews : lesson.previous?.reviews}
+            kept={lesson.draft ? lesson.kept : (lesson.previous?.kept ?? [])}
+            omitted={lesson.omitted}
+            applied={lesson.draft ? undefined : lesson.applied}
+            show={(index) => onShowLesson?.(index)}
+            showApplied={onShowApplied}
+          />
+        )}
+        {(lesson?.applied || lesson?.declined) && !plan && !run?.stage && (
           <Box data-settled sx={chatLayout.suggestion}>
-            <span>{lesson.applied.auName}</span>
-            <span>Applied</span>
+            <span>
+              {lesson.applied?.auName ?? lesson.previous?.draft.outline.title}
+            </span>
+            <span>{lesson.declined ? 'Declined' : 'Applied'}</span>
             <Button
               size="small"
               disabled={lesson.busy || isWorking}
@@ -564,7 +435,7 @@ export function AssistantChat({
                   Continue
                 </Button>
                 {!count && (
-                  <Button size="small" onClick={lesson.close}>
+                  <Button size="small" onClick={lesson.decline}>
                     Decline
                   </Button>
                 )}
@@ -616,7 +487,7 @@ export function AssistantChat({
                   <Button
                     size="small"
                     disabled={lesson.busy}
-                    onClick={lesson.close}
+                    onClick={lesson.decline}
                   >
                     Decline
                   </Button>
@@ -625,24 +496,6 @@ export function AssistantChat({
                   Show
                 </Button>
               </Box>
-            )}
-            {lesson.omitted.map((index) =>
-              lesson.kept.map((i) => {
-                if (plan.slides[i].practice !== 'quiz') return null;
-                const about = lesson.reviews[i]?.about;
-                const q = about?.indexOf(index + 1);
-                if (q === -1) return null;
-                return (
-                  <Box key={index + '-' + i} sx={chatLayout.hint}>
-                    “{plan.slides[index].title}” is left out.{' '}
-                    {q === undefined
-                      ? 'Check whether the quiz still asks about it.'
-                      : 'Question ' +
-                        (q + 1) +
-                        ' in the quiz still asks about it.'}
-                  </Box>
-                );
-              }),
             )}
           </>
         )}
@@ -656,10 +509,10 @@ export function AssistantChat({
             }}
           />
         )}
-        {labName && (
+        {step === 'brief' && (
           <ButtonBase
             sx={chatLayout.row}
-            onClick={() => start('Go on without it')}
+            onClick={() => start('Go on without it', true)}
           >
             Go on without it
           </ButtonBase>
@@ -679,19 +532,10 @@ export function AssistantChat({
             <Box sx={chatLayout.answer}>
               Slide {labIndex + 1} has no steps for the lab, because I don’t
               know what learners do in it.{' '}
-              <ButtonBase
-                onClick={() => {
-                  lesson.change(labIndex);
-                  box.current?.focus();
-                }}
-              >
-                Add the steps
-              </ButtonBase>
+              <ButtonBase onClick={addSteps}>Add the steps</ButtonBase>
             </Box>
           )}
-        {request &&
-          labSearch === undefined &&
-          !labName &&
+        {step === 'length' &&
           ['About 20 minutes', 'About 40 minutes', 'You decide'].map(
             (choice) => (
               <ButtonBase
@@ -703,20 +547,18 @@ export function AssistantChat({
               </ButtonBase>
             ),
           )}
-        {lesson && plan && !lesson.draft && canAsk && (
-          <LessonPlan
-            plan={plan}
-            onEdit={lesson.setPlan}
-            onWrite={() => {
-              const result = lesson.approve(plan);
-              if (result.isError) return question('Write it', result.text);
-              start(
-                'Write it',
-                'The author approves this exact plan. It is already in the editor. Write every slide now with rc5_write_slide, without proposing again.\n' +
-                  JSON.stringify(plan),
-              );
-            }}
-          />
+        {lesson &&
+          plan &&
+          !lesson.draft &&
+          canAsk &&
+          labIndex >= 0 &&
+          !step && (
+            <ButtonBase sx={chatLayout.row} onClick={findLab}>
+              Lab · {labName ?? 'Choose a lab'}
+            </ButtonBase>
+          )}
+        {lesson && plan && !lesson.draft && canAsk && !step && (
+          <LessonPlan plan={plan} onEdit={lesson.setPlan} onWrite={write} />
         )}
       </Box>
       <Box role="status" sx={visuallyHidden}>
@@ -735,19 +577,20 @@ export function AssistantChat({
           }}
           isWorking={isWorking}
           placeholder={
-            changing !== undefined
-              ? 'What should change on slide ' + (changing + 1) + '?'
-              : labName
-                ? 'Type or paste what learners do'
-                : request
-                  ? 'Or type your answer'
-                  : plan && !lesson?.draft
-                    ? 'Or say what should change'
-                    : undefined
+            run?.changing
+              ? 'What should change on slide ' + (run.changing.slide + 1) + '?'
+              : changing !== undefined
+                ? 'What should change on slide ' + (changing + 1) + '?'
+                : step === 'brief'
+                  ? 'Type or paste what learners do'
+                  : step === 'length' || step === 'search'
+                    ? 'Or type your answer'
+                    : plan && !lesson?.draft
+                      ? 'Or say what should change'
+                      : undefined
           }
           context={
-            (request || plan || draft.startsWith('Build a lesson on ')) &&
-            course
+            (step || plan || run?.stage || courseStart) && course
               ? course
               : !slide
                 ? 'This course'
@@ -761,7 +604,7 @@ export function AssistantChat({
           onChoose={(id) => {
             if (id === assistant?.id) return;
             choose(id);
-            restart();
+            if (last) restart();
           }}
           menuNote={[last && 'Another assistant starts a new chat.', limit]
             .filter(Boolean)

@@ -412,6 +412,7 @@ onLinux('the chat', () => {
             'rc5_get_directive_format',
             'rc5_propose_outline',
             'rc5_write_slide',
+            'rc5_find_lab',
           ],
           tools: {
             rc5_update_current_slide: { approval_mode: 'approve' },
@@ -442,6 +443,7 @@ onLinux('the chat', () => {
     expect(after('--permission-mode')).toBe('dontAsk');
     expect(after('--permission-prompts')).toBe('none');
     expect(after('--allowedTools').split(',').sort()).toEqual([
+      'mcp__rapidcmi5__rc5_find_lab',
       'mcp__rapidcmi5__rc5_get_directive_format',
       'mcp__rapidcmi5__rc5_get_outline',
       'mcp__rapidcmi5__rc5_propose_outline',

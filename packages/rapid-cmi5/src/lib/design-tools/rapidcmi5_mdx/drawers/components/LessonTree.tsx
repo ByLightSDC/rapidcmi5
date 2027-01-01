@@ -338,7 +338,9 @@ function LessonTree({
   }, [courseData]);
 
   const expandedIds = () =>
-    expandedLessons.current ?? treeData[0]?.children ?? [];
+    (expandedLessons.current ?? treeData[0]?.children ?? []).filter((id) =>
+      treeData.some((node) => node.id === id),
+    );
 
   // The lesson of a slide that opens is unfolded, and the author can fold it again.
   const openLesson = getLessonId(currentBlockIndex, currentAuIndex);
@@ -556,7 +558,11 @@ function LessonTree({
             <div className="directory">
               <TreeView
                 key={move.revision + '/' + (suggested?.appliedPath ?? '')}
-                focusedId={move.id || undefined}
+                focusedId={
+                  treeData.some((node) => node.id === move.id)
+                    ? move.id
+                    : undefined
+                }
                 data={treeData}
                 aria-label="directory tree"
                 data-testid="course-tree"
