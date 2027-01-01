@@ -72,12 +72,17 @@ a:where(:visited) {
   margin-inline: var(--rc-prose-gutter);
 }
 
-/* Picture percentages use the text column even when the block spans the page. */
+/* A mixed paragraph already gives its picture the width of the text column. */
 .slide-body:not([data-course-width])
   .mdxeditor-root-contenteditable
   > div
   > [contenteditable]
-  > p
+  > p:has(> [data-lexical-text], > a):has([data-editor-block-type='image']),
+.slide-body:not([data-course-width])
+  .mdxeditor-root-contenteditable
+  > div
+  > [contenteditable]
+  > p:not(:has(> [data-lexical-text], > a))
   > [data-lexical-decorator]:has(
     [data-editor-block-type='image'][data-block-override]
   ),

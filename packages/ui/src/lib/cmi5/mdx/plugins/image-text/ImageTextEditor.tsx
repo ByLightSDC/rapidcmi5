@@ -1,3 +1,4 @@
+import { useImageLayer } from '../shared/useImageLayer';
 import { formLayout } from '../../../../styles/theme/forms';
 import {
   DirectiveEditorProps,
@@ -44,7 +45,6 @@ export const ImageTextEditor: React.FC<
   DirectiveEditorProps<ImageTextDirectiveNode>
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const [editor] = useLexicalComposerContext();
-  const [portalTarget, setPortalTarget] = useState<any>(null);
   const [isHovered, setIsHovered] = useState(false);
   const updateMdastNode = useMdastNodeUpdater();
   const muiTheme = useTheme();
@@ -200,15 +200,6 @@ export const ImageTextEditor: React.FC<
    * UE parses starting position
    */
   useEffect(() => {
-    // get portal layer to draw text into
-    const interval = setInterval(() => {
-      const el = slideElement(parentEditor, `image-labels-${imageId}`);
-      if (el) {
-        setPortalTarget(el);
-        clearInterval(interval);
-      }
-    }, 50);
-
     // set default current position based on mdast attributes x & y
     const xyPos = [0, 0];
     try {
@@ -224,12 +215,11 @@ export const ImageTextEditor: React.FC<
     setCurrentPosition(xyPos);
 
     return () => {
-      clearInterval(interval);
       window.removeEventListener('mousemove', handleMouseMove);
     };
   }, []);
 
-  // Get the target DOM node
+  const portalTarget = useImageLayer(parentEditor, imageId);
   if (portalTarget) {
     return createPortal(
       <>
@@ -247,6 +237,11 @@ export const ImageTextEditor: React.FC<
             top: currentPosition[1],
             display: 'flex',
             alignItems: 'flex-start',
+            '& [aria-label="Image text overlay"], & [aria-label="Image text overlay"] p':
+              {
+                overflowWrap: 'normal',
+                wordBreak: 'normal',
+              },
           }}
         >
           <Stack
@@ -257,7 +252,7 @@ export const ImageTextEditor: React.FC<
             }}
           >
             {!readOnly && !isPlayback && isHovered && (
-              <IconButton onMouseDown={handleMouseDown}>
+              <IconButton aria-label="Move text" onMouseDown={handleMouseDown}>
                 <GripVertical
                   aria-hidden
                   size={controlSizes.icon}

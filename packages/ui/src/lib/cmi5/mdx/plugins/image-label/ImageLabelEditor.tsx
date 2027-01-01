@@ -1,3 +1,4 @@
+import { useImageLayer } from '../shared/useImageLayer';
 import {
   DirectiveEditorProps,
   readOnly$,
@@ -56,7 +57,6 @@ export const ImageLabelEditor: React.FC<
   const [placement, setPlacement] = useState<PopperPlacementType>();
   const [maxHeight, setMaxHeight] = useState<number>(999);
   const [maxWidth, setMaxWidth] = useState<number>(999);
-  const [portalTarget, setPortalTarget] = useState<any>(null);
 
   const [isHovered, setIsHovered] = useState(false);
   const themedDividerColor = useSelector(dividerColor);
@@ -106,6 +106,7 @@ export const ImageLabelEditor: React.FC<
   const titleAlert = titleField.error && (
     <Alert severity="error">{titleField.error}</Alert>
   );
+  const portalTarget = useImageLayer(parentEditor, imageId);
   const transientId = lexicalNode.getKey();
   const isOpen = openLabels.get(imageId) === transientId;
 
@@ -253,22 +254,6 @@ export const ImageLabelEditor: React.FC<
     return () => window.removeEventListener('keydown', handleEscape, true);
   }, [isOpen, portalTarget]);
 
-  /**
-   * Find container div in ImageEditor to portal labels into
-   * Retrieved with imageId
-   */
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const el = slideElement(parentEditor, `image-labels-${imageId}`);
-      if (el) {
-        setPortalTarget(el);
-        clearInterval(interval);
-      }
-    }, 50);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Get the target DOM node
   if (portalTarget) {
     return createPortal(
       <>
