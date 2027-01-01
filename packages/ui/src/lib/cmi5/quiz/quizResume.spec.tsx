@@ -287,6 +287,8 @@ describe('a quiz that is opened again partway through', () => {
     await learner.launch();
     type('Como');
     next();
+    type('12abc');
+    expect(screen.getByText('Enter a number only.')).toBeTruthy();
     type('0');
     expect(canSubmit()).toBe(true);
     type('');

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Stack, TextField, Typography } from '@mui/material';
 
-import { QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
+import { QuizQuestion, QuestionResponse } from '@rapid-cmi5/cmi5-build-common';
 
 function FreeResponse({
   question,
@@ -49,6 +49,11 @@ function FreeResponse({
             inputLabel: { shrink: true }, // always put label above box even if empty
             htmlInput: { 'aria-label': 'Your answer' },
           }}
+          helperText={
+            question.type === QuestionResponse.Number
+              ? 'Enter a number only.'
+              : undefined
+          }
           autoComplete="off"
           type="text"
           fullWidth={true}
