@@ -9,6 +9,7 @@ import { CourseReadLock } from '../editors/CourseReadLock';
 import { GitContext } from '../../../state/session/GitContext';
 
 import LessonTree, { type LessonExpansion } from './components/LessonTree';
+import { SavedLine } from './components/SavedLine';
 import { ErrorBoundary } from '../editors/ErrorBoundary';
 import {
   courseClosedMessage,
@@ -41,6 +42,9 @@ export const LessonDrawer = ({
   const store = useStore<RootState>();
   const { promptCreateLesson, promptCreateCourse } = useRC5Prompts();
   const loading = useSelector(isCourseLoading);
+  const openCoursePath = useSelector(
+    (state: RootState) => state.courseBuilder.courseSource?.basePath,
+  );
   const shown =
     currentCourse?.basePath && courseData?.courseTitle && !hiddenMessage;
   const empty =
@@ -48,6 +52,8 @@ export const LessonDrawer = ({
     Array.isArray(courseData.blocks) &&
     courseData.blocks.length > 0 &&
     courseData.blocks.every((block) => block?.aus?.length === 0);
+  // The project can already have another course selected than the open one.
+  const isOpenCourse = shown && openCoursePath === currentCourse.basePath;
   const onCreateCourse = () => {
     if (!saveSlide(true)) return;
     promptCreateCourse();
@@ -56,7 +62,6 @@ export const LessonDrawer = ({
   const onCreateLesson = () => {
     if (hiddenMessage || !currentCourse?.basePath) return;
     if (!saveSlide()) return;
-    // The project can already have another course selected than the open one.
     const { courseSource } = store.getState().courseBuilder;
     if (!courseSource) {
       debugLogError('No course is open');
@@ -144,6 +149,7 @@ export const LessonDrawer = ({
               {lessonHint}
             </Typography>
           )}
+          {isOpenCourse && <SavedLine />}
         </div>
       )}
     </div>

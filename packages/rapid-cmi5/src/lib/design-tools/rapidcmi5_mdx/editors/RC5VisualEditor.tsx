@@ -95,10 +95,7 @@ import {
   areAnimationsEqual,
   differsOnlyInTargetKeys,
 } from '../plugins/animation';
-import {
-  PendingSlideEdit,
-  useDebouncedDirtyFlag,
-} from './useDebouncedDirtyFlag';
+import { useDebouncedDirtyFlag } from './useDebouncedDirtyFlag';
 import { useSlideCursor } from './useSlideCursor';
 
 import { imagePlugin } from '../plugins/image';
@@ -221,7 +218,6 @@ function SlideEditor() {
   //WARNING NOT SURE WHY THIS WORKS-------------------------------------------------------
 
   const {
-    pendingEdit,
     schedule: scheduleDirtyFlag,
     flush: markPendingEdit,
     cancel: cancelPendingEdit,
@@ -1080,28 +1076,23 @@ function SlideEditor() {
         >
           <CourseReadLock>
             <OpenDialogsContext.Provider value={openDialogsRef}>
-              <PendingSlideEdit.Provider value={pendingEdit}>
-                <FieldEditContext.Provider value={scheduleDirtyFlag}>
-                  <MDXEditor
-                    iconComponentFor={(name) =>
-                      name === 'arrow_drop_down' ? (
-                        <ChevronDown
-                          size={editorBar.blockChevron}
-                          aria-hidden
-                        />
-                      ) : (
-                        defaultSvgIcons[name]
-                      )
-                    }
-                    className={mdxTheme}
-                    onChange={onChange}
-                    ref={ref}
-                    markdown={''}
-                    plugins={thePlugins}
-                    onError={onErrorHelper}
-                  />
-                </FieldEditContext.Provider>
-              </PendingSlideEdit.Provider>
+              <FieldEditContext.Provider value={scheduleDirtyFlag}>
+                <MDXEditor
+                  iconComponentFor={(name) =>
+                    name === 'arrow_drop_down' ? (
+                      <ChevronDown size={editorBar.blockChevron} aria-hidden />
+                    ) : (
+                      defaultSvgIcons[name]
+                    )
+                  }
+                  className={mdxTheme}
+                  onChange={onChange}
+                  ref={ref}
+                  markdown={''}
+                  plugins={thePlugins}
+                  onError={onErrorHelper}
+                />
+              </FieldEditContext.Provider>
             </OpenDialogsContext.Provider>
           </CourseReadLock>
         </CoursePresentationProvider>

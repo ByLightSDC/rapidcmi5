@@ -97,6 +97,8 @@ export type CourseBuilderState = {
   isSaveRefused?: boolean;
   savingCourse?: boolean;
   lastSaveFailed?: boolean;
+  /** When the open course was last written, since it was read. */
+  savedAt?: number;
   // The folders of the lessons that are not in the course file yet
   newLessons?: string[];
   courseData: CourseData;
@@ -410,6 +412,11 @@ export const courseBuilderSlice = createSlice({
     },
     setLastSaveFailed: (state, action: PayloadAction<boolean>) => {
       state.lastSaveFailed = action.payload;
+    },
+    /** Notes that the files hold the course now. Some can still be left to stage. */
+    noteCourseWritten: (state, action: PayloadAction<number>) => {
+      state.savedAt = action.payload;
+      if (!isStagePending(state)) state.lastSaveFailed = false;
     },
     setSavingCourse: (state, action: PayloadAction<boolean>) => {
       state.savingCourse = action.payload;
@@ -941,6 +948,7 @@ function replaceCourse(
   state.courseData = courseData;
   state.courseSource = source;
   state.lastSaveFailed = undefined;
+  state.savedAt = undefined;
   state.closedMessage = undefined;
   state.unsafeToSaveMessage = undefined;
   state.newLessons = [];
@@ -953,6 +961,12 @@ function replaceCourse(
   state.pendingMove = undefined;
   state.isSaveRefused = undefined;
 }
+
+const isStagePending = (state: CourseBuilderState) =>
+  Boolean(
+    state.filesLeftToStage?.length ||
+      Object.keys(state.savedSlides ?? {}).length,
+  );
 
 /** Tells whether a save lists this file, or a folder that it is in. */
 export const isListed = (files: string[], path: string) =>
@@ -1078,6 +1092,7 @@ export const {
   setOpeningSlide,
   setSlideCursor,
   setLastSaveFailed,
+  noteCourseWritten,
   setSavingCourse,
   resetCourseOperations,
   recordSaveProgress,
@@ -1135,14 +1150,13 @@ export const hasUnfinishedSave = (state: RootState) =>
   state.courseBuilder.unstagedSavedFiles.length > 0;
 export const lastSaveFailed = (state: RootState) =>
   Boolean(state.courseBuilder.lastSaveFailed);
+/** When the open course was last written, or undefined before the first save. */
+export const courseSavedAt = (state: RootState) => state.courseBuilder.savedAt;
 export const isSavingCourse = (state: RootState) =>
   Boolean(state.courseBuilder.savingCourse);
 /** Files that the next save has to stage with its own. */
 export const hasPendingStage = ({ courseBuilder }: RootState) =>
-  Boolean(
-    courseBuilder.filesLeftToStage?.length ||
-      Object.keys(courseBuilder.savedSlides ?? {}).length,
-  );
+  isStagePending(courseBuilder);
 export const filesLeftToStage = (state: RootState) =>
   state.courseBuilder.filesLeftToStage;
 /** Tells whether the changes of a refused save are only in this tab. */

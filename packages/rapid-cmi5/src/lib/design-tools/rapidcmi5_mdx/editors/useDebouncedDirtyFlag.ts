@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useStore } from 'react-redux';
 import {
   CourseBuilderState,
@@ -21,9 +13,10 @@ import { RootState } from '../../../state/store/store';
 const dirtyDelay = 1000;
 
 /**
- * Tells whether an edit still waits for its mark. It stands outside of the
- * state of the editor, because drawing the whole editor again during an edit
- * can load a block anew, and that removes the steps that Redo needs.
+ * Tells whether an edit still waits, for its mark or in its field. It stands
+ * outside of the state of the editor, because drawing the whole editor again
+ * during an edit can load a block anew, and that removes the steps that Redo
+ * needs. The page has one slide editor, and the outline beside it reads this.
  */
 class PendingEdit {
   private isPending = false;
@@ -45,12 +38,23 @@ class PendingEdit {
   };
 }
 
-export const PendingSlideEdit = createContext(new PendingEdit());
+const pendingEdit = new PendingEdit();
+const fieldEdit = new PendingEdit();
 
 /** Save can follow the first edit while the course still waits for its mark. */
-export function useIsSlideEditPending() {
-  const { subscribe, get } = useContext(PendingSlideEdit);
-  return useSyncExternalStore(subscribe, get);
+export const useIsSlideEditPending = () =>
+  useSyncExternalStore(pendingEdit.subscribe, pendingEdit.get);
+
+/** Whether an open field has a change that the slide does not hold. */
+export const useIsFieldEditPending = () =>
+  useSyncExternalStore(fieldEdit.subscribe, fieldEdit.get);
+
+/** Passes on whether a field of the slide editor has such a change. */
+export function useNoteFieldEdit(isPending: boolean) {
+  useEffect(() => {
+    fieldEdit.set(isPending);
+    return () => fieldEdit.set(false);
+  }, [isPending]);
 }
 
 /**
@@ -63,7 +67,6 @@ export function useIsSlideEditPending() {
  */
 export function useDebouncedDirtyFlag() {
   const store = useStore<RootState>();
-  const [pendingEdit] = useState(() => new PendingEdit());
   const pending = useRef<{
     stopAsking: () => void;
     timer: ReturnType<typeof setTimeout>;
@@ -77,7 +80,7 @@ export function useDebouncedDirtyFlag() {
     pending.current?.stopAsking();
     pending.current = undefined;
     pendingEdit.set(false);
-  }, [pendingEdit]);
+  }, []);
 
   const flush = useCallback(() => {
     if (!pending.current) return;
@@ -104,7 +107,7 @@ export function useDebouncedDirtyFlag() {
       slidePath: openSlidePath(state),
     };
     pendingEdit.set(true);
-  }, [flush, pendingEdit, store]);
+  }, [flush, store]);
 
   useEffect(() => flush, [flush]);
   useEffect(
@@ -120,5 +123,5 @@ export function useDebouncedDirtyFlag() {
     [cancel, store],
   );
 
-  return { schedule, flush, cancel, pendingEdit };
+  return { schedule, flush, cancel };
 }

@@ -12,27 +12,19 @@ import {
 } from '@rapid-cmi5/ui';
 import { GitContext } from '../../../../state/session/GitContext';
 import {
-  isDisplayDirty,
   isSavingCourse,
   lastSaveFailed,
-  hasPendingStage,
-  isFirstSaveNeeded,
 } from '../../../../state/store/courseBuilderReducer';
 import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import { RC5Context } from '../../../../state/course/RC5Context';
-import { useIsSlideEditPending } from '../../editors/useDebouncedDirtyFlag';
+import { useHasChangesToSave } from '../../editors/useHasChangesToSave';
 import { useSaveShortcut } from '../../editors/useSaveShortcut';
 
 function useSaveSlide(editor?: LexicalEditor) {
   const { isGitLoaded } = useContext(GitContext);
-  const isDirty = useSelector(isDisplayDirty);
-  const needsFirstSave = useSelector(isFirstSaveNeeded);
-  const pending = useIsSlideEditPending();
   const saving = useSelector(isSavingCourse);
-  const retry = useSelector(hasPendingStage);
   const failed = useSelector(lastSaveFailed);
-  const canSave =
-    !saving && (pending || isDirty || needsFirstSave || retry || failed);
+  const canSave = useHasChangesToSave() && !saving;
   const { promptSaveCourseFile } = useRC5Prompts();
   const { saveSlide } = useContext(RC5Context);
   const notify = useToaster();
