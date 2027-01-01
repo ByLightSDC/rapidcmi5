@@ -112,9 +112,28 @@ jobs:
           done
           exit $status
 
+  # The unit tests of the editor take longer than those of all other projects together,
+  # so Jest splits them by file across runners of their own.
   test:
-    name: Test
+    name: Test (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      # Every part runs to the end, so one red part does not hide the others.
+      fail-fast: false
+      matrix:
+        include:
+          - part: editor 1 of 3
+            key: editor-1
+            select: --exclude='*,!rapid-cmi5-editor' --shard=1/3
+          - part: editor 2 of 3
+            key: editor-2
+            select: --exclude='*,!rapid-cmi5-editor' --shard=2/3
+          - part: editor 3 of 3
+            key: editor-3
+            select: --exclude='*,!rapid-cmi5-editor' --shard=3/3
+          - part: all other projects
+            key: others
+            select: --exclude=rapid-cmi5-editor
     steps:
       - uses: actions/checkout@v4
         with:
@@ -150,19 +169,19 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .nx/cache
-          key: nx-test-${{ runner.os }}-${{ github.sha }}
+          key: nx-test-${{ matrix.key }}-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
-            nx-test-${{ runner.os }}-
+            nx-test-${{ matrix.key }}-${{ runner.os }}-
 
       - name: Test (affected)
         id: test-affected
         if: github.event_name == 'pull_request'
-        run: npx nx affected --target=test --base=origin/${{ github.base_ref }} --head=HEAD --parallel=3 --coverage
+        run: npx nx affected --target=test --base=origin/${{ github.base_ref }} --head=HEAD --parallel=3 ${{ matrix.select }}
 
       - name: Test (all)
         id: test-all
         if: github.event_name != 'pull_request'
-        run: npx nx run-many --target=test --all --parallel=3 --coverage
+        run: npx nx run-many --target=test --all --parallel=3 ${{ matrix.select }}
 
       - name: Name the failed tests
         if: failure() && (steps.test-affected.outcome == 'failure' || steps.test-all.outcome == 'failure')
