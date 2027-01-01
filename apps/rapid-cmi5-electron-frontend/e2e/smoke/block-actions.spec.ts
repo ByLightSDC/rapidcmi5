@@ -269,7 +269,7 @@ test('the grip keeps the stored identifiers of activities and downloads unique',
   for (const [name, source] of [
     ['Capture the flag', quiz.replace(':::quiz', ':::ctf')],
     ['Lab', lab('scenario')],
-    ['Consoles', lab('consoles')],
+    ['Lab', lab('consoles')],
     ['Download', download],
     ['Tabs', '::::tabs{#lakes}\n:::tabContent{title="Map"}\nRead\n:::\n::::'],
   ]) {
