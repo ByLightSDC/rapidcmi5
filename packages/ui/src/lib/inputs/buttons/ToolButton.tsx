@@ -25,7 +25,8 @@ type ToolButtonProps = Action &
   Omit<IconButtonProps, 'size' | 'children' | 'sx'> & {
     Icon: Icon;
     compact?: boolean;
-    variant?: 'outline' | 'header';
+    /** A round button is filled, for the one main action of a small area. */
+    variant?: 'outline' | 'header' | 'round';
     busy?: boolean;
     badge?: ReactNode;
     swatch?: string;
@@ -49,6 +50,21 @@ const interaction = {
     outlineOffset: productTokens.focusWidth,
   },
   '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+} as const;
+
+const filled = {
+  borderRadius: '50%',
+  color: 'var(--rc-action-text)',
+  backgroundColor: 'var(--rc-action)',
+  '&:hover': {
+    color: 'var(--rc-action-text)',
+    backgroundColor: 'var(--rc-action-hover)',
+  },
+  '&[aria-disabled="true"]': {
+    color: 'var(--rc-action-text)',
+    backgroundColor: 'var(--rc-action)',
+    opacity: size.disabledOpacity,
+  },
 } as const;
 
 // A click can move the button before the pointer sends a leave event.
@@ -104,7 +120,8 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
   ) {
     const inactive = disabled || busy;
     const outline = variant === 'outline';
-    const target = compact && !outline ? size.compact : size.target;
+    const round = variant === 'round';
+    const target = (compact && !outline) || round ? size.compact : size.target;
     const button = (
       <IconButton
         {...props}
@@ -141,11 +158,12 @@ export const ToolButton = forwardRef<HTMLButtonElement, ToolButtonProps>(
             color: 'var(--rc-inactive)',
             cursor: busy ? 'progress' : 'default',
           },
+          ...(round && filled),
         }}
       >
         <Icon
           size={
-            compact || outline
+            compact || outline || round
               ? size.smallIcon
               : variant === 'header'
                 ? size.headerIcon

@@ -1,5 +1,6 @@
 import { type ComponentType } from 'react';
 import { styled } from '@mui/material/styles';
+import { Check } from 'lucide-react';
 import { menuLayout as layout } from '../styles/theme/workspace';
 
 export interface MenuAction {
@@ -10,6 +11,8 @@ export interface MenuAction {
   detail?: string;
   disabledReason?: string;
   danger?: boolean;
+  /** Whether this is the chosen one of a group that allows one choice. */
+  checked?: boolean;
   onSelect: () => void;
 }
 
@@ -32,6 +35,10 @@ export const menuRow = {
   whiteSpace: 'normal',
   overflowWrap: 'anywhere',
   '& > svg': { flexShrink: 0 },
+  '& > * ~ svg:last-child': {
+    marginInlineStart: 'auto',
+    color: 'var(--rc-link)',
+  },
   '&:hover, &.Mui-focusVisible, &[data-active=true]': {
     backgroundColor: 'var(--rc-tint)',
   },
@@ -68,7 +75,7 @@ export function MenuContent({
   item: Omit<MenuAction, 'onSelect'>;
   reasonId: string;
 }) {
-  const { Icon, label, disabledReason, detail, shortcut } = item;
+  const { Icon, label, disabledReason, detail, shortcut, checked } = item;
   return (
     <>
       {Icon && <Icon size={layout.icon} aria-hidden="true" />}
@@ -79,6 +86,7 @@ export function MenuContent({
         )}
       </span>
       {shortcut && <Detail aria-hidden="true">{shortcut}</Detail>}
+      {checked && <Check size={layout.icon} aria-hidden="true" />}
     </>
   );
 }
