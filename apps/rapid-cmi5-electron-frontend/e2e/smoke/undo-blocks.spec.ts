@@ -728,3 +728,15 @@ test('the keys for Undo leave the slide alone while the editor is locked', async
   await page.keyboard.press('Control+z');
   await expect.poll(() => slideText(page)).toBe(slide(tip('Deep')));
 });
+
+test('opening a tab with a table leaves no undo step', async ({ page }) => {
+  await openSlide(
+    page,
+    'Intro\n\n' + tabs('| Lake |\n| --- |\n| Como |') + '\n\nOutro',
+  );
+  await expect(editor(page).getByText('Como')).toBeVisible();
+  await expect(button(page, 'Undo')).toBeDisabled();
+  await editor(page).getByText('Outro').click();
+  await page.keyboard.press('Control+z');
+  await expect(button(page, 'Save Files')).toBeDisabled();
+});

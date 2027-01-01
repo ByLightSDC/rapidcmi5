@@ -6,6 +6,14 @@ import { LexicalNestedComposer } from '@lexical/react/LexicalNestedComposer';
 import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import * as RadixPopover from '@radix-ui/react-popover';
 import {
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  BetweenVerticalStart,
+  BetweenVerticalEnd,
+  BetweenHorizontalStart,
+  BetweenHorizontalEnd,
+  Trash2,
   GripVertical,
   GripHorizontal,
   Palette,
@@ -13,13 +21,14 @@ import {
   Columns2,
   Rows2,
 } from 'lucide-react';
+import { EditorIcon } from '../../../../styles/theme/EditorIcon';
 import { controlSizes } from '../../../../styles/theme/controls';
 import { blockLayout } from '../../../../styles/theme/blocks';
 import {
   tableDefaults,
   tableHeaderLayout,
 } from '../../../../styles/theme/tables';
-import { Box, Divider, Stack } from '@mui/material';
+import { Box, Divider, Stack, IconButton } from '@mui/material';
 import { createPortal } from 'react-dom';
 import { BlockHeader } from '../../components/BlockHeader';
 import { BlockPropertiesContext } from '../../components/BlockProperties';
@@ -122,7 +131,6 @@ import {
   editorRootElementRef$,
   exportLexicalTreeToMdast,
   exportVisitors$,
-  iconComponentFor$,
   importMdastTreeToLexical,
   importVisitors$,
   isPartOftheEditorUI,
@@ -416,10 +424,11 @@ export const TableEditor: React.FC<TableEditorProps> = ({
     lexicalTable.focusEmitter.subscribe(setActiveCellWithBoundaries);
   }, [lexicalTable, setActiveCellWithBoundaries]);
 
-  // A block takes over the HTML of a table when the table first appears in it. A
-  // table that was read from that HTML is there already.
+  // A section keeps the original Markdown until an edit. Sending a table through
+  // the section on mount would turn its conversion to HTML into an Undo step.
   React.useEffect(() => {
-    if (!mdastNode.data?.isStoredHtml) passToSlide(parentEditor);
+    if (!mdastNode.data?.isStoredHtml && !isSection(parentEditor))
+      passToSlide(parentEditor);
   }, []);
 
   // Undo and Redo bring back one editor at a time, either a field or what is
@@ -1495,10 +1504,7 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
   colCount,
   setActiveCellWithBoundaries,
 }) => {
-  const [editorRootElementRef, iconComponentFor] = useCellValues(
-    editorRootElementRef$,
-    iconComponentFor$,
-  );
+  const [editorRootElementRef] = useCellValues(editorRootElementRef$);
 
   const insertColumnAt = React.useCallback(
     (colIndex: number) => {
@@ -1561,49 +1567,91 @@ const ColumnEditor: React.FC<ColumnEditorProps> = ({
               aria-label={t('table.textAlignment', 'Text alignment')}
             >
               <RadixToolbar.ToggleItem
+                asChild
                 value="left"
                 title={t('table.alignLeft', 'Align left')}
               >
-                {iconComponentFor('format_align_left')}
+                <IconButton
+                  size="small"
+                  aria-label={t('table.alignLeft', 'Align left')}
+                >
+                  <EditorIcon small as={AlignLeft} />
+                </IconButton>
               </RadixToolbar.ToggleItem>
               <RadixToolbar.ToggleItem
+                asChild
                 value="center"
                 title={t('table.alignCenter', 'Align center')}
               >
-                {iconComponentFor('format_align_center')}
+                <IconButton
+                  size="small"
+                  aria-label={t('table.alignCenter', 'Align center')}
+                >
+                  <EditorIcon small as={AlignCenter} />
+                </IconButton>
               </RadixToolbar.ToggleItem>
               <RadixToolbar.ToggleItem
+                asChild
                 value="right"
                 title={t('table.alignRight', 'Align right')}
               >
-                {iconComponentFor('format_align_right')}
+                <IconButton
+                  size="small"
+                  aria-label={t('table.alignRight', 'Align right')}
+                >
+                  <EditorIcon small as={AlignRight} />
+                </IconButton>
               </RadixToolbar.ToggleItem>
             </RadixToolbar.ToggleGroup>
             <RadixToolbar.Separator />
             <RadixToolbar.Button
+              asChild
               onClick={insertColumnAt.bind(null, colIndex)}
               title={t(
                 'table.insertColumnLeft',
                 'Insert a column to the left of this one',
               )}
             >
-              {iconComponentFor('insert_col_left')}
+              <IconButton
+                size="small"
+                aria-label={t(
+                  'table.insertColumnLeft',
+                  'Insert a column to the left of this one',
+                )}
+              >
+                <EditorIcon small as={BetweenVerticalStart} />
+              </IconButton>
             </RadixToolbar.Button>
             <RadixToolbar.Button
+              asChild
               onClick={insertColumnAt.bind(null, colIndex + 1)}
               title={t(
                 'table.insertColumnRight',
                 'Insert a column to the right of this one',
               )}
             >
-              {iconComponentFor('insert_col_right')}
+              <IconButton
+                size="small"
+                aria-label={t(
+                  'table.insertColumnRight',
+                  'Insert a column to the right of this one',
+                )}
+              >
+                <EditorIcon small as={BetweenVerticalEnd} />
+              </IconButton>
             </RadixToolbar.Button>
             <RadixToolbar.Button
+              asChild
               onClick={deleteColumnAt.bind(null, colIndex)}
               title={t('table.deleteColumn', 'Delete this column')}
               disabled={colCount <= 1}
             >
-              {iconComponentFor('delete_small')}
+              <IconButton
+                size="small"
+                aria-label={t('table.deleteColumn', 'Delete this column')}
+              >
+                <EditorIcon small as={Trash2} />
+              </IconButton>
             </RadixToolbar.Button>
           </RadixToolbar.Root>
           <RadixPopover.Arrow className={styles['popoverArrow']} />
@@ -1630,10 +1678,7 @@ const RowEditor: React.FC<RowEditorProps> = ({
   rowCount,
   setActiveCellWithBoundaries,
 }) => {
-  const [editorRootElementRef, iconComponentFor] = useCellValues(
-    editorRootElementRef$,
-    iconComponentFor$,
-  );
+  const [editorRootElementRef] = useCellValues(editorRootElementRef$);
 
   const insertRowAt = React.useCallback(
     (rowIndex: number) => {
@@ -1678,23 +1723,47 @@ const RowEditor: React.FC<RowEditorProps> = ({
         >
           <RadixToolbar.Root className={styles['tableColumnEditorToolbar']}>
             <RadixToolbar.Button
+              asChild
               onClick={insertRowAt.bind(null, rowIndex)}
               title={t('table.insertRowAbove', 'Insert a row above this one')}
             >
-              {iconComponentFor('insert_row_above')}
+              <IconButton
+                size="small"
+                aria-label={t(
+                  'table.insertRowAbove',
+                  'Insert a row above this one',
+                )}
+              >
+                <EditorIcon small as={BetweenHorizontalStart} />
+              </IconButton>
             </RadixToolbar.Button>
             <RadixToolbar.Button
+              asChild
               onClick={insertRowAt.bind(null, rowIndex + 1)}
               title={t('table.insertRowBelow', 'Insert a row below this one')}
             >
-              {iconComponentFor('insert_row_below')}
+              <IconButton
+                size="small"
+                aria-label={t(
+                  'table.insertRowBelow',
+                  'Insert a row below this one',
+                )}
+              >
+                <EditorIcon small as={BetweenHorizontalEnd} />
+              </IconButton>
             </RadixToolbar.Button>
             <RadixToolbar.Button
+              asChild
               onClick={deleteRowAt.bind(null, rowIndex)}
               title={t('table.deleteRow', 'Delete this row')}
               disabled={rowCount <= 1}
             >
-              {iconComponentFor('delete_small')}
+              <IconButton
+                size="small"
+                aria-label={t('table.deleteRow', 'Delete this row')}
+              >
+                <EditorIcon small as={Trash2} />
+              </IconButton>
             </RadixToolbar.Button>
           </RadixToolbar.Root>
           <RadixPopover.Arrow className={styles['popoverArrow']} />

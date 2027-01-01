@@ -36,8 +36,6 @@ export const tableVariables = {
   '--rc-table-popover-radius': '6px',
   '--rc-table-popover-inset': '4px',
   '--rc-table-popover-shadow': '0 4px 16px rgba(0,0,0,0.15)',
-  '--rc-table-edge': '#ddd',
-  '--rc-table-paper': productTokens.surface.light.panel,
 };
 
 export const markdownTable = {
