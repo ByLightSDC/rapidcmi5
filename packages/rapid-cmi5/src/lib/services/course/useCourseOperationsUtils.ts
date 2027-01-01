@@ -95,6 +95,7 @@ interface CourseListOptions extends FsContextOptions {
 export interface GetCourseDataInFsOptions extends FsContextOptions {
   coursePath: string;
   getContents?: boolean;
+  missingSlides?: string[];
 }
 
 /**
@@ -109,6 +110,7 @@ export const getCourseDataInFs = async ({
   fsInstance,
   coursePath,
   getContents = true,
+  missingSlides,
 }: GetCourseDataInFsOptions): Promise<CourseData | null> => {
   const repoPath = getRepoPath(r);
   const itemPath = `${repoPath}/${coursePath}`;
@@ -122,7 +124,14 @@ export const getCourseDataInFs = async ({
       getContents,
     );
 
-    const courseData = generateCourseJson(folderStructure);
+    const courseData = generateCourseJson(
+      folderStructure,
+      missingSlides &&
+        ((message, path) => {
+          if (path) missingSlides.push(path);
+          else console.warn(message);
+        }),
+    );
     return courseData || null;
   } catch (error) {
     rethrowStall(error);
@@ -1138,14 +1147,8 @@ const pathsWithoutFile = async (
   const paths: string[] = [];
   for (const { filepath } of slides) {
     // A file that cannot be checked could hold the work of the author.
-    const isMissing = await statIfExists(
-      fsInstance.fs,
-      join('/', repoPath, filepath),
-    ).then(
-      (stat) => !stat,
-      () => false,
-    );
-    if (isMissing) paths.push(filepath);
+    if (!(await statIfExists(fsInstance.fs, join('/', repoPath, filepath))))
+      paths.push(filepath);
   }
   return paths;
 };
@@ -1583,7 +1586,9 @@ const writeCourseFiles = async (
     await write(
       r,
       metaPath,
-      stringifyCourseDataYaml(stripSlideContent(editableCourseData)),
+      stringifyCourseDataYaml(
+        stripSlideContent(editableCourseData, run.slideFiles),
+      ),
     );
     if (run.leftover) throw run.leftover;
 
@@ -1610,8 +1615,11 @@ const writeCourseFiles = async (
   }
 };
 
-// We do not want contents of files to be put into RC5.yaml
-const stripSlideContent = (course: CourseData): CourseData => ({
+/** Only text without a slide file belongs in the course file. */
+const stripSlideContent = (
+  course: CourseData,
+  files?: Map<string, SlideFile>,
+): CourseData => ({
   ...course,
   blocks: course.blocks.map((block) => ({
     ...block,
@@ -1631,7 +1639,11 @@ const stripSlideContent = (course: CourseData): CourseData => ({
       const auClean: CourseAU = {
         ...au,
         slides: au.slides.map(({ content, ...rest }) => {
-          return { ...rest, content: '' };
+          // In older courses the only copy can still be in the course file.
+          return {
+            ...rest,
+            content: files?.get(rest.filepath) === null ? content : '',
+          };
         }),
         ksats: uniqueKsats,
       };
@@ -1834,25 +1846,28 @@ export const renameCourseInFs = async ({
   const repoPath = getRepoPath(r);
   const cleanedCourseName = slugifyPath(newCourseTitle);
 
-  // Read the existing course data
+  const missingSlides: string[] = [];
   const courseData = await getCourseDataInFs({
     r,
     fsInstance,
     coursePath: oldCoursePath,
-    getContents: true,
+    missingSlides,
   });
 
   if (!courseData) {
     throw new Error(`Course not found at path: ${oldCoursePath}`);
   }
 
+  const files = new Map(missingSlides.map((path) => [path, null]));
+  const courseYaml = () =>
+    stringifyCourseDataYaml(stripSlideContent(courseData, files));
   // If the name hasn't actually changed, just update the title
   if (oldCoursePath === cleanedCourseName) {
     courseData.courseTitle = newCourseTitle;
     await fsInstance.updateFile(
       r,
       `${oldCoursePath}/${RC5_FILENAME}`,
-      stringifyCourseDataYaml(stripSlideContent(courseData)),
+      courseYaml(),
     );
 
     return {
@@ -1861,7 +1876,7 @@ export const renameCourseInFs = async ({
     };
   }
 
-  const oldCourseText = stringifyCourseDataYaml(stripSlideContent(courseData));
+  const oldCourseText = courseYaml();
 
   // Update the course title in metadata
   courseData.courseTitle = newCourseTitle;
@@ -1899,7 +1914,8 @@ export const renameCourseInFs = async ({
   if (isInUse) throw new AuthorError(courseNameInUseMessage);
 
   const move = { from: oldCoursePath, to: cleanedCourseName };
-  const courseText = stringifyCourseDataYaml(stripSlideContent(courseData));
+  followSaveStep(files, { type: 'move', move });
+  const courseText = courseYaml();
   let leftover: Leftover | undefined;
   try {
     // The RC5.yaml gets its new paths and title as a part of the move.

@@ -272,11 +272,17 @@ export const useCourseOperations = (
       // accept stays closed, because the author's text in it would be lost.
       const metaPath = join(basePath, RC5_FILENAME);
       const unsafeMessage = unsafeToSaveMessages.unreadable(basePath);
+      const missingSlides: string[] = [];
       let courseData: CourseData | null;
       try {
         courseData =
           (await readRC5Meta(r, fsInstance, metaPath)) &&
-          (await getCourseData(r, basePath));
+          (await getCourseDataInFs({
+            r,
+            fsInstance,
+            coursePath: basePath,
+            missingSlides,
+          }));
       } catch (error) {
         if (!(error instanceof UnreadSlideError)) throw error;
         const message = slideUnreadableMessage(basePath, error.filepath);
@@ -284,10 +290,6 @@ export const useCourseOperations = (
       }
       // A course without a block or a slide can be read, and has nothing to edit.
       if (courseData?.blocks) {
-        const missingSlides = await findLostSlides(courseData, {
-          r,
-          fsInstance,
-        });
         return { status: 'read', courseData, missingSlides };
       }
       const isThere = await statIfExists(
@@ -298,7 +300,7 @@ export const useCourseOperations = (
       const message = courseUnreadableMessage(basePath);
       return { status: 'unreadable', message, unsafeMessage };
     },
-    [fsInstance, getCourseData, gitOperator],
+    [fsInstance, gitOperator],
   );
 
   /**

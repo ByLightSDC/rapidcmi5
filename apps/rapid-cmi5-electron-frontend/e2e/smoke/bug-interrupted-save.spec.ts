@@ -73,26 +73,42 @@ async function saveRevision(
   await page.close();
   await openProject(other);
   await expect(courseDirectory(other)).toHaveAccessibleDescription('first');
-  return { original, reopened: await readSlide(other) };
+  return { original, other };
 }
 
 const revised = { title: 'Revised', text: 'New text' };
 
 test('a completed save reopens the revised slide', async ({ page }) => {
-  const { reopened } = await saveRevision(page, null);
-  expect(reopened).toEqual(revised);
+  const { other } = await saveRevision(page, null);
+  expect(await readSlide(other)).toEqual(revised);
 });
 
-for (const file of ['revised.md', 'RC5.yaml'] as const) {
-  test(`closing before writing ${file} reopens a complete slide revision`, async ({
-    page,
-  }) => {
-    const { original, reopened } = await saveRevision(page, file);
-    // The new text is stored, and the title of the slide is still the old one.
-    test.fail(true, 'An interrupted save mixes two revisions of the slide.');
-    expect([original, revised]).toContainEqual(reopened);
-  });
-}
+test('closing before writing revised.md reopens a complete slide revision', async ({
+  page,
+}) => {
+  const { original, other } = await saveRevision(page, 'revised.md');
+  const reopened = await readSlide(other);
+  test.fail(true, 'An interrupted save mixes two revisions of the slide.');
+  expect([original, revised]).toContainEqual(reopened);
+});
+
+test('closing before writing RC5.yaml names the missing slide and keeps its text in the new file', async ({
+  page,
+}) => {
+  const { other } = await saveRevision(page, 'RC5.yaml');
+  // The course still names the old file until the new course file is written.
+  await expect(
+    other.getByText(
+      'The file "first/introduction/slide-1.md" of this slide is missing.',
+    ),
+  ).toBeVisible();
+  await expect(
+    other.getByRole('textbox', { name: 'editable markdown' }),
+  ).toBeHidden();
+  expect(
+    await readProjectFile(other, 'first/introduction/revised.md'),
+  ).toContain(revised.text);
+});
 
 async function startRename(page: Page) {
   await createFirstCourse(page);

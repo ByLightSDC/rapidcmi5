@@ -34,7 +34,7 @@ export class UnreadSlideError extends Error {
  */
 export const generateCourseJson = (
   folderStructure: FolderStruct[],
-  reportMissingSlide?: (message: string) => void,
+  reportMissingSlide?: (message: string, path?: string) => void,
 ) => {
   // We are just doing one block for now
 
@@ -95,7 +95,8 @@ function contentToString(content: unknown): string {
 export function generateCourseFromNav(
   folderStructure: FolderStruct[],
   courseData: CourseData,
-  reportMissingSlide: (message: string) => void = console.warn,
+  reportMissingSlide: (message: string, path?: string) => void = (message) =>
+    console.warn(message),
 ) {
   try {
     const findFile = slideFileFinder(
@@ -126,6 +127,7 @@ export function generateCourseFromNav(
                 ? `The slide file "${slide.filepath}" was not found in the course folder. `
                 : 'A slide in RC5.yaml has no file path. ') +
                 `The slide "${slide.slideTitle}" ${slide.content ? 'keeps the text saved in RC5.yaml' : 'is empty'}.`,
+              hasPath ? slide.filepath : undefined,
             );
           }
         }
