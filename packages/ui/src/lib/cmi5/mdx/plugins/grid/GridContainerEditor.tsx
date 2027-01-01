@@ -389,8 +389,10 @@ export const GridContainerEditor: React.FC<
             {error && <Alert severity="error">{error}</Alert>}
             {selectedPreset.columns < cells.length && (
               <Alert severity="warning">
-                Content from columns {selectedPreset.columns + 1}–{cells.length}{' '}
-                will be merged into column {selectedPreset.columns}.
+                {cells.length === selectedPreset.columns + 1
+                  ? `Content from column ${cells.length}`
+                  : `Content from columns ${selectedPreset.columns + 1}–${cells.length}`}{' '}
+                will move to column {selectedPreset.columns}.
               </Alert>
             )}
           </>

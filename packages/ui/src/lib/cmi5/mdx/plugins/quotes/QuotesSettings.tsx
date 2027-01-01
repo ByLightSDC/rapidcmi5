@@ -1,4 +1,4 @@
-import { Stack, Typography } from '@mui/material';
+import { Stack, Typography, Button } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { MediaFileInput } from '../../../../inputs/MediaFileInput';
 import { LayoutChooser, LayoutThumbnail } from '../shared/LayoutChooser';
@@ -40,7 +40,7 @@ export const QuotesSettings = ({
   );
 
   // Avatar File Selection
-  const { handleFileSelected, selectedFiles, src } = useImageDialog({
+  const { handleFileSelected, selectedFiles, src, setSrc } = useImageDialog({
     defaultSrc: currentAvatar,
   });
   const imageUploadHandler = useCellValue(imageUploadHandler$);
@@ -140,11 +140,14 @@ export const QuotesSettings = ({
           files={selectedFiles}
           onChange={handleFileSelected}
         />
-        {!selectedFiles?.length && (
-          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-            {currentAvatar || 'No photo chosen'}
-          </Typography>
-        )}
+        {!selectedFiles?.length &&
+          (src ? (
+            <Button onClick={() => setSrc('')} disabled={!!phase}>
+              Remove author photo
+            </Button>
+          ) : (
+            <Typography variant="body2">No photo chosen</Typography>
+          ))}
       </Stack>
     </ModalDialog>
   );

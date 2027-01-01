@@ -39,7 +39,7 @@ const tabNames = (page: Page) => richText(page).getByRole('tab');
 const nameField = (page: Page) =>
   page.getByRole('textbox', { name: 'Name of the tab' });
 const removed = (page: Page) =>
-  page.getByRole('status').filter({ hasText: 'Section removed' });
+  page.getByRole('status').filter({ hasText: 'Tab removed' });
 const putBack = (page: Page) => removed(page).getByRole('button');
 
 /** Opens a course with one slide that an earlier session left. */

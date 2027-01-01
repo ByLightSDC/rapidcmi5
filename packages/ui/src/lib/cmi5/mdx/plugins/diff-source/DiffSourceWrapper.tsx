@@ -42,11 +42,11 @@ export const DiffSourceWrapper: React.FC<{
             The slide "{slideTitle}" cannot be edited in rich text. Its text is
             kept as it is.
           </p>
-          <p>{error.error}.</p>
-          <p>
-            You can edit it in source mode with Edit Markdown, and switch to
-            rich text mode when you are ready.
-          </p>
+          <p>Use Edit Markdown to fix the text, then choose Back to editor.</p>
+          <details>
+            <summary>Details</summary>
+            {error.error}
+          </details>
         </Alert>
       ) : null}
       {editError !== null && !isEditReplaced ? (

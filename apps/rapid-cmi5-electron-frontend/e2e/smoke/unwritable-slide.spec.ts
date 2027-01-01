@@ -83,7 +83,7 @@ for (const { direction, order } of [
     await typeAfter(page, texts[before], ' before');
     await openSlide(page, 2);
     await expect(notice(page)).toContainText('The slide "Slide 2"');
-    await expect(notice(page)).toContainText('source mode');
+    await expect(notice(page)).toContainText('Edit Markdown');
     await expect(richText(page)).toBeHidden();
 
     await openSlide(page, after);

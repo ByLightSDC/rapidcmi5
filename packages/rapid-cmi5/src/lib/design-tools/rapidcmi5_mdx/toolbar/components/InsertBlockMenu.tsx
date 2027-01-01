@@ -115,8 +115,6 @@ function useBasicEntries(): InsertEntry[] {
 }
 
 const commands: Record<string, string> = {
-  numbered: 'steps',
-  steps: 'walkthrough',
   callouts: 'callout',
   'activity-quiz': 'quiz',
   'activity-ctf': 'ctf',

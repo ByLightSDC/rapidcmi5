@@ -152,3 +152,23 @@ it('starts a new quote in the compact horizontal layout', async () => {
     ),
   );
 });
+
+it('removes an author photo only on Apply', async () => {
+  const submit = jest.fn();
+  render(
+    <ThemeProvider theme={lightTheme}>
+      <QuotesSettings
+        currentAvatar="old.png"
+        handleCancel={jest.fn()}
+        handleSubmit={submit}
+      />
+    </ThemeProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Remove author photo' }));
+  expect(screen.getByText('No photo chosen')).toBeTruthy();
+  expect(submit).not.toHaveBeenCalled();
+  await act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' })),
+  );
+  expect(submit).toHaveBeenCalledWith(expect.anything(), '');
+});

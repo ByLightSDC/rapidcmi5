@@ -42,24 +42,26 @@ describe('DiffSourceWrapper', () => {
 
     mockError = { error: 'Invalid Markdown', source: '<' };
     rerender(<DiffSourceWrapper>{editor}</DiffSourceWrapper>);
-    expect(screen.getByText('Invalid Markdown.')).toBeVisible();
+    const details = screen.getByText('Details').closest('details');
+    expect(details).not.toHaveAttribute('open');
+    expect(details).toHaveTextContent('Invalid Markdown');
     expect(content).toBeInTheDocument();
     expect(content).not.toBeVisible();
 
     mockError = null;
     rerender(<DiffSourceWrapper>{editor}</DiffSourceWrapper>);
-    expect(screen.queryByText('Invalid Markdown.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Details')).not.toBeInTheDocument();
     expect(content).toBeVisible();
   });
 
-  it('names the slide that rich text cannot edit, and points to source mode', () => {
+  it('names the slide that rich text cannot edit, and points to Edit Markdown', () => {
     mockError = { error: 'Unknown content', source: 'Text' };
     render(<DiffSourceWrapper>Slide content</DiffSourceWrapper>);
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(
       'The slide "Tides" cannot be edited in rich text.',
     );
-    expect(notice).toHaveTextContent('source mode with Edit Markdown');
+    expect(notice).toHaveTextContent('Use Edit Markdown');
   });
 
   it('names the slide whose last changes cannot be saved, and keeps it in view', () => {

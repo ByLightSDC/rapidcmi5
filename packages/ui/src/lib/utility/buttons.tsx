@@ -32,7 +32,7 @@ import {
   IconButtonProps,
   Popper,
 } from '@mui/material';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { copyTextToClipboard } from './copy';
 
@@ -107,6 +107,18 @@ export function ButtonInfoField({
       }
     }
   };
+
+  useEffect(() => {
+    if (!isAlert || !triggerOnClick) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setIsAlert(false);
+      setIsSticky(false);
+    };
+    document.addEventListener('keydown', close, true);
+    return () => document.removeEventListener('keydown', close, true);
+  }, [isAlert, triggerOnClick]);
 
   const handleCloseAlert = (event: any) => {
     event.stopPropagation();

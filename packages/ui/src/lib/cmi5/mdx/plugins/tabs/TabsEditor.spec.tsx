@@ -507,7 +507,7 @@ it('puts a removed tab back and opens it', async () => {
   open(block(visit, stay, eat));
   choose('Eat');
   await press('Remove tab');
-  expect(screen.getByRole('status').textContent).toContain('Section removed');
+  expect(screen.getByRole('status').textContent).toContain('Tab removed');
   await press('Undo');
   expect(written()).toBe(block(visit, stay, eat));
   expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Eat');

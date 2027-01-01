@@ -125,7 +125,9 @@ export function LanguageSelectionPopover({
         >
           {filtered.length === 0 && (
             <Box sx={{ p: 1.5, opacity: 0.6, fontSize: 13 }}>
-              No match — press Apply to use "{trimmed}" as a tag.
+              {canApply
+                ? `Choose Apply to use "${trimmed}" as a language tag.`
+                : 'Enter a language name or a valid tag, such as en-US.'}
             </Box>
           )}
           {filtered.map((l) => (
