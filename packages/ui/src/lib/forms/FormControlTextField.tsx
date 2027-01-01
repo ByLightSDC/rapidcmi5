@@ -17,6 +17,7 @@ import ReadOnlyTextField from './ReadOnlyTextField';
 import { ButtonIcon, ButtonInfoField } from '../utility/buttons';
 
 export type tFormControlTextFieldProps = {
+  submitOnEnter?: boolean;
   autoComplete?: string;
   control?: Control;
   disabled?: boolean;
@@ -40,6 +41,7 @@ export type tFormControlTextFieldProps = {
 };
 
 export function FormControlTextField({
+  submitOnEnter = false,
   autoComplete = 'off',
   control,
   disabled = true,
@@ -144,7 +146,11 @@ export function FormControlTextField({
                       }
                     }}
                     onKeyDown={(event) => {
-                      if (!multiline && event.code === 'Enter') {
+                      if (
+                        !submitOnEnter &&
+                        !multiline &&
+                        event.code === 'Enter'
+                      ) {
                         // prevent enter from causing submit of form...
                         event.preventDefault();
                       }

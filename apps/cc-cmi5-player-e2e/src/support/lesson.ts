@@ -11,6 +11,7 @@ export interface Lesson {
   /** False leaves the block on the slide without the setup that the lesson needs for it. */
   isSetUp: boolean;
   asksForClass: boolean;
+  defaultClassId?: string;
   /** Colours of an organisation, over those of the player. */
   theme?: object;
   courseTheme?: object;
@@ -24,8 +25,11 @@ const usualLesson: Lesson = {
   asksForClass: false,
 };
 
-function labBlock(name: string, { kind, asksForClass }: Lesson) {
-  const block = { name, uuid: name, promptClass: asksForClass };
+function labBlock(
+  name: string,
+  { kind, asksForClass, defaultClassId }: Lesson,
+) {
+  const block = { name, uuid: name, promptClass: asksForClass, defaultClassId };
   const directive = kind === 'team' ? 'consoles' : 'scenario';
   return `:::${directive}\n\`\`\`json\n${JSON.stringify(block)}\n\`\`\`\n:::`;
 }

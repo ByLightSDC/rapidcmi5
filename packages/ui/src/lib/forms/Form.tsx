@@ -22,6 +22,7 @@ export function Form({
   formFields,
   instructions = '',
   submitError = '',
+  showSubmitErrorTitle = true,
   sxProps = {},
   showBorder = true,
   showPaper = true,
@@ -44,6 +45,7 @@ export function Form({
   showPaper?: boolean;
   sxProps?: any;
   submitError?: string | JSX.Element;
+  showSubmitErrorTitle?: boolean;
   testId?: string;
   noValidate?: boolean;
   onSubmit?: (event?: any) => void; // callback for when button of "type=submit" is called - should be one of the buttons above
@@ -164,7 +166,7 @@ export function Form({
                 }}
                 severity="error"
               >
-                <AlertTitle>Submit Error</AlertTitle>
+                {showSubmitErrorTitle && <AlertTitle>Submit Error</AlertTitle>}
                 {submitError}
               </Alert>
             )}

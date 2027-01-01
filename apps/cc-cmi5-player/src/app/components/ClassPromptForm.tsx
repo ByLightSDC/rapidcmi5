@@ -83,6 +83,7 @@ export default function ClassPromptForm(props: tFormProps) {
           error={Boolean(errors?.classId)}
           helperText={errors?.classId?.message}
           name="classId"
+          submitOnEnter
           required
           label="Class Id"
           readOnly={crudType === FormCrudType.view}
@@ -106,6 +107,14 @@ export default function ClassPromptForm(props: tFormProps) {
       defaultPostData={defaultClassEntryData}
       defaultPutData={defaultClassEntryData}
       getFormFields={getFormFields}
+      getSubmitDisplayError={(error, submitted) => {
+        console.error('Could not open the class lab', error.message);
+        return error.status === -1 ? (
+          <>No lab is available for class {submitted.classId}.</>
+        ) : (
+          <>Could not open the lab for class {submitted.classId}.</>
+        );
+      }}
       onResponse={onResponse}
     />
   );

@@ -215,7 +215,10 @@ export function SharedFormWithProvider<
     formMethods: UseFormReturn,
     formState: FormStateType,
   ) => JSX.Element;
-  getSubmitDisplayError?: (submitError: any) => JSX.Element;
+  getSubmitDisplayError?: (
+    submitError: any,
+    submitted: tFormType,
+  ) => JSX.Element;
   getDesignFields?: (
     formMethods: UseFormReturn,
     formState: FormStateType,
@@ -547,7 +550,7 @@ export function SharedFormWithProvider<
           return;
         }
         if (getSubmitDisplayError) {
-          setSubmitError(getSubmitDisplayError(error));
+          setSubmitError(getSubmitDisplayError(error, submitData));
         } else {
           setSubmitError(ErrorMessageDetail(error, null, true));
         }

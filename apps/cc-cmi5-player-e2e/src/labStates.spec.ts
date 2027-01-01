@@ -373,7 +373,7 @@ test('a blank optional lab explains that it is disconnected and starts nothing',
 });
 
 for (const action of ['Close', 'Cancel']) {
-  test(`${action} reaches the class warning even when blur would reveal a validation error`, async ({
+  test(`${action} closes the class prompt even when blur would reveal a validation error`, async ({
     page,
     openLesson,
   }) => {
@@ -381,16 +381,15 @@ for (const action of ['Close', 'Cancel']) {
     const dialog = page.getByRole('dialog');
     const classId = dialog.getByRole('textbox', { name: 'Class Id' });
     await expect(classId).toBeFocused();
-    const close = dialog.getByRole('button', { name: 'Close', exact: true });
     const trigger = dialog.getByRole('button', { name: action, exact: true });
     await trigger.click({ position: { x: 12, y: 5 } });
-    await expect(dialog).toHaveAccessibleName('Class Required');
-    await close.click();
+    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: 'Enter class' }).click();
     await expect(classId).toBeFocused();
   });
 }
 
-test('Escape on a required class returns through the warning', async ({
+test('Escape closes a class prompt and Enter submits the edited class', async ({
   page,
   labs,
   openLesson,
@@ -401,13 +400,15 @@ test('Escape on a required class returns through the warning', async ({
   await expect(dialog).toHaveAccessibleName('Enter Class');
   await expect(classId).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveAccessibleName('Class Required');
-  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Enter class' }).click();
   await expect(classId).toBeFocused();
   labs.startAnswer = 'none';
   await classId.fill('wrong-class');
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog).toContainText('No deployed scenarios found');
+  await classId.press('Enter');
+  await expect(dialog).toContainText(
+    'No lab is available for class wrong-class.',
+  );
   labs.startAnswer = 'ready';
   await classId.fill('right-class');
   await dialog.getByRole('button', { name: 'Save' }).click();
@@ -420,13 +421,16 @@ test('a class without a lab can be corrected', async ({
   openLesson,
 }) => {
   labs.startAnswer = 'none';
-  await openLesson({ asksForClass: true });
+  await openLesson({ asksForClass: true, defaultClassId: 'morning' });
   const dialog = page.getByRole('dialog');
   const classId = dialog.getByRole('textbox', { name: 'Class Id' });
   const save = dialog.getByRole('button', { name: 'Save' });
+  await expect(classId).toHaveValue('morning');
   await classId.fill('wrong-class');
   await save.click();
-  await expect(dialog).toContainText('No deployed scenarios found');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'No lab is available for class wrong-class.',
+  );
 
   labs.startAnswer = 'ready';
   await classId.fill('right-class');
