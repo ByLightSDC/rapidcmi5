@@ -1,11 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
-import {
-  AnswerType,
-  CTFContent,
-  CTFState,
-  QuizCompletionEnum,
-} from '@rapid-cmi5/cmi5-build-common';
+import { AnswerType, CTFState } from '@rapid-cmi5/cmi5-build-common';
 
 export type CTFActivityState = {
   currentQuestion: number;
@@ -27,6 +22,10 @@ const initialState: CTFActivityState = {
   submitted: false,
 };
 
+export function flagAccuracy(correct: number, questionCount: number) {
+  return questionCount ? Math.round((correct / questionCount) * 1000) / 10 : 0;
+}
+
 export const ctfSlice = createSlice({
   name: 'auCTF',
   initialState,
@@ -42,7 +41,11 @@ export const ctfSlice = createSlice({
       state.currentQuestion = action.payload;
     },
     setCurrentCTFAnswer: (state, action: PayloadAction<AnswerType>) => {
-      state.currentAnswers[state.currentQuestion] = action.payload;
+      if (state.currentAnswers[state.currentQuestion] !== action.payload) {
+        state.submitted = false;
+        delete state.currentGrades[state.currentQuestion];
+        state.currentAnswers[state.currentQuestion] = action.payload;
+      }
     },
     setCurrentCTFGrade: (state, action) => {
       state.currentGrades[state.currentQuestion] = action.payload;

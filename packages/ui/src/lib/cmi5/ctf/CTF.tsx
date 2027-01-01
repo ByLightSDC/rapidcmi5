@@ -41,6 +41,7 @@ import { ActivityBody, ActivityCard } from '../ActivityCard';
 
 import {
   getAllCTFAnswers,
+  flagAccuracy,
   hydrateCTFActivity,
   setCurrentCTFQuestion as setCurrentQuestion,
   resetCTFActivity as resetActivity,
@@ -180,7 +181,7 @@ function CTFActivity({
       }
       return false;
     },
-    [currentQuestionIndex, currentGrades, setCurrentQuestion, dispatch],
+    [currentGrades, dispatch],
   );
 
   /**
@@ -350,15 +351,14 @@ function CTFActivity({
     );
     setNumCorrect(correct.length);
     setNumAttempted(attempted.length);
-    if (attempted.length > 0) {
-      const decimalAccuracy =
-        (correct.length / (ctfContent.questions.length * 1.0)) * 100;
-
-      setAccuracy(Math.round(decimalAccuracy * 10) / 10);
-    } else {
-      setAccuracy(0);
-    }
-  }, [currentGrades]);
+    setAccuracy(flagAccuracy(correct.length, ctfContent.questions.length));
+  }, [
+    currentGrades,
+    ctfContent.questions.length,
+    setAccuracy,
+    setNumAttempted,
+    setNumCorrect,
+  ]);
 
   const single = ctfContent.questions.length === 1;
   const active = ctfContent.questions[currentQuestionIndex];
