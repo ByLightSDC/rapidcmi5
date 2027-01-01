@@ -17,7 +17,9 @@ import {
 export const NO_QUESTIONS = 'Add a question';
 const NO_OPTIONS = 'Add an option';
 
+const NUMBER_ERROR = 'Enter a number as the correct answer';
 const ANSWER_ERRORS = [
+  NUMBER_ERROR,
   NO_CORRECT_OPTION_ERROR,
   MANY_CORRECT_OPTIONS_ERROR,
   NO_CORRECT_ANSWER_ERROR,
@@ -74,6 +76,15 @@ export const getQuestionProblems = (
     if (!(error instanceof yup.ValidationError)) throw error;
     for (const { path = '', message } of error.inner) {
       problems[path] ??= message;
+    }
+  }
+  if (
+    question.type === QuestionResponse.Number &&
+    question.typeAttributes?.grading !== QuestionGrading.None
+  ) {
+    const answer = String(question.typeAttributes?.correctAnswer ?? '').trim();
+    if (!answer || !Number.isFinite(Number(answer))) {
+      problems['typeAttributes.correctAnswer'] = NUMBER_ERROR;
     }
   }
   if (

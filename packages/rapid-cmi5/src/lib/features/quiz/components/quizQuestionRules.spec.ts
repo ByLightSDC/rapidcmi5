@@ -126,3 +126,20 @@ describe('getQuestionProblems', () => {
     },
   );
 });
+
+describe('a graded number question', () => {
+  const problems = (correctAnswer: string | number) =>
+    getAnswerProblems({
+      question: 'How many?',
+      type: QuestionResponse.Number,
+      typeAttributes: { grading: QuestionGrading.Exact, correctAnswer },
+    });
+
+  it.each(['', '   ', 'abc', 'Infinity'])('warns about %j', (answer) => {
+    expect(problems(answer)).toContain('Enter a number as the correct answer');
+  });
+
+  it.each([0, '0', ' -1.5 '])('accepts %j', (answer) => {
+    expect(problems(answer)).toEqual([]);
+  });
+});
