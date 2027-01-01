@@ -32,7 +32,7 @@ export function registerUpdateCurrentSlide(server: McpServer, ctx: McpContext) {
         markdown: z
           .string()
           .describe(
-            'The whole new markdown of the slide. Start from the text that rc5_read_current_slide returned and keep what is not to change letter by letter, also the lines between `---` at the top. Blocks, HTML tags and JSON that are there stay in that form with their attributes, IDs and fields. Only the text in them changes.',
+            'The whole new markdown of the slide. Start from the text that rc5_read_current_slide returned and keep what is not to change letter by letter, also the lines between `---` at the top. Blocks, HTML tags and JSON that are there stay in that form with their attributes, IDs and fields. To add a table row, copy an existing row and change its cell text.',
           ),
         expectedRevision: z
           .string()
