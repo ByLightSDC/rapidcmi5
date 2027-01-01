@@ -344,7 +344,7 @@ export function useChat({
                 );
           }}
           course={course}
-          onLabSettings={() => settings.open('lab-connections')}
+          onLabSettings={() => settings.open('integrations')}
           isOpen={isOpen}
           slide={
             isSlideShown ? { mark, key: slideKeyOf(source, shown) } : undefined
