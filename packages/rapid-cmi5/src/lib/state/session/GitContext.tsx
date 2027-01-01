@@ -1432,7 +1432,13 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (outcome?.status === 'review')
       dispatch(changeViewMode(ViewModeEnum.Changes));
     else
-      displayToaster({ message: 'Pulled Successfully', severity: 'success' });
+      displayToaster({
+        message:
+          outcome?.status === 'upToDate'
+            ? 'Already up to date'
+            : 'Changes pulled',
+        severity: 'success',
+      });
   };
 
   // The effect that reads the review again gets the same function each time.
@@ -1560,7 +1566,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     const isAgreed = wasKnown
       ? destination === current.id
       : !repoUsername && !repoPassword;
-    if (!isAgreed) throw new DestinationChangeError(current, wasKnown);
+    if (!isAgreed) throw new DestinationChangeError(current, action, wasKnown);
     return target;
   };
 

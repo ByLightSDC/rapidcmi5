@@ -12,7 +12,12 @@ import {
 import { DestinationChangeError } from './gitErrors';
 import type { RemoteAction, RemoteTarget } from './pullRules';
 import { remoteReadTimeout } from './remoteTargets';
-import { typedAccountFor, typedAccountOrigins } from './typedAccounts';
+import {
+  keepTypedName,
+  typedAccountFor,
+  typedAccountOrigins,
+  type TypedSignIn,
+} from './typedAccounts';
 
 /**
  * Returns the sign-in that may be used for a remote, which is the one typed for
@@ -151,17 +156,23 @@ export function useAccountOfProject(
  * Runs the Git action of a dialog with where the project went when the author
  * was asked for the sign-in. When it goes elsewhere now, or that was not known,
  * the sign-in is taken out, and what the author enters then is for the new
- * destination. The dialog shows the notice, which names the server and a proxy
+ * destination. After another failure the name stays and a typed token is taken
+ * out. The dialog shows the notice, which names the server and a proxy
  * on the way, and which is empty while the project goes nowhere that is known.
  */
 export function useDestination(
+  action: RemoteAction,
   opened: Destination | undefined,
-  clearSignIn: () => void,
+  filledIn: TypedSignIn,
 ) {
+  const form = useRef<UseFormReturn>();
   const [changed, setChanged] = useState<Destination>();
   const destination = changed ?? opened;
   return {
-    destinationNotice: destination?.id ? destinationText(destination) : '',
+    form,
+    destinationNotice: destination?.id
+      ? destinationText(destination, action)
+      : '',
     runWithDestination: async (
       run: (destinationId?: string) => Promise<void>,
     ) => {
@@ -170,7 +181,16 @@ export function useDestination(
       } catch (error) {
         if (error instanceof DestinationChangeError) {
           setChanged(error.destination);
-          clearSignIn();
+          form.current?.setValue('repoUsername', '');
+          form.current?.setValue('repoPassword', '');
+        } else if (form.current) {
+          const name: string = form.current.getValues('repoUsername') ?? '';
+          const isFilledIn = name === (filledIn.repoUsername ?? '');
+          form.current.setValue(
+            'repoPassword',
+            isFilledIn ? (filledIn.repoPassword ?? '') : '',
+          );
+          if (destination?.id) keepTypedName(destination.id, name);
         }
         throw error;
       }

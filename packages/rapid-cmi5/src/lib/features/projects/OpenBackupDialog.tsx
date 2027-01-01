@@ -12,6 +12,7 @@ import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
 import { FileUpload, TextFieldMainUi } from '@rapid-cmi5/ui';
 import { sizeText } from '../../services/storage/sizeText';
+import { dateText } from '../../shared/dateText';
 import {
   ArchiveRefusal,
   ArchiveRefusedError,
@@ -134,7 +135,7 @@ function refusalText(refusal: ArchiveRefusal): string {
 }
 
 function backupSummary({ manifest, courses }: CheckedBackup) {
-  const date = new Date(manifest.createdAt).toLocaleDateString();
+  const date = dateText(new Date(manifest.createdAt));
   const count = `${courses.length} ${courses.length === 1 ? 'course' : 'courses'}`;
   const history = manifest.history ? 'with Git history' : 'without Git history';
   return `${manifest.projectName}, backed up ${date}. ${count}, ${history}.`;

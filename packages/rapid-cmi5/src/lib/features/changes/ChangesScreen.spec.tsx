@@ -1409,9 +1409,9 @@ describe('with a remote', () => {
   const answer = async (name: 'Pull' | 'Push', choice: string = name) => {
     fireEvent.click(button(name === 'Pull' ? 'Pull' : /^Push/));
     // Another dialog is open until the app has looked for a saved sign-in.
-    await screen.findByLabelText(/^User Name/, { selector: 'input' });
+    await screen.findByLabelText(/^User name/, { selector: 'input' });
     const dialog = await screen.findByRole('dialog');
-    for (const label of [/^User Name/, /^Password/])
+    for (const label of [/^User name/, /^Personal access token/])
       fireEvent.change(
         within(dialog).getByLabelText(label, { selector: 'input' }),
         {

@@ -454,6 +454,19 @@ describe('pulling into a cloned project', () => {
     });
   });
 
+  it('says in plain words that a pull did not reach the server', async () => {
+    await openProject();
+    Object.defineProperty(globalThis, 'fetch', {
+      value: () => Promise.reject(new TypeError('Failed to fetch')),
+      configurable: true,
+      writable: true,
+    });
+
+    expect(await pull()).toMatchObject({
+      message: expect.stringMatching(/^The server could not be reached/),
+    });
+  });
+
   it('says why a pull failed also when the project cannot be read again', async () => {
     await openProject();
     httpStatus = 500;

@@ -12,6 +12,9 @@ interface TypedAccount {
 /** Held in memory only and by server, so closing the app forgets them too. */
 const typedAccounts = new Map<string, TypedAccount>();
 
+/** The name last typed for each destination whose action failed, without the token. */
+const typedNames = new Map<string, string>();
+
 /** Counts how often any were forgotten, so that a late answer keeps nothing. */
 let timesForgotten = 0;
 let allForgottenAt = 0;
@@ -23,6 +26,7 @@ const isSame = (a: GitAccount | undefined, b: GitAccount | undefined) =>
 /** Forgets every typed sign-in, for a sign-out and for Clear Data. */
 export function forgetTypedAccounts() {
   typedAccounts.clear();
+  typedNames.clear();
   forgottenAt.clear();
   allForgottenAt = ++timesForgotten;
 }
@@ -30,6 +34,7 @@ export function forgetTypedAccounts() {
 /** Forgets the typed sign-in of one server, after a change of it in Settings. */
 export function forgetTypedAccountFor(origin: string) {
   typedAccounts.delete(origin);
+  typedNames.delete(origin);
   forgottenAt.set(origin, ++timesForgotten);
 }
 
@@ -38,6 +43,14 @@ export function typedAccountFor(origin: string, saved?: GitAccount) {
   const typed = typedAccounts.get(origin);
   return typed && isSame(typed.saved, saved) ? typed.account : undefined;
 }
+
+/** Keeps the name of a sign-in that did not work, for the next try. */
+export const keepTypedName = (destinationId: string, name: string) =>
+  typedNames.set(destinationId, name);
+
+/** Returns the name that was typed for a destination the last time. */
+export const typedNameFor = (destinationId = '') =>
+  typedNames.get(destinationId) ?? '';
 
 /** Returns every server that a sign-in was typed for. */
 export const typedAccountOrigins = () => [...typedAccounts.keys()];

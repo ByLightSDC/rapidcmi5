@@ -1,4 +1,5 @@
 import { formatRelativeTime } from '@rapid-cmi5/ui';
+import { dateText, dateTimeText } from '../../shared/dateText';
 import type {
   CreatedParts,
   Destination,
@@ -39,7 +40,7 @@ export function timeText(
   return (
     date && {
       text: `${verb} ${relativeTime(date)}`,
-      full: `${verb} ${date.toLocaleString()}`,
+      full: `${verb} ${dateTimeText(date)}`,
     }
   );
 }
@@ -207,7 +208,7 @@ export function holderText({
 }): string {
   const seen = validDate(lastSeen);
   return `This folder is open in RapidCMI5 on ${host}${
-    seen ? `, last seen ${seen.toLocaleString()}` : ''
+    seen ? `, last seen ${dateTimeText(seen)}` : ''
   }`;
 }
 
@@ -231,9 +232,7 @@ export function accessText(entry: ProjectFacts): string | undefined {
     case 'not-found': {
       const opened = validDate(entry.lastOpened);
       return [
-        opened
-          ? `Not found · last opened ${opened.toLocaleDateString()}.`
-          : 'Not found.',
+        opened ? `Not found · last opened ${dateText(opened)}.` : 'Not found.',
         'The folder may have been moved, or its drive may not be connected.',
       ].join(' ');
     }

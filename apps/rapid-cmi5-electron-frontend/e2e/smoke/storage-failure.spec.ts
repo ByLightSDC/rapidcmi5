@@ -61,7 +61,7 @@ test('a failed write while creating a course leaves the sandbox readable', async
     'data-failed-write',
     'true',
   );
-  await expect(page.getByText('Submit Error')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toBeVisible();
 
   await page.reload();
   await launchSandbox(page);

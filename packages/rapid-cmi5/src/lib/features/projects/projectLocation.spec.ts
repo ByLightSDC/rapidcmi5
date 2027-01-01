@@ -1,3 +1,4 @@
+import { dateText, dateTimeText } from '../../shared/dateText';
 import {
   ago,
   browserEntry,
@@ -69,7 +70,7 @@ describe('times', () => {
     const opened = ago(day);
     expect(timeText('Opened', opened)).toEqual({
       text: 'Opened yesterday',
-      full: `Opened ${new Date(opened).toLocaleString()}`,
+      full: `Opened ${dateTimeText(new Date(opened))}`,
     });
   });
 
@@ -161,7 +162,7 @@ describe('problems', () => {
       folderEntry('Networks', { access: 'not-found', lastOpened }),
     );
     expect(missing).toContain(
-      `Not found · last opened ${new Date(lastOpened).toLocaleDateString()}`,
+      `Not found · last opened ${dateText(new Date(lastOpened))}`,
     );
     expect(missing).toContain('moved, or its drive may not be connected');
     expect(text('not-found')).toMatch(/^Not found\. /);
@@ -288,7 +289,7 @@ describe('problems', () => {
   it('names the program that holds a folder and what was left behind', () => {
     const lastSeen = ago(60_000);
     expect(holderText({ host: 'classroom-pc', lastSeen })).toBe(
-      `This folder is open in RapidCMI5 on classroom-pc, last seen ${new Date(lastSeen).toLocaleString()}`,
+      `This folder is open in RapidCMI5 on classroom-pc, last seen ${dateTimeText(new Date(lastSeen))}`,
     );
     expect(holderText({ host: 'classroom-pc', lastSeen: '' })).toBe(
       'This folder is open in RapidCMI5 on classroom-pc',

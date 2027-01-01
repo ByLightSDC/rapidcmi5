@@ -1,5 +1,6 @@
 import type * as Git from 'isomorphic-git';
 import { withTimeout } from '../storage/withTimeout';
+import { namingUnreachable, UnreachableError } from './cloneFailure';
 import { stageTogether } from './gitIndex';
 import type { PulledCommits } from './pullNote';
 
@@ -44,7 +45,9 @@ export type PullOutcome =
   /** The check of the merge found that something would be lost. */
   | { status: 'refused'; reason: 'check'; messages: string[] }
   | { status: 'signInRefused'; code: 401 | 403 }
-  | { status: 'notFound' };
+  | { status: 'notFound' }
+  /** The server was not reached, or did not answer in time. */
+  | { status: 'unreachable' };
 
 /** What finishing a merge did. */
 export type MergeOutcome =
@@ -245,7 +248,7 @@ export async function fetchIncoming(
   try {
     const { fetchHead, fetchHeadDescription } = await git.fetch({
       fs,
-      http,
+      http: namingUnreachable(http),
       dir,
       gitdir,
       ...requestOptions(target),
@@ -257,6 +260,7 @@ export async function fetchIncoming(
     if (!fetchHead) return { status: 'upToDate' };
     return { commit: fetchHead, description: fetchHeadDescription ?? branch };
   } catch (error) {
+    if (error instanceof UnreachableError) return { status: 'unreachable' };
     if (error instanceof git.Errors.HttpError) {
       const { statusCode } = error.data;
       if (statusCode === 401 || statusCode === 403)

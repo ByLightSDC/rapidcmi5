@@ -129,9 +129,9 @@ afterEach(() => {
 });
 
 const field = (label: RegExp) => screen.findByRole('textbox', { name: label });
-const nameField = () => field(/^User Name/);
+const nameField = () => field(/^User name/);
 const passwordField = () =>
-  screen.findByLabelText(/^Password/, { selector: 'input' });
+  screen.findByLabelText(/^Personal access token/, { selector: 'input' });
 
 async function expectSignIn(username: string, password: string) {
   await waitFor(async () => expect(await nameField()).toHaveValue(username));
@@ -155,6 +155,8 @@ const slow = { timeout: 5000 };
 
 const closed = () =>
   waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), slow);
+
+const verbOf = (name: string) => (name === 'Pull' ? 'pulls from' : 'pushes to');
 
 describe('a dialog for the open project', () => {
   const openProject = async (url?: string, saved = accounts) => {
@@ -274,6 +276,14 @@ describe('a dialog for the open project', () => {
     });
   });
 
+  it('pulls without a sign-in, which a public repository does not need', async () => {
+    await show(gitPullModalId, course, []);
+    await expectSignIn('', '');
+    await pressInDialog('Pull');
+    await closed();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it('fills in the sign-in of the server a push goes to', async () => {
     await git.setConfig({
       fs,
@@ -315,15 +325,16 @@ describe('a dialog for the open project', () => {
       await expectSignIn('', '');
     });
 
-    it('does not keep it when the server refuses', async () => {
+    it('keeps only the name when the server refuses', async () => {
       transfer.mockRejectedValue(new Error('Refused'));
       await send();
-      await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible());
+      await screen.findByRole('alert');
+      await expectSignIn('typed', '');
       act(() => {
         store.dispatch(setModal({ type: '', id: null, name: null }));
       });
       open(type);
-      await expectSignIn('', '');
+      await expectSignIn('typed', '');
     });
   });
 
@@ -383,7 +394,7 @@ describe('a dialog for the open project', () => {
    * where the project goes now. The fields stay open during that time.
    */
   const sendWhileTyping = async (name: string) => {
-    const element = await field(/^User Name/);
+    const element = await field(/^User name/);
     let hasTyped = false;
     const { readFile } = fs.promises;
     const settings = jest
@@ -436,7 +447,7 @@ describe('a dialog for the open project', () => {
 
       expect(
         await screen.findByText(
-          /now goes to https:\/\/other\.example\.com\./,
+          /now (pulls from|pushes to) https:\/\/other\.example\.com\./,
           undefined,
           slow,
         ),
@@ -456,7 +467,11 @@ describe('a dialog for the open project', () => {
       await showCourse(type);
       await setRemote('https://ada:hidden@other.example.com/course.git');
       await pressInDialog(name);
-      await screen.findByText(/now goes to another address/, undefined, slow);
+      await screen.findByText(
+        /now (pulls from|pushes to) another address/,
+        undefined,
+        slow,
+      );
       expect(document.body).not.toHaveTextContent('hidden');
       expect(transfer).not.toHaveBeenCalled();
     });
@@ -570,7 +585,7 @@ describe('a dialog for the open project', () => {
           await screen.findByText(
             (text) =>
               text.startsWith(
-                `This project goes to ${server}. Nothing was sent.`,
+                `This project ${verbOf(name)} ${server}. Nothing was sent.`,
               ),
             undefined,
             slow,
@@ -643,7 +658,7 @@ describe('a dialog for the open project', () => {
       await reopen(type, () => Promise.resolve());
       await expectSignIn('', '');
       expect(
-        screen.getByText(`This project goes to ${serverOf(name)}.`),
+        screen.getByText(`This project ${verbOf(name)} ${serverOf(name)}.`),
       ).toBeVisible();
       await enterSignIn('typed', 'typed-too');
       await leaveForm();
@@ -674,7 +689,9 @@ describe('a dialog for the open project', () => {
       });
       await screen.findByText(
         (text) =>
-          text.startsWith(`This project goes to ${serverOf(name)} through`),
+          text.startsWith(
+            `This project ${verbOf(name)} ${serverOf(name)} through`,
+          ),
         undefined,
         { timeout: 10_000 },
       );
@@ -704,7 +721,7 @@ describe('a dialog for the open project', () => {
       });
       await reopen(type, () => waiting);
       expect(await screen.findByTestId('sign-in-lookup')).toBeVisible();
-      expect(screen.queryByRole('textbox', { name: /^User Name/ })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: /^User name/ })).toBeNull();
       await act(async () => release());
       await expectSignIn('', '');
     },
@@ -724,8 +741,7 @@ describe('a dialog for the open project', () => {
 
   describe.each(actions)('a %s of a project behind a proxy', (name, type) => {
     const transfer = type === gitPullModalId ? mockFetch : mockPush;
-    const route =
-      'goes to https://git.example.com through the proxy https://proxy.example.com, which also receives the sign-in.';
+    const route = `${verbOf(name)} https://git.example.com through the proxy https://proxy.example.com, which also receives the sign-in.`;
 
     const showBehindProxy = async () => {
       await showCourse(type);
@@ -881,11 +897,11 @@ describe('a form with a typed URL', () => {
           <input {...form.register('repoRemoteUrl', { onBlur: leaveUrl })} />
         </label>
         <label>
-          User Name
+          User name
           <input {...form.register('repoUsername')} />
         </label>
         <label>
-          Password
+          Personal access token
           <input type="password" {...form.register('repoPassword')} />
         </label>
       </>
@@ -917,7 +933,7 @@ describe('a form with a typed URL', () => {
 
   it('keeps what the author typed', async () => {
     await show();
-    await enter(/^User Name/, 'typed');
+    await enter(/^User name/, 'typed');
     await enterUrl(course);
     await expectSignIn('typed', '');
     await enterUrl('https://other.example.com/course.git');
@@ -928,7 +944,7 @@ describe('a form with a typed URL', () => {
     await show();
     await enterUrl(course);
     await expectSignIn('ada', 'first');
-    await enter(/^User Name/, 'typed');
+    await enter(/^User name/, 'typed');
     await enterUrl('https://other.example.com/course.git');
     await expectSignIn('typed', '');
   });

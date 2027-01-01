@@ -85,7 +85,11 @@ export function CommitForm({
           <FormControlTextField
             control={control}
             error={Boolean(errors?.commitMessage)}
-            helperText={errors?.commitMessage?.message}
+            helperText={
+              errors?.commitMessage?.type === 'required'
+                ? 'Enter a commit message.'
+                : errors?.commitMessage?.message
+            }
             name="commitMessage"
             required
             label="Commit Message"

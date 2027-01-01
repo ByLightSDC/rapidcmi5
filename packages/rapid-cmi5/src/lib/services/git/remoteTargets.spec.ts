@@ -196,9 +196,10 @@ describe.each([
         handOver(to),
     });
     const operations = new GitOperations(gitFs, { request });
-    await expect(
-      operations.gitPull(r, 'main', 'ada', 'made-up', false, pull),
-    ).rejects.toThrow('No network in this test.');
+    const pulled = operations.gitPull(r, 'main', 'ada', 'made-up', false, pull);
+    if (isElectron)
+      await expect(pulled).rejects.toThrow('No network in this test.');
+    else await expect(pulled).resolves.toEqual({ status: 'unreachable' });
     await expect(
       operations.gitPush(r, 'ada', 'made-up', false, push),
     ).rejects.toThrow(

@@ -10,6 +10,7 @@ import {
 } from '@rapid-cmi5/ui';
 import { ArrowUp, ArrowDown, GitCommitHorizontal } from 'lucide-react';
 import { useContext, useId, useEffect, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
 import { changedAfterReview, type SelectedChange } from './ChangeList';
 import {
   CommitRefusedError,
@@ -21,6 +22,9 @@ import type { Fact, ProjectFacts } from '../../services/git/projectFacts';
 import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
 import { ChangesPanelContext, type CommitDraft } from './ChangesPanelContext';
 import { GitContext } from '../../state/session/GitContext';
+import { dateTimeText } from '../../shared/dateText';
+import { fsType } from '../../services/storage/repository';
+import type { RootState } from '../../state/store/store';
 
 /** The message grows to about 150 px and then scrolls. */
 const messageRows = 7;
@@ -53,7 +57,7 @@ function sharingStatus({ unpushed, pushed }: ProjectFacts) {
   if (pushed.kind === 'unknown') return notKnown(pushed);
   return (
     (pushed.value ? 'Has every commit, as of ' : 'Last checked ') +
-    new Date(pushed.at).toLocaleString()
+    dateTimeText(pushed.at)
   );
 }
 
@@ -157,6 +161,15 @@ export function VersionForm({
   }, [manualCheck]);
   const submitting = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const isInBrowser = useSelector(
+    ({ repoManager }: RootState) =>
+      repoManager.repoAccessObject?.fileSystemType === fsType.inBrowser,
+  );
+  const commitPlace = isElectron
+    ? 'on this device.'
+    : isInBrowser
+      ? 'in this browser.'
+      : 'in the project folder.';
   const hint = useId();
   const message = waiting ? draft.text : suggestion;
   const off = busy || unconfirmed || !!reason;
@@ -291,8 +304,7 @@ export function VersionForm({
         placement="top"
         title={
           reason ||
-          'Keeps this state of the course in the Git history ' +
-            (isElectron ? 'on this device.' : 'in this browser.')
+          'Keeps this state of the course in the Git history ' + commitPlace
         }
       >
         <span>

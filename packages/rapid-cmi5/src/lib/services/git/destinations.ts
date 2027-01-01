@@ -1,5 +1,5 @@
 import { hasCredentials, serverOfRemote } from '@rapid-cmi5/cmi5-build-common';
-import type { RemoteTarget } from './pullRules';
+import type { RemoteAction, RemoteTarget } from './pullRules';
 
 /** Where a pull or a push goes, for the author and to compare two of them. */
 export interface Destination {
@@ -51,6 +51,7 @@ export function describeTarget(target: RemoteTarget | undefined): Destination {
 /** Says where a project goes. The author reads it before entering a sign-in. */
 export function destinationText(
   { server, proxy }: Destination,
+  action: RemoteAction,
   isChange = false,
 ): string {
   const place =
@@ -59,5 +60,6 @@ export function destinationText(
   const route = proxy
     ? ` through the proxy ${proxy}, which also receives the sign-in`
     : '';
-  return `This project ${isChange ? 'now goes' : 'goes'} to ${place}${route}.`;
+  const verb = action === 'pull' ? 'pulls from' : 'pushes to';
+  return `This project ${isChange ? 'now ' : ''}${verb} ${place}${route}.`;
 }

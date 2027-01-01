@@ -81,7 +81,8 @@ for (const action of ['create', 'rename'] as const) {
 
     await expect(
       other
-        .getByText(/could not be renamed|already in use|Submit Error/i)
+        .getByText(/could not be renamed|already in use/i)
+        .or(other.getByRole('dialog').getByRole('alert'))
         .first(),
     ).toBeVisible();
     expect(await readProjectFile(other, 'second/RC5.yaml')).toBe(original);

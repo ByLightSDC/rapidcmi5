@@ -834,7 +834,10 @@ async function packaged(file: Blob | string) {
 /** Waits until the export has saved a file or shown why it could not. */
 async function exportOutcome() {
   const files = () => jest.mocked(saveAs).mock.calls;
-  const isRefused = () => screen.queryByText('Submit Error') !== null;
+  const isRefused = () =>
+    screen
+      .queryAllByRole('alert')
+      .some((message) => message.closest('[data-testid="form"]'));
   await waitFor(() => expect(files().length > 0 || isRefused()).toBe(true));
   return {
     isRefused: isRefused(),
