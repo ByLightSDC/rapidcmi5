@@ -1,3 +1,7 @@
+import {
+  parseCourseDataYamlForEditor,
+  stringifyCourseDataYaml,
+} from '@rapid-cmi5/cmi5-build-common';
 import { useContext } from 'react';
 import {
   act,
@@ -364,6 +368,36 @@ it('keeps both drafts when a later question is canceled', async () => {
   expect(await end()).toBeInstanceOf(SaveCanceledError);
   expect(slides().map(({ content }) => content)).toEqual(['mine', 'mine too']);
   expect([file(first), file(second)]).toEqual(['theirs', 'theirs too']);
+});
+
+it('keeps a missing slide protected when a separate file check would fail', async () => {
+  volume.unlinkSync(disk + first);
+  const stat = fs.fs.promises.stat;
+  jest
+    .spyOn(fs.fs.promises, 'stat')
+    .mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === disk + first) throw new Error('Device error');
+      return Reflect.apply(stat, fs.fs.promises, args);
+    });
+  await act(() => project.handleLoadCourse('course'));
+  act(() => {
+    store.dispatch(updateAuAndSlideIndex([0, 0]));
+  });
+  expect(missingSlidePath(state())).toBe(first);
+});
+
+it('keeps inline text when only the course file has it', async () => {
+  const path = 'course/RC5.yaml';
+  const course = parseCourseDataYamlForEditor(file(path));
+  course.blocks[0].aus[0].slides[0].content = 'kept';
+  changeOutside(path, stringifyCourseDataYaml(course));
+  volume.unlinkSync(disk + first);
+  await act(() => project.handleLoadCourse('course'));
+  expect(slides()[0].content).toBe('kept');
+  type('more', 1);
+  await save();
+  await act(() => project.handleLoadCourse('course'));
+  expect(slides()[0].content).toBe('kept');
 });
 
 it('asks before the rename of a course writes the slides', async () => {
