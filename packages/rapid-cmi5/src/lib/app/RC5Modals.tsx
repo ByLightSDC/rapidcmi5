@@ -19,7 +19,7 @@ import {
 } from '../state/dialogs/constants';
 import { RC5Context } from '../state/course/RC5Context';
 import { useContext, useEffect, useState } from 'react';
-import { Alert, Box, TextField, Typography } from '@mui/material';
+import { Alert, Box, TextField } from '@mui/material';
 import { GitContext } from '../state/session/GitContext';
 import {
   AuthorError,
@@ -71,7 +71,7 @@ export default function RC5Modals() {
   // Only show error after user has started typing
   const nameConfirmedError =
     hasInteracted && !isNameMatch && confirmationName.length > 0
-      ? 'You must enter name to match item ...'
+      ? 'This is not the name of the project.'
       : '';
 
   /**
@@ -81,7 +81,6 @@ export default function RC5Modals() {
     itemName: string,
     promptMessage: string,
     confirmNameOnDelete = false,
-    confirmItemLabel = 'item name',
     permanentWarning = 'This action is permanent!',
   ) => {
     return (
@@ -89,50 +88,23 @@ export default function RC5Modals() {
         {promptMessage}
         {itemName && promptMessage.indexOf('named') >= 0 && (
           <>
-            {confirmNameOnDelete ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'row',
-                }}
-              >
-                <ButtonCopyText
-                  label={
-                    <Typography
-                      color="textPrimary"
-                      variant="body1"
-                      sx={{
-                        pb: 0.25,
-                        pr: 0.5,
-                        height: 'auto',
-                        overflowWrap: 'anywhere',
-                      }}
-                    >
-                      <strong>{itemName}</strong>
-                    </Typography>
-                  }
-                  name="copy-name"
-                  data-testid="copy-name"
-                  text={itemName}
-                  tooltip={'Copy Name'}
-                  iconColor="primary"
-                />
-                ?
-              </div>
-            ) : (
-              <>
-                <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>
-                  {itemName}
-                </Box>
-                ?
-              </>
+            <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>
+              {itemName}
+            </Box>
+            ?
+            {confirmNameOnDelete && (
+              <ButtonCopyText
+                name="copy-name"
+                text={itemName}
+                tooltip="Copy Name"
+              />
             )}
           </>
         )}
         <div>
           {confirmNameOnDelete
-            ? `Confirm ${confirmItemLabel} below...`
-            : `${permanentWarning}`}
+            ? 'Enter the project name to confirm.'
+            : permanentWarning}
         </div>
       </>
     );
@@ -312,7 +284,6 @@ export default function RC5Modals() {
               modalObj?.name || '',
               modalObj.meta?.message || '',
               true,
-              'project name',
               modalObj?.meta?.permanentWarning,
             )}
             specialCancelLayout="2%"
@@ -354,7 +325,6 @@ export default function RC5Modals() {
                 size="small"
                 spellCheck={false}
                 multiline={false}
-                placeholder={'Type item name here...'}
                 onChange={(event) => {
                   const newEntry = event.target.value;
                   setConfirmationName(newEntry);

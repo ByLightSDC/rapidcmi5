@@ -226,9 +226,9 @@ export const useRC5Prompts = () => {
         meta: {
           title: 'Delete Project',
           confirmNameOnDelete: true,
-          message: 'Delete the project folder named ',
+          message: 'Delete the project named ',
           permanentWarning:
-            'This permanently deletes all courses and other local files in this folder. The remote repository stays intact. To keep your changes, commit and push them before deleting the project.',
+            'This permanently deletes all courses and other local files in the project folder. The remote repository stays intact. To keep your changes, commit and push them before deleting the project.',
         },
       }),
     );

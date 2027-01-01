@@ -148,3 +148,25 @@ test('the course search takes spaces and Escape returns to the menu', async ({
   await page.keyboard.press('Escape');
   await expect(courseButton(page)).toBeFocused();
 });
+
+test('Discard waits for a change, and a new lesson is open in the outline', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const discard = page.getByRole('menuitem', {
+    name: 'Discard unsaved changes',
+  });
+  await courseButton(page).click();
+  await expect(discard).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+
+  await page.getByTestId('create-lesson').click();
+  await page.getByTestId('field-auName').fill('Water');
+  await page.getByTestId('field-auName').press('Enter');
+  const lesson = page.getByRole('treeitem', { name: /Water/ });
+  await expect(lesson).toHaveAttribute('aria-expanded', 'true');
+  await expect(lesson.getByText('Slide 1')).toBeVisible();
+
+  await courseButton(page).click();
+  await expect(discard).not.toHaveAttribute('aria-disabled', 'true');
+});

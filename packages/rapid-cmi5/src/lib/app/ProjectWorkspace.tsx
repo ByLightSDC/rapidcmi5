@@ -329,7 +329,7 @@ export function ProjectWorkspace({
               onProjectSettings: promptGitConfig,
               onDeleteProject: async () => {
                 if (currentRepo && (await askFile())) {
-                  promptDeleteRepo(currentRepo);
+                  promptDeleteRepo(displayName);
                 }
               },
             }}

@@ -667,3 +667,20 @@ test('the course menu opens the outline over the slide at the first choice', asy
     await expect(page.getByTestId('course-tree')).toBeVisible();
   }
 });
+
+test('the sample project is deleted by the name that the author sees', async ({
+  page,
+}) => {
+  await launchSandbox(page);
+  await chooseInProjectMenu(page, 'Delete project…');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('RapidCMI5 tutorial?');
+  await expect(dialog).not.toContainText('sandbox');
+  await dialog.getByRole('textbox').fill('sandbox');
+  const remove = dialog.getByRole('button', { name: 'Delete', exact: true });
+  await expect(remove).toBeDisabled();
+  await dialog.getByRole('textbox').fill('RapidCMI5 tutorial');
+  await remove.click();
+  await expect(dialog).toBeHidden();
+  await expect(tutorialButton(page)).toBeVisible();
+});
