@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flagAccuracy } from './ctfReducer';
 import { debounce } from 'lodash';
 import { RC5ActivityTypeEnum } from '@rapid-cmi5/cmi5-build-common';
 import type {
@@ -88,6 +89,7 @@ type EndedRead = {
   isKnown: boolean;
   /** Saving goes on at the times that began while the read was open. */
   keepsTimes: boolean;
+  reopened?: CTFState;
 };
 
 /**
@@ -128,8 +130,14 @@ export function useCTFCache(options: UseCTFCacheOptions): {
   // The effects look this up, because the first letter of an answer must not save it
   // before the five seconds are over.
   const canSave = useRef(false);
+  // Reopening a corrected attempt is local until the learner acts.
+  const reopened = endedRead?.reopened;
   canSave.current =
     hasEnded &&
+    (!reopened ||
+      options.submitted ||
+      options.answers !== reopened.answers ||
+      options.grades !== reopened.grades) &&
     (hasActed || (endedRead.isKnown && endedRead.hadCache === hasCache));
   // After a failed read, what the learner enters during the next one is saved at the
   // usual times, but not before that read has ended or the learner leaves.
@@ -163,6 +171,7 @@ export function useCTFCache(options: UseCTFCacheOptions): {
     const load = async () => {
       let isKnown = false;
       let isHydrated = false;
+      let reopened: CTFState | undefined;
       try {
         const progress = getActivityCache
           ? await getActivityCache(RC5ActivityTypeEnum.ctf, {
@@ -184,7 +193,16 @@ export function useCTFCache(options: UseCTFCacheOptions): {
         const keepsEntered =
           isAnsweredInRetry.current || (isEmpty && acted.current);
         if (isShown && !keepsEntered) {
-          hydrate(progress);
+          const correct = Object.values(progress.grades).filter(
+            (grade) => grade === 1,
+          ).length;
+          if (
+            progress.submitted &&
+            progress.score < flagAccuracy(correct, questionCount)
+          ) {
+            reopened = { ...progress, submitted: false };
+          }
+          hydrate(reopened ?? progress);
           isHydrated = true;
         }
         isKnown = isShown || isEmpty;
@@ -203,6 +221,7 @@ export function useCTFCache(options: UseCTFCacheOptions): {
             hadCache: !!getActivityCache,
             isKnown,
             keepsTimes,
+            reopened,
           });
         }
       }

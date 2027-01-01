@@ -10,7 +10,7 @@ import {
   QuizCompletionEnum,
 } from '@rapid-cmi5/cmi5-build-common';
 import { configureStore } from '@reduxjs/toolkit';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ComponentProps } from 'react';
 import { Provider } from 'react-redux';
 import { lightTheme } from '../../styles/muiTheme';
@@ -79,6 +79,52 @@ function typeAnswer(value: string) {
 }
 
 describe('AuCTF', () => {
+  it('reopens a lower hand in without reporting the corrected flags on load', async () => {
+    const submitScore = jest.fn();
+    const setActivityCache = jest.fn();
+    renderCTF(lightTheme, content, {
+      submitScore,
+      setActivityCache,
+      getActivityCache: async () => ({
+        ctfId: 'ctf',
+        slideNumber: 0,
+        currentQuestion: 0,
+        answers: { 0: 'flag', 1: 'flag' },
+        grades: { 0: 1, 1: 1 } as const,
+        score: 50,
+        submitted: true,
+      }),
+    });
+    const handIn = () =>
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: 'Hand in',
+      });
+    await waitFor(() => expect(handIn().disabled).toBe(false));
+    expect(submitScore).not.toHaveBeenCalled();
+    expect(setActivityCache).not.toHaveBeenCalled();
+    fireEvent.click(handIn());
+    expect(submitScore).toHaveBeenCalledTimes(1);
+    expect(handIn().disabled).toBe(true);
+  });
+
+  it('allows another hand in only after changing an answer', () => {
+    const submitScore = jest.fn();
+    renderCTF(
+      lightTheme,
+      { ...content, questions: [content.questions[0]] },
+      { submitScore },
+    );
+    const handIn = () => screen.getByRole('button', { name: 'Hand in' });
+    for (const answer of ['wrong', 'again', 'flag']) {
+      fireEvent.keyDown(typeAnswer(answer), { key: 'Enter', keyCode: 13 });
+      fireEvent.click(handIn());
+      fireEvent.click(handIn());
+    }
+    expect(
+      submitScore.mock.calls.map(([attempt]) => attempt.scoreData.allAnswers),
+    ).toEqual([['wrong'], ['again'], ['flag']]);
+  });
+
   it.each(['', '  \n '])('leaves a blank answer ungraded for %j', (value) => {
     renderCTF(lightTheme, { ...content, questions: [content.questions[0]] });
     const field = typeAnswer(value);
