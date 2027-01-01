@@ -474,6 +474,7 @@ onLinux('the chat', () => {
       ...codex(-32003, 'Limit', { resetsAt: until }),
       until,
     },
+    { kind: 'connectionLost', ...codex(1001, 'Codex exited') },
     { kind: 'other', ...codex(-32603, 'Failed at /home/me') },
     { kind: 'connectionLost', assistant: 'codex' as const, ...exit },
     { kind: 'notSignedIn', ...claude('authentication_failed') },
