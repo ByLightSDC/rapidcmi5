@@ -20,6 +20,13 @@ describe('the texts for an assistant', () => {
     expect(tokensOf(teachingGuide + blockGuide)).toBeLessThanOrEqual(800);
   });
 
+  it('asks for method hints and plausible wrong options', () => {
+    expect(teachingGuide).toContain(
+      'A hint before the answer names the method without giving the answer away.',
+    );
+    expect(teachingGuide).toContain('Base wrong options on typical mistakes');
+  });
+
   it('show blocks that a course can store', () => {
     const { markdown, problems, quizzes, labs } = storeBlocks(blockGuide, {
       newId: () => 'guide',
