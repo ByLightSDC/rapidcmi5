@@ -15,6 +15,10 @@ const temporaryLeft =
   'The temporary copy of the image is left beside it, because the rename stopped before removing it.';
 const committedStillNoted =
   'The commit is made and whole, but the note of what was staged still names its files, because renewing the note was refused. The note counts for a file only while the last commit holds what it held at staging.';
+const indexLocked =
+  'The commit is made, but the app was killed before it replaced the index, and the lock of the index stays. The app never removes a lock that it finds, so it refuses to stage and to commit until the lock is gone, and then finishes the index first.';
+const commitStillNoted =
+  'The note that names the index to replace is kept until the lock of the index is gone, because the app finishes the commit from it.';
 
 export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
   'slide-edit': {
@@ -1722,5 +1726,212 @@ export const desktopMatrix: Record<ScenarioId, Record<string, Marks>> = {
       {},
     'refusing sync .git #5': {},
     'killing after sync .git #5': {},
+  },
+  'commit-unstaged': {
+    'refusing truncate .git/.rc5-tmp-config-* #1': {},
+    'killing after truncate .git/.rc5-tmp-config-* #1': {},
+    'refusing write .git/.rc5-tmp-config-* #1': {},
+    'killing after write .git/.rc5-tmp-config-* #1': {},
+    'refusing sync .git/.rc5-tmp-config-* #1': {},
+    'killing after sync .git/.rc5-tmp-config-* #1': {},
+    'refusing rename .git/.rc5-tmp-config-* to .git/config #1': {},
+    'killing after rename .git/.rc5-tmp-config-* to .git/config #1': {},
+    'refusing sync .git #1': {},
+    'killing after sync .git #1': {},
+    'refusing truncate .git/.rc5-tmp-config-* #2': {},
+    'killing after truncate .git/.rc5-tmp-config-* #2': {},
+    'refusing write .git/.rc5-tmp-config-* #2': {},
+    'killing after write .git/.rc5-tmp-config-* #2': {},
+    'refusing sync .git/.rc5-tmp-config-* #2': {},
+    'killing after sync .git/.rc5-tmp-config-* #2': {},
+    'refusing rename .git/.rc5-tmp-config-* to .git/config #2': {},
+    'killing after rename .git/.rc5-tmp-config-* to .git/config #2': {},
+    'refusing sync .git #2': {},
+    'killing after sync .git #2': {},
+    'refusing listing .git/objects/1d #1': {},
+    'killing after listing .git/objects/1d #1': {},
+    'refusing listing .git/objects/17 #1': {},
+    'killing after listing .git/objects/17 #1': {},
+    'refusing truncate .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {},
+    'killing after truncate .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {},
+    'refusing write .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {},
+    'killing after write .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {},
+    'refusing truncate .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* #1':
+      {},
+    'killing after truncate .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* #1':
+      {},
+    'refusing sync .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {},
+    'killing after sync .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* #1':
+      {},
+    'refusing write .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* #1':
+      {},
+    'killing after write .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* #1':
+      {},
+    'refusing sync .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* #1':
+      {},
+    'killing after sync .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* #1':
+      {},
+    'refusing rename .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* to .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'killing after rename .git/objects/1d/.rc5-tmp-86fba4bcc292f60de21df4bd90148fa137def5-* to .git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'refusing sync .git/objects/1d #1': {},
+    'killing after sync .git/objects/1d #1': {},
+    'refusing rename .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* to .git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'killing after rename .git/objects/17/.rc5-tmp-e0f0dedfdc83c924c6399a21434fc8240f488c-* to .git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'refusing sync .git/objects/17 #1': {},
+    'killing after sync .git/objects/17 #1': {},
+    'refusing listing .git/objects/f5 #1': {},
+    'killing after listing .git/objects/f5 #1': {},
+    'refusing truncate .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* #1':
+      {},
+    'killing after truncate .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* #1':
+      {},
+    'refusing write .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* #1':
+      {},
+    'killing after write .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* #1':
+      {},
+    'refusing sync .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* #1':
+      {},
+    'killing after sync .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* #1':
+      {},
+    'refusing rename .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* to .git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'killing after rename .git/objects/f5/.rc5-tmp-918e79c733327281f055e2cb0fda93bf9723a6-* to .git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'refusing sync .git/objects/f5 #1': {},
+    'killing after sync .git/objects/f5 #1': {},
+    'refusing listing .git/objects/38 #1': {},
+    'killing after listing .git/objects/38 #1': {},
+    'refusing truncate .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* #1':
+      {},
+    'killing after truncate .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* #1':
+      {},
+    'refusing write .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* #1':
+      {},
+    'killing after write .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* #1':
+      {},
+    'refusing sync .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* #1':
+      {},
+    'killing after sync .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* #1':
+      {},
+    'refusing rename .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* to .git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'killing after rename .git/objects/38/.rc5-tmp-1a1af5bb297113993bf0678a6330bebd3be2ec-* to .git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'refusing sync .git/objects/38 #1': {},
+    'killing after sync .git/objects/38 #1': {},
+    'refusing listing .git/objects/0b #1': {},
+    'killing after listing .git/objects/0b #1': {},
+    'refusing truncate .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* #1':
+      {},
+    'killing after truncate .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* #1':
+      {},
+    'refusing write .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* #1':
+      {},
+    'killing after write .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* #1':
+      {},
+    'refusing sync .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* #1':
+      {},
+    'killing after sync .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* #1':
+      {},
+    'refusing rename .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* to .git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'killing after rename .git/objects/0b/.rc5-tmp-a4e1cdfda47e7c8efe7c437c6f27868f442756-* to .git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'refusing sync .git/objects/0b #1': {},
+    'killing after sync .git/objects/0b #1': {},
+    'refusing listing .git/objects/be #1': {},
+    'killing after listing .git/objects/be #1': {},
+    'refusing truncate .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* #1':
+      {},
+    'killing after truncate .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* #1':
+      {},
+    'refusing write .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* #1':
+      {},
+    'killing after write .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* #1':
+      {},
+    'refusing sync .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* #1':
+      {},
+    'killing after sync .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* #1':
+      {},
+    'refusing rename .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* to .git/objects/be/752f432110ec7b45bf76aa7a51991b456cf966 #1':
+      {},
+    'killing after rename .git/objects/be/.rc5-tmp-752f432110ec7b45bf76aa7a51991b456cf966-* to .git/objects/be/752f432110ec7b45bf76aa7a51991b456cf966 #1':
+      {},
+    'refusing sync .git/objects/be #1': {},
+    'killing after sync .git/objects/be #1': {},
+    'refusing truncate .git/index.lock #1': {},
+    'killing after truncate .git/index.lock #1': {},
+    'refusing write .git/index.lock #1': {},
+    'killing after write .git/index.lock #1': {},
+    'refusing sync .git/index.lock #1': {},
+    'killing after sync .git/index.lock #1': {},
+    'refusing truncate .git/HEAD.lock #1': {},
+    'killing after truncate .git/HEAD.lock #1': {},
+    'refusing truncate .git/refs/heads/main.lock #1': {},
+    'killing after truncate .git/refs/heads/main.lock #1': {},
+    'refusing truncate .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'killing after truncate .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'refusing write .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'killing after write .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'refusing sync .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'killing after sync .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'refusing link .git/.rc5-tmp-rapid-commit.json-* to .git/rapid-commit.json #1':
+      {},
+    'killing after link .git/.rc5-tmp-rapid-commit.json-* to .git/rapid-commit.json #1':
+      {},
+    'refusing delete .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'killing after delete .git/.rc5-tmp-rapid-commit.json-* #1': {},
+    'refusing sync .git #3': {},
+    'killing after sync .git #3': {},
+    'refusing write .git/refs/heads/main.lock #1': {},
+    'killing after write .git/refs/heads/main.lock #1': {},
+    'refusing sync .git/refs/heads/main.lock #1': {},
+    'killing after sync .git/refs/heads/main.lock #1': {},
+    'refusing rename .git/refs/heads/main.lock to .git/refs/heads/main #1': {},
+    'killing after rename .git/refs/heads/main.lock to .git/refs/heads/main #1':
+      {
+        'one revision': {
+          'the index from before the save, HEAD from the save': indexLocked,
+        },
+        untouched: {
+          '.git/rapid-commit.json names the index that is behind':
+            commitStillNoted,
+        },
+      },
+    'refusing sync .git/refs/heads #1': {},
+    'killing after sync .git/refs/heads #1': {
+      'one revision': {
+        'the index from before the save, HEAD from the save': indexLocked,
+      },
+      untouched: {
+        '.git/rapid-commit.json names the index that is behind':
+          commitStillNoted,
+      },
+    },
+    'refusing delete .git/HEAD.lock #1': {},
+    'killing after delete .git/HEAD.lock #1': {
+      'one revision': {
+        'the index from before the save, HEAD from the save': indexLocked,
+      },
+      untouched: {
+        '.git/rapid-commit.json names the index that is behind':
+          commitStillNoted,
+      },
+    },
+    'refusing rename .git/index.lock to .git/index #1': {},
+    'killing after rename .git/index.lock to .git/index #1': {},
+    'refusing sync .git #4': {},
+    'killing after sync .git #4': {},
+    'refusing delete .git/rapid-commit.json #1': {},
+    'killing after delete .git/rapid-commit.json #1': {},
   },
 };

@@ -74,6 +74,8 @@ interface HandlerCall {
     | 'setGitConfig'
     | 'gitAdd'
     | 'gitStage'
+    | 'readReview'
+    | 'finishCommit'
     | 'gitCommit';
   args: (string | string[] | Uint8Array)[];
 }
@@ -110,11 +112,19 @@ const processSource = (imports: string, target: string) => `
     let failure = null;
     let status;
     let staging = null;
+    let shown = [];
     for (const { method, args } of calls) {
       try {
-        const result = await target[method](...args);
+        // Changes commits the review that it has shown.
+        const result = await target[method](
+          ...args,
+          ...(method === 'gitCommit' ? shown : []),
+        );
         if (method === 'getStatus') status = result;
+        if (method === 'readReview') shown = [result];
       } catch (error) {
+        // The project opens all the same, and the next commit tries it again.
+        if (method === 'finishCommit') continue;
         failure = error instanceof Error ? error.message : String(error);
         // The window checks for a partial or completed write before reporting a refusal.
         if (method === 'getStatus') staging = 'staging-uncertain';
@@ -304,6 +314,8 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
       { method: 'rm', args: [at(temporary)] },
     ];
   }
+  if (scenario.isOnDisk)
+    return [{ method: 'readReview', args: [repository] }, ...commitCalls()];
   const written = Object.entries(scenario.written);
   const isManifest = ([file]: [string, Uint8Array]) =>
     file === fixturePaths.manifest;
@@ -346,35 +358,36 @@ function windowCalls(scenario: Scenario): HandlerCall[] {
           },
     );
   }
-  if (scenario.commits) {
-    // The editor stores the author in the project's Git settings first.
-    calls.push(
-      {
-        method: 'setGitConfig',
-        args: [repository, 'user.name', fixtureAuthor.name],
-      },
-      {
-        method: 'setGitConfig',
-        args: [repository, 'user.email', fixtureAuthor.email],
-      },
-    );
-    calls.push({
-      method: 'gitCommit',
-      args: [
-        repository,
-        `File: ${fixturePaths.firstSlide}, Operation: Edit`,
-        fixtureAuthor.name,
-        fixtureAuthor.email,
-      ],
-    });
-  }
+  if (scenario.commits) calls.push(...commitCalls());
   return calls;
 }
 
-/** What opening the project asks first: the project itself, its manifest and its Git status. */
+/** The editor stores the author in the project's Git settings and then commits. */
+const commitCalls = (): HandlerCall[] => [
+  {
+    method: 'setGitConfig',
+    args: [repository, 'user.name', fixtureAuthor.name],
+  },
+  {
+    method: 'setGitConfig',
+    args: [repository, 'user.email', fixtureAuthor.email],
+  },
+  {
+    method: 'gitCommit',
+    args: [
+      repository,
+      `File: ${fixturePaths.firstSlide}, Operation: Edit`,
+      fixtureAuthor.name,
+      fixtureAuthor.email,
+    ],
+  },
+];
+
+/** What opening the project asks first: the project, its manifest, the end of an interrupted commit and the Git status. */
 const openingCalls: HandlerCall[] = [
   { method: 'openProject', args: [path.posix.basename(repository)] },
   { method: 'readFile', args: [at(fixturePaths.manifest)] },
+  { method: 'finishCommit', args: [repository] },
   { method: 'getStatus', args: [repository] },
 ];
 
@@ -409,6 +422,11 @@ async function runScenario(
   try {
     fs.mkdirSync(root, { recursive: true });
     await seedFixture(root);
+    if (scenario.isOnDisk) {
+      for (const file of scenario.removed) fs.rmSync(path.join(root, file));
+      for (const [file, bytes] of Object.entries(scenario.written))
+        fs.writeFileSync(path.join(root, file), bytes);
+    }
     const before = readProject(root);
     const { steps, faults, signal, ...result } = await runProcess(
       handlerSource,
