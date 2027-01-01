@@ -3,7 +3,6 @@ import { Dispatch } from '@reduxjs/toolkit';
 import {
   ActivityScore,
   ActivityType,
-  averageScore,
   calculateActivityScore,
   getActivityTypeFromDisplayName,
   SlideActivityScore,
@@ -72,6 +71,7 @@ import {
   sendUnitPassed,
   trackReport,
   UnitGrade,
+  unitScore,
   waitForReports,
   withdrawOwedPass,
 } from './UnitStatements';
@@ -209,7 +209,7 @@ async function sendStatement(statement: Statement): Promise<void> {
   if (!xapi) throw new Error('XAPI is null - cannot send statement');
 
   try {
-    await xapi.sendStatement({ statement: statement as any });
+    await xapi.sendStatement({ statement });
   } catch (error) {
     logger.error(
       'Error sending LRS statement',
@@ -531,7 +531,7 @@ function noteReport(
     moveOn === 'Passed' ||
     (moveOn === 'CompletedOrPassed' &&
       notesPass &&
-      isHighEnough(averageScore(unit)));
+      isHighEnough(unitScore(unit)));
   noteOwedResults([
     ...(completed && !isPassEnough ? (['completed'] as const) : []),
     ...(notesPass ? (['passed'] as const) : []),
@@ -551,7 +551,7 @@ async function readUnitGrade(): Promise<UnitGrade | null> {
   for (const { slideGuid } of unit.courseStructure.slides) {
     getSlideChangedStatus(unit, slideGuid);
   }
-  return { isPassed: isAUPassed(unit), score: averageScore(unit) };
+  return { isPassed: isAUPassed(unit), score: unitScore(unit) };
 }
 
 async function handleAuLMSProgress(
@@ -605,7 +605,7 @@ async function sendUnitResult(
   // Which verbs we may send is decided by moveOn; whether we actually send them
   // is decided by auPassed/auCompleted. The mastery score of the LMS can still
   // hold a pass back.
-  const averageScores = averageScore(courseAUProgress);
+  const averageScores = unitScore(courseAUProgress);
   const reportCompleted = async () => {
     if (!mayRepeat) await announceAuCompleted();
     return { sent: sendUnitCompleted(mayRepeat) };
@@ -705,7 +705,7 @@ function findOwed(unit: CourseAUProgress): {
       auCompleted &&
       !isAccepted('auCompleted', moveOn) &&
       isResultOwed('completed', null),
-    passed: isDue && auPassed && isResultOwed('passed', averageScore(unit)),
+    passed: isDue && auPassed && isResultOwed('passed', unitScore(unit)),
   };
 }
 
@@ -814,7 +814,7 @@ function reportUnitResult(
       previous: previousAu,
       current: currentAu,
       courseAUProgress,
-      averageScores: averageScore(courseAUProgress),
+      averageScores: unitScore(courseAUProgress),
     });
 
     if (unitResult) dispatch(setUnitResult(unitResult));
