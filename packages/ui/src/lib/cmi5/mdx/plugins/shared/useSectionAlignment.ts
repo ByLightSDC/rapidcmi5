@@ -18,8 +18,16 @@ const alignments = new WeakMap<
   { editor: LexicalEditor; before?: Step }
 >();
 
-export function undoIsAlignment(realm: Realm, editor: LexicalEditor) {
-  const step = realm.getValue(slideHistory$).undoStack.at(-1);
+export function isAlignment(
+  realm: Realm,
+  editor: LexicalEditor,
+  direction: 'undo' | 'redo',
+) {
+  const history = realm.getValue(slideHistory$);
+  if (direction === 'redo' && !history.redoStack.length) return false;
+  // Undo makes the state just before the alignment current.
+  const step =
+    direction === 'undo' ? history.undoStack.at(-1) : history.current;
   const alignment = step && alignments.get(step);
   return (
     alignment?.editor === editor &&

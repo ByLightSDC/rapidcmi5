@@ -5,7 +5,9 @@ import {
   $onUpdate,
   HISTORIC_TAG,
   HISTORY_PUSH_TAG,
+  CAN_REDO_COMMAND,
   CAN_UNDO_COMMAND,
+  REDO_COMMAND,
   UNDO_COMMAND,
   SKIP_DOM_SELECTION_TAG,
   BLUR_COMMAND,
@@ -25,7 +27,7 @@ import {
 } from 'lexical';
 import * as Mdast from 'mdast';
 
-import { undoIsAlignment } from './useSectionAlignment';
+import { isAlignment } from './useSectionAlignment';
 import styles from './styles.module.css';
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
@@ -600,11 +602,14 @@ export const RC5NestedLexicalEditor = function <
     // slide belongs to the surrounding editor.
     const undoIsOfSlide = () =>
       !ownsBlock &&
-      (undoIsAlignment(realm, editor) ||
+      (isAlignment(realm, editor, 'undo') ||
         (undoRemovesBlock() &&
           !realm
             .getValue(fieldHistory$)
             .undoStack.some((step) => step.editor === editor)));
+
+    const redoIsOfSlide = () =>
+      !ownsBlock && isAlignment(realm, editor, 'redo');
 
     return mergeRegister(
       editor.registerUpdateListener(({ dirtyElements, dirtyLeaves, tags }) => {
@@ -643,9 +648,9 @@ export const RC5NestedLexicalEditor = function <
       editor.registerCommand(
         FOCUS_COMMAND,
         (_, source) => {
-          if (source === editor && undoIsOfSlide()) {
-            editor.dispatchCommand(CAN_UNDO_COMMAND, true);
-          }
+          if (source !== editor) return false;
+          if (undoIsOfSlide()) editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+          if (redoIsOfSlide()) editor.dispatchCommand(CAN_REDO_COMMAND, true);
           return false;
         },
         COMMAND_PRIORITY_EDITOR,
@@ -680,6 +685,15 @@ export const RC5NestedLexicalEditor = function <
             leavingForUndo = false;
           }
           return rootEditor.dispatchCommand(UNDO_COMMAND, undefined);
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+      editor.registerCommand(
+        REDO_COMMAND,
+        (_, source) => {
+          if (source !== editor || !rootEditor || !redoIsOfSlide())
+            return false;
+          return rootEditor.dispatchCommand(REDO_COMMAND, undefined);
         },
         COMMAND_PRIORITY_LOW,
       ),
