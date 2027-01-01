@@ -18,7 +18,7 @@ export class PartialSaveError extends Error {
 
 /** A slide of which the file holds a text that the app never read or wrote. */
 export interface OutsideChange {
-  outline?: boolean;
+  kind?: 'outline' | 'delete';
   path: string;
   title: string;
   /** What the file holds now. */
