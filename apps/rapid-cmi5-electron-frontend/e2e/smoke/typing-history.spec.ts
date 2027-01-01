@@ -1,3 +1,4 @@
+import { createFirstCourse } from './support/project';
 import { expect, test } from './support/test';
 import {
   openCourse,
@@ -6,6 +7,17 @@ import {
   typeAfter,
   save,
 } from './support/slides';
+
+test('Undo includes the first letter on a fresh slide', async ({ page }) => {
+  await createFirstCourse(page);
+  const body = richText(page).locator(':scope > p');
+  await body.click();
+  await page.keyboard.type('Lake');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(body).toHaveText('');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(body).toHaveText('Lake');
+});
 
 test('Undo groups continuous typing and stops at a new line', async ({
   page,
