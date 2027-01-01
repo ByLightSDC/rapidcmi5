@@ -507,6 +507,10 @@ handleOwned(
   },
 );
 
+handleOwned('fs:finishCommit', (_e, repoPath: string) =>
+  getFsHandler().finishCommit(repoPath),
+);
+
 handleOwned('fs:addRecentProject', async (_e, id: string) => {
   try {
     return await getFsHandler().addRecentProject(id);

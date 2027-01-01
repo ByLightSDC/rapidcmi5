@@ -67,6 +67,7 @@ import type { ProjectFacts } from '../../services/git/projectFacts';
 import {
   applyFailure,
   commitWarning,
+  indexBehindMessage,
   notPutBackMessage,
   notStagedMessage,
 } from '../../services/git/pullMessages';
@@ -2045,6 +2046,16 @@ export const GitContextProvider = (props: tProviderProps) => {
     if (allBranches) {
       dispatch(setAllBranches(allBranches));
     }
+    // The next commit tries it again, so a failure does not stop the opening.
+    const behind = await step(
+      'finishing the last commit',
+      gitOperator.finishCommit(r).catch((error): string[] => {
+        debugLogError(`Could not finish a commit in ${r.repoName}: ${error}`);
+        return [];
+      }),
+    );
+    if (behind.length)
+      warnUntilClosed(indexBehindMessage(behind, developerTools));
     // The course can be edited without the status, so a failure only warns. A
     // call that never answers still stops the opening, because storage stalled.
     await step(

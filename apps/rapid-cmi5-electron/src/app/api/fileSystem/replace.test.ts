@@ -1167,7 +1167,7 @@ describe('the project files of the app', () => {
       });
 
   // The index follows only after the branch, so a kill between the two leaves
-  // the new file out of it. A later commit must not take that for a deletion.
+  // the new file out of it. The app has to put it there before it goes on.
   test.each<[string, string, Fault['kill'], string[]]>([
     ['before the branch moves', 'work.lock', 'before', []],
     ['once the branch has moved', 'work.lock', 'after', ['new.md']],
@@ -1179,8 +1179,6 @@ describe('the project files of the app', () => {
       const added = path.join(dir, 'new.md');
       fs.writeFileSync(added, 'new');
       const repo = { fs, dir };
-      const isMade = committed.length > 0;
-      const isStaged = of === 'index.lock' && kill === 'after';
 
       const { signal } = await run([['commitShown', project]], {
         faults: [{ step: 'rename', of, kill }],
@@ -1202,21 +1200,9 @@ describe('the project files of the app', () => {
       expect((await run([stage])).errors).toEqual([null]);
       const [saved] = (await run([save])).results;
 
-      if (isMade && !isStaged) {
-        // The commit that was killed left the new file out of the index. The
-        // app did not stage it as deleted, so the save names it and keeps it.
-        expect(saved).toMatchObject({
-          status: 'committed',
-          leftOut: ['new.md'],
-        });
-        expect(await filesIn()).toEqual(['course/slide.md', ...committed]);
-        expect((await run([call('gitAdd', project, 'new.md')])).errors).toEqual(
-          [null],
-        );
-        const [again] = (await run([save])).results;
-        expect(again).toMatchObject({ status: 'committed' });
-        expect(again).not.toHaveProperty('leftOut');
-      } else expect(saved).toMatchObject({ status: 'committed' });
+      // Staging a file has finished the commit first, so nothing is left out.
+      expect(saved).toMatchObject({ status: 'committed' });
+      expect(saved).not.toHaveProperty('leftOut');
       expect(await filesIn()).toEqual(['course/slide.md', ...committed]);
       expect(await damage()).toBe('');
     },

@@ -56,6 +56,7 @@ export function desktopProjects() {
     listRepoRemotes: (dir: string) => git.listRemotes({ fs: disk, dir }),
     getAllGitBranches: (dir: string) => git.listBranches({ fs: disk, dir }),
     getCurrentBranch: (dir: string) => git.currentBranch({ fs: disk, dir }),
+    finishCommit: async () => [],
     getStatus: (dir: string) => git.statusMatrix({ fs: disk, dir }),
     getStashStatus: async () => [],
     gitLog: async () => [],

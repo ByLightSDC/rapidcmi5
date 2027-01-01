@@ -789,6 +789,7 @@ describe('committing while a real Git program commits too', () => {
       'is made once when the index cannot take its place (%s)',
       async (code) => {
         jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        shown = await handler.readReview(project);
         const allow = refuseMove(indexLock, undefined, code);
 
         expect(await commitShown()).toEqual({
@@ -804,6 +805,67 @@ describe('committing while a real Git program commits too', () => {
         expect(fs.existsSync(indexLock)).toBe(false);
       },
     );
+
+    describe('whose index was not replaced', () => {
+      const clean = [
+        [second, 1, 1, 1],
+        [slide, 1, 1, 1],
+      ];
+
+      beforeEach(async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        shown = await handler.readReview(project);
+        const allow = refuseMove(indexLock);
+        expect(await commitShown()).toMatchObject({ isIndexBehind: true });
+        allow();
+        expect(runGit('diff', '--cached', '--quiet')).toBe(1);
+      });
+
+      it('gets its files staged when the project is opened again', async () => {
+        handler = new ElectronFsHandler(false);
+
+        expect(await handler.finishCommit(project)).toEqual([]);
+
+        expect(await handler.getStatus(project)).toEqual(clean);
+        expect(runGit('diff', '--cached', '--quiet')).toBe(0);
+      });
+
+      it.each<[string, () => Promise<unknown>]>([
+        ['staged', () => handler.gitAdd(project, 'later.md')],
+        ['unstaged', () => handler.gitResetIndex(project, slide)],
+      ])('gets its files staged when a file is %s', async (_name, change) => {
+        await write('later.md', 'Later');
+
+        await change();
+
+        expect(await handler.getStatus(project)).toEqual(
+          expect.arrayContaining(clean),
+        );
+      });
+
+      it('keeps its files when the next commit takes what is staged', async () => {
+        await commit();
+
+        expect(runGit('cat-file', '-e', `HEAD:${second}`)).toBe(0);
+        expect(await handler.getStatus(project)).toEqual(clean);
+      });
+
+      it('waits while another program holds the index', async () => {
+        const made = await branchTip();
+        fs.writeFileSync(indexLock, '');
+
+        await expect(handler.finishCommit(project)).rejects.toThrow(
+          '.git/index.lock',
+        );
+        await expect(commit()).rejects.toThrow('.git/index.lock');
+        expect(await branchTip()).toBe(made);
+        expect(fs.existsSync(indexLock)).toBe(true);
+
+        fs.unlinkSync(indexLock);
+        expect(await handler.finishCommit(project)).toEqual([]);
+        expect(await handler.getStatus(project)).toEqual(clean);
+      });
+    });
   });
 
   describe('with the note of a merge', () => {

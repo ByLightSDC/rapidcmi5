@@ -211,6 +211,8 @@ export interface fsApi {
     from: CommitPlace | Reviewed,
     branch?: string,
   ) => Promise<CommitOutcome>;
+  /** Stages the files of an interrupted commit, and names those it cannot. */
+  finishCommit: (dir: string) => Promise<string[]>;
   /** Tells how many files are compared. The comparison ends when that throws. */
   readReview: (
     dir: string,

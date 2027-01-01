@@ -39,6 +39,8 @@ import {
 import {
   commitFiles,
   type CommitProject,
+  finishBeforeStaging,
+  finishLastCommit,
   markOtherText,
   markOtherTextOf,
   forgetCommitted,
@@ -1245,6 +1247,14 @@ export class ElectronFsHandler {
     });
   }
 
+  /** Stages the files of a commit that was interrupted, and names those it cannot. */
+  async finishCommit(p: string) {
+    assertTexts(p);
+    return finishLastCommit(
+      this.commitProject(await this.getGitProjectPath(p)),
+    );
+  }
+
   async pushRepo(
     p: string,
     username: string,
@@ -1540,6 +1550,7 @@ export class ElectronFsHandler {
             throw new ProjectPathError(
               'This is a temporary file of a save that was interrupted. It is not staged, and is removed when the project is next opened.',
             );
+        await finishBeforeStaging(this.commitProject(dir));
         await this.changeIndex(dir, (fs, lock) =>
           this.changeNoted(dir, fs, lock, [...added, ...removed], (project) =>
             stageTogether(project, { added, removed, texts }),
@@ -1647,8 +1658,9 @@ export class ElectronFsHandler {
     return this.withProjectPath(
       p,
       'unstage file in',
-      (dir) =>
-        this.changeIndex(dir, (fs, lock) =>
+      async (dir) => {
+        await finishBeforeStaging(this.commitProject(dir));
+        await this.changeIndex(dir, (fs, lock) =>
           this.changeNoted(dir, fs, lock, [filepath], (project) =>
             git.resetIndex({
               fs: project.fs,
@@ -1657,7 +1669,8 @@ export class ElectronFsHandler {
               filepath,
             }),
           ),
-        ),
+        );
+      },
       () => this.getStagePath(p, filepath),
     );
   }
