@@ -77,7 +77,7 @@ import {
 } from '@rapid-cmi5/ui';
 import { basename, dirname, join, normalize } from 'path-browserify';
 import JSZip from 'jszip';
-import { errorMessage } from '../git/gitErrors';
+import { errorMessage, hasErrorCode } from '../git/gitErrors';
 import { getRepoPath, GitOperations } from '../git/gitOperations';
 import { newCourseId, withUuid } from '../../shared/courseId';
 
@@ -1340,26 +1340,29 @@ type SlideCheck = Pick<
 /** Compares the file both before asking and immediately before replacing it. */
 async function checkSlide(
   { repo, fsInstance, slideFiles }: SlideCheck,
-  slide: SlideType,
+  path: string,
+  slide?: SlideType,
   choice?: SlideChoice,
 ): Promise<'write' | 'same' | OutsideChange> {
-  const path = slide.filepath;
-  const known = slideFiles?.get(path);
   if (!slideFiles) return 'write';
+  const known = slideFiles.get(path);
   const file = join('/', repo, path);
-  if (!(await statIfExists(fsInstance.fs, file))) {
+  let text: string;
+  try {
+    text = decodeText(await fsInstance.fs.promises.readFile(file));
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) throw error;
     if (choice?.useOther)
       throw new AuthorError(
         `"${path}" is gone. Your text is still in the editor. Save again to keep it.`,
       );
     return 'write';
   }
-  const text = decodeText(await fsInstance.fs.promises.readFile(file));
   const current = plainText(text);
   if (choice) {
     if (current === plainText(choice.text)) return 'same';
   } else {
-    if (current === plainText(slideText(slide))) return 'same';
+    if (slide && current === plainText(slideText(slide))) return 'same';
     const expected =
       known && typeof known === 'object'
         ? [known.expected, known.attempted]
@@ -1371,7 +1374,7 @@ async function checkSlide(
     )
       return 'write';
   }
-  return { path, title: slide.slideTitle, text };
+  return { path, title: slide?.slideTitle ?? basename(path), text };
 }
 
 /** Rechecks every pending slide before any choice changes the editor. */
@@ -1389,7 +1392,16 @@ export async function findOutsideChanges(
       isWithoutFile(slide, run.slideFiles)
     )
       continue;
-    const result = await checkSlide(run, slide, choices?.get(path));
+    const result = await checkSlide(run, path, slide, choices?.get(path));
+    if (typeof result !== 'string') changes.set(path, result);
+  }
+  for (const [path, operation] of Object.entries(run.editor.courseOperations)) {
+    if (
+      operation !== Operation.Delete ||
+      typeof run.slideFiles?.get(path) !== 'string'
+    )
+      continue;
+    const result = await checkSlide(run, path, undefined, choices?.get(path));
     if (typeof result !== 'string') changes.set(path, result);
   }
   return [...changes.values()];
@@ -1499,6 +1511,11 @@ const writeCourseFiles = async (
               break;
             }
 
+            if (typeof run.slideFiles?.get(filepath) === 'string') {
+              const result = await checkSlide(run, filepath);
+              if (typeof result !== 'string')
+                throw new OutsideChangesError([result], progress);
+            }
             changedFiles.push(filepath);
             if (stat.isDirectory()) {
               await fsInstance.deleteDir(r, filepath);
@@ -1519,7 +1536,7 @@ const writeCourseFiles = async (
           break;
 
         case Operation.Add:
-        case Operation.Edit:
+        case Operation.Edit: {
           if (!slide) {
             debugLogError(`No matching slide found for path: ${filepath}`);
             break;
@@ -1547,7 +1564,7 @@ const writeCourseFiles = async (
           }
 
           const content = slideText(slide);
-          const result = await checkSlide(run, slide);
+          const result = await checkSlide(run, filepath, slide);
           if (typeof result !== 'string')
             throw new OutsideChangesError([result], progress);
           try {
@@ -1565,6 +1582,7 @@ const writeCourseFiles = async (
             throw err;
           }
           break;
+        }
 
         default:
           debugLogError(`Unknown operation type for ${filepath}: ${operation}`);

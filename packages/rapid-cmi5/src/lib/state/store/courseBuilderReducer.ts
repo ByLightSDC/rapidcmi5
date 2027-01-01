@@ -27,6 +27,7 @@ import {
   SaveStep,
   SlideFiles,
   slideText,
+  withSlideDeletions,
 } from '../../services/course/saveProgress';
 
 /**
@@ -294,6 +295,12 @@ export const courseBuilderSlice = createSlice({
     /** Gives slides the text that another program wrote into their files. */
     takeOutsideText: (state, action: PayloadAction<SlideChoice[]>) => {
       state.slideFiles ??= {};
+      const kept = action.payload.filter(({ useOther }) => useOther);
+      if (kept.length)
+        state.courseOperations = withSlideDeletions(
+          state,
+          kept.map(({ path }) => path),
+        );
       for (const { path, text, useOther } of action.payload) {
         state.slideFiles[path] = text;
         if (!useOther) continue;
