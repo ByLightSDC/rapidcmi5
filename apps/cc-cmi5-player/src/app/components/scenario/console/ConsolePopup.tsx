@@ -1341,8 +1341,6 @@ export function ConsolePopup(props: ConsolePopupProps) {
         };
 
         reader.onend = () => {
-          debugLog('Received clipboard text from remote:', clipboardText);
-
           // Optionally write to local clipboard
           navigator.clipboard.writeText(clipboardText).then(() => {
             debugLog('Copied remote clipboard to local clipboard!');
