@@ -1,5 +1,6 @@
-import { useId, type ComponentType, type Ref } from 'react';
+import { useId, useRef, type ComponentType, type Ref } from 'react';
 import Box from '@mui/material/Box';
+import Link from '@mui/material/Link';
 import Popover from '@mui/material/Popover';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -11,6 +12,7 @@ import {
   LoaderCircle,
   TriangleAlert,
 } from 'lucide-react';
+import { controlSizes } from '@rapid-cmi5/ui';
 import type { BackupAction, OpenProject } from './hostOptions';
 import { backupText } from './projectLocationText';
 import {
@@ -100,6 +102,89 @@ export function saveStatusText(status: SaveStatus) {
     if (status.notPushed) parts.push('Not pushed');
   }
   return parts.join(' · ');
+}
+
+/**
+ * The save state in one quiet line, empty while there is nothing to say. A
+ * screen reader hears only a failure, so the region is there before it.
+ */
+export function SaveLine({
+  kind,
+  time,
+  hasStepLeft,
+  hasFieldLeft,
+  onRetry,
+}: {
+  kind?: SaveStatus['kind'];
+  /** When the course was written, in the format of the author. */
+  time?: string;
+  /** The files are written, but a later step of the save failed. */
+  hasStepLeft?: boolean;
+  /** Only the text of a field is not saved, and a retry cannot save it. */
+  hasFieldLeft?: boolean;
+  onRetry: () => void;
+}) {
+  const line = useRef<HTMLDivElement>(null);
+  const look = kind && looks[kind];
+  const failed = kind === 'failed';
+  const isPartLeft = hasStepLeft || hasFieldLeft;
+  const tone = isPartLeft ? 'attention' : look?.tone;
+  const Icon = isPartLeft ? TriangleAlert : look?.Icon;
+  const text = hasFieldLeft
+    ? 'One field is not saved'
+    : look && [look.text, time].filter(Boolean).join(' ');
+  const problem = hasStepLeft
+    ? `${text}, one step left.`
+    : failed && `${text}.`;
+  return (
+    <Stack
+      ref={line}
+      direction="row"
+      tabIndex={-1}
+      data-testid="save-line"
+      sx={{
+        alignItems: 'center',
+        gap: 1,
+        marginTop: 1,
+        paddingInline: 0.5,
+        // The button above stays in its place when the first state shows.
+        minHeight: '1lh',
+        fontSize: controlSizes.text,
+        lineHeight: controlSizes.leading,
+        color:
+          tone && (problem || hasFieldLeft) ? colours[tone] : 'text.secondary',
+      }}
+    >
+      {Icon && tone && (
+        <Box
+          component="span"
+          aria-hidden
+          sx={{ display: 'inline-flex', color: colours[tone] }}
+        >
+          <Icon size={smallIconSize} />
+        </Box>
+      )}
+      <span>
+        <span aria-live="polite">{problem}</span>{' '}
+        {problem ? (
+          <Link
+            component="button"
+            type="button"
+            variant="inherit"
+            onClick={() => {
+              // The button goes with the failure, and the focus must not.
+              line.current?.focus();
+              onRetry();
+            }}
+          >
+            Try again
+          </Link>
+        ) : (
+          text
+        )}
+      </span>
+    </Stack>
+  );
 }
 
 /** The one save control of the header. It opens the save popover. */

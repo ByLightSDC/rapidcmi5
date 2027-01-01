@@ -123,6 +123,7 @@ for (const [block, markdown] of [
     await expect(saveButton(page)).toBeDisabled();
     await page.keyboard.type(' abc', { delay: 60 });
     await expect(saveButton(page)).toBeEnabled();
+    await expect(page.getByTestId('save-line')).toContainText('Not saved yet');
     await page.keyboard.press('Control+s');
     await page.keyboard.type('defghijklmnopqrstuvwxyz', { delay: 60 });
     await expect(page.getByRole('dialog')).toBeHidden();

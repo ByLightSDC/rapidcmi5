@@ -260,7 +260,11 @@ test('Save on the way to Project Files stays while a field has text its block re
   expect(text).not.toContain('Second line');
 
   // The course is saved now, so the text of the field is all that can be lost.
+  // Save cannot take it, so the line below the outline says that it is left.
   await expect(saveButton(page)).toBeDisabled();
+  const line = page.getByTestId('save-line');
+  await expect(line).toHaveText('One field is not saved');
+  await expect(line.getByRole('button')).toHaveCount(0);
   await expectQuestion(page);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toBeHidden();

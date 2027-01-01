@@ -73,6 +73,7 @@ import {
 } from '@rapid-cmi5/ui';
 
 import { displayData } from '../../../state/store/courseBuilderReducer';
+import { useNoteFieldEdit } from '../editors/useDebouncedDirtyFlag';
 import { SlideMenu } from '../menu/SlideMenu';
 /** What the page asks of the fields of the open slide before leaving it. */
 export type SlideFields = {
@@ -98,7 +99,9 @@ export const RapidCmi5Toolbar = ({
   const content = useSelector(displayData);
   const openPreview = useContext(OpenPreview);
   const [editor] = useLexicalComposerContext();
-  useAskBeforeUnload(useHasFieldDrafts(editor));
+  const hasFieldDrafts = useHasFieldDrafts(editor);
+  useAskBeforeUnload(hasFieldDrafts);
+  useNoteFieldEdit(hasFieldDrafts);
   const [viewMode, importError] = useCellValues(
     viewMode$,
     markdownProcessingError$,

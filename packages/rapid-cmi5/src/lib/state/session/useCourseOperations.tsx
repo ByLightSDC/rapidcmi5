@@ -43,6 +43,8 @@ import {
   endCourseRead,
   isCourseLoading,
   CourseSource,
+  noteCourseWritten,
+  setLastSaveFailed,
   setSlideCursor,
 } from '../store/courseBuilderReducer';
 
@@ -1323,6 +1325,7 @@ export const useCourseOperations = (
       } else {
         dispatch(recordSaveProgress({ steps, changedFiles: [] }));
       }
+      dispatch(noteCourseWritten(Date.now()));
       return changedFiles;
     } catch (err) {
       debugLogError(
@@ -1334,7 +1337,10 @@ export const useCourseOperations = (
         err instanceof PartialSaveError &&
         !err.progress.changedFiles.includes(`${basePath}/${RC5_FILENAME}`);
       if (!isCourseFileKept && isStillOpen()) dispatch(clearNewLessons());
-      if (isStillOpen()) dispatch(restoreEditedSlides(editedSlides));
+      if (isStillOpen()) {
+        dispatch(restoreEditedSlides(editedSlides));
+        dispatch(setLastSaveFailed(true));
+      }
       // A failed save can be retried from the state that it left on disk.
       if (err instanceof PartialSaveError) {
         followMoves(err.progress.steps);

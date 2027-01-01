@@ -15,7 +15,11 @@ import { createFsFromVolume, Volume } from 'memfs';
 
 import courseBuilder, {
   changeViewMode,
+  forgetSavedSlides,
   saveSlideContent,
+  setFilesLeftToStage,
+  setLastSaveFailed,
+  setSavingCourse,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
 import repoManager, {
@@ -30,6 +34,7 @@ import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
 import { courseLoadingMessage } from '../services/course/messages';
 import { CourseSave } from '../app/CourseSave';
+import { SavedLine } from '../design-tools/rapidcmi5_mdx/drawers/components/SavedLine';
 import { RC5ContextProvider } from '../state/course/RC5Context';
 import { useCourseData } from '../state/course/useCourseData';
 import { discardCourseModalId } from '../state/dialogs/constants';
@@ -163,6 +168,74 @@ function pauseSlide(course: string, occurrence: number) {
     },
   };
 }
+
+it('says when the files were written, and never for another course', async () => {
+  mount(<SavedLine />);
+  await ready('alpha');
+  const line = () => screen.getByTestId('save-line').textContent?.trim();
+  const saveAll = async () => {
+    await save();
+    act(() => {
+      store.dispatch(updateDirtyDisplay({ counter: 0 }));
+      store.dispatch(forgetSavedSlides());
+    });
+  };
+  expect(line()).toBe('');
+
+  edit();
+  expect(line()).toBe('Not saved yet');
+  jest
+    .spyOn(disk.promises, 'writeFile')
+    .mockRejectedValueOnce(new Error('Storage failed'));
+  await act(async () => {
+    await git
+      .syncCurrentCourseWithGit(editor().courseData)
+      .catch(() => undefined);
+  });
+  expect(line()).toBe("Couldn't save. Try again");
+
+  await saveAll();
+  expect(saved('alpha')).toBe(draft);
+  const today = new Date(editor().savedAt ?? 0);
+  // The author can use another language than this test.
+  expect(line()).toBe(
+    `Saved ${today.toLocaleTimeString([], { timeStyle: 'short' })}`,
+  );
+
+  edit();
+  const day = new Date(2020, 0, 1, 15, 1);
+  jest.spyOn(Date, 'now').mockReturnValue(day.getTime());
+  await saveAll();
+  act(() => {
+    store.dispatch(
+      setFilesLeftToStage({
+        files: ['alpha/intro/slide-1.md'],
+        leaveOutMatched: false,
+      }),
+    );
+    store.dispatch(setLastSaveFailed(true));
+  });
+  const written = day.toLocaleString([], {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  expect(line()).toBe(`Saved ${written}, one step left. Try again`);
+  // A retry can still finish that step.
+  act(() => {
+    store.dispatch(setSavingCourse(true));
+  });
+  expect(line()).toBe(`Saved ${written}`);
+  act(() => {
+    store.dispatch(setSavingCourse(false));
+  });
+  edit();
+  expect(line()).toBe("Couldn't save. Try again");
+
+  await saveAll();
+  await act(() => git.handleLoadCourse('beta'));
+  expect(text()).toBe('Welcome to beta');
+  expect(line()).toBe('');
+});
 
 describe('opening two courses', () => {
   async function choose(order: 'in order' | 'reversed') {

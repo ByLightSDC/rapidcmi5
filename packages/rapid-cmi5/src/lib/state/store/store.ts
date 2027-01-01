@@ -65,6 +65,7 @@ const courseBuilderPersistConfig = {
     'savingCourse',
     'slideCursor',
     'lastSaveFailed',
+    'savedAt',
   ],
 };
 
