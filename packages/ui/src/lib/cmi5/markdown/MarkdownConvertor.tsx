@@ -16,6 +16,7 @@ import { customMarkdownParser, isCodeBlock } from './MarkDownParser';
 import type { LookupState } from './CollapsibleThing';
 import { isSlideAddress, AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
+import { questionTags } from './questionTags';
 import { markDownSlideStyle } from './styles';
 import { activityLayout } from '../../styles/theme/activities';
 import { QuizMark } from '../quiz/QuizMark';
@@ -86,7 +87,7 @@ export function MarkdownConvertorQuiz({
           return defaultUrlTransform(url);
         }}
         remarkPlugins={[
-          //REF debugPlugin,
+          questionTags,
           linkPlugin,
           customRemarkPlugin,
           imagePlugin,

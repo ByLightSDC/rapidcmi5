@@ -727,3 +727,61 @@ it.each([
   expect(screen.getByText(/Lake/)).toBeInTheDocument();
   answer();
 });
+
+it('shows examples of tags without losing working markup in the same question', () => {
+  const { container } = showQuiz(
+    'Where is <title> used? <b> or <unknown>? <b>Bold</b> and `<code>`.' +
+      '\n\n<fx type="box">Lake</fx>\n\n<title>Example</title>',
+  );
+  expect(container).toHaveTextContent(
+    'Where is <title> used? <b> or <unknown>? Bold and <code>.',
+  );
+  expect(container.querySelector('b')).toHaveTextContent('Bold');
+  expect(container).toHaveTextContent('<title>Example</title>');
+  expect(screen.getByText('Lake')).toBeVisible();
+});
+
+it.each([
+  [
+    'a table with Markdown in its cells',
+    '<table>\n<tr>\n<td>\n\n**Deep**\n\n</td>\n</tr>\n</table>\n\nWhich lake?',
+    'table strong',
+  ],
+  [
+    'a list with Markdown in its items',
+    '<ul>\n<li>\n\n**Deep**\n\n</li>\n</ul>',
+    'ul > li strong',
+  ],
+  ['a centred line', 'See <center>Lake</center> now', 'center'],
+  ['struck text', 'See <strike>Lake</strike> now', 'strike'],
+])('keeps %s in a formatted question', (_name, text, selector) => {
+  const { container } = showQuiz(text);
+  expect(container.querySelector(selector)).not.toBeNull();
+  expect(container.textContent).not.toMatch(/<\/?\w+>/);
+});
+
+it('shows tags that only have a partner on another line', () => {
+  const { container } = showQuiz('What is <b>?\nWhat is </b>?');
+  expect(container).toHaveTextContent('What is <b>? What is </b>?');
+});
+
+it.each([
+  ['What does <!DOCTYPE html> do?', '<!DOCTYPE html>'],
+  ['What does <?php echo 1; ?> print?', '<?php echo 1; ?>'],
+  ['<p>Where is <title> used?</p>\n\nRest', 'Where is <title> used?'],
+  ['What does <img> need?', '<img>'],
+  ['<!-- comment -->', '<!-- comment -->'],
+])('shows literal examples in %s', (markup, expected) => {
+  expect(showQuiz(markup).container).toHaveTextContent(expected);
+});
+
+it.each([
+  '<style>p { color: red }</style>Lake',
+  'See <style id="example">p { color: red }</style>Lake',
+  'See <script>hidden()</script>Lake',
+])('leaves out the code in %s', (markup) => {
+  const { container } = showQuiz(markup);
+  expect(container).toHaveTextContent('Lake');
+  expect(container).not.toHaveTextContent(/color|hidden\(\)|<style>|<script>/);
+  expect(container.querySelector('script,style#example')).toBeNull();
+});

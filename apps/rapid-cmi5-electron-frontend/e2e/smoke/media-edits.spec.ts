@@ -175,6 +175,24 @@ test('an inline picture keeps the text column and uses the gutter once', async (
   const shore = await page.getByAltText('Shore').boundingBox();
   expect(bay?.width).toBe(shore?.width);
 });
+
+test('cancel placing a label or text before selecting the image again', async ({
+  page,
+}) => {
+  await openSlide(page, photo);
+  const image = page.getByAltText('Lake');
+  await image.hover();
+  await button(page, 'Add Label').click();
+  await page.keyboard.press('Escape');
+  await image.click();
+  await button(page, 'Add Text').click();
+  await page.getByText('Below', { exact: true }).click();
+  await image.click({ position: { x: 30, y: 70 } });
+  await chooseMoreTool(page, 'Edit Markdown');
+  await expect(page.locator('.cm-content').first()).not.toContainText(
+    ':::image',
+  );
+});
 test('a label on a linked picture opens independently by mouse and keyboard', async ({
   page,
 }) => {
@@ -191,9 +209,11 @@ test('a label on a linked picture opens independently by mouse and keyboard', as
     .getByRole('link')
     .filter({ has: page.getByAltText('Lake') });
   await expect(link).toBeVisible();
-  await page.context().route('https://example.com/**', (route) =>
-    route.fulfill({ body: 'Lake' }),
-  );
+  await page
+    .context()
+    .route('https://example.com/**', (route) =>
+      route.fulfill({ body: 'Lake' }),
+    );
   const popped: Page[] = [];
   page.on('popup', (p) => popped.push(p));
   const label = preview.getByRole('button', { name: 'Show label content' });

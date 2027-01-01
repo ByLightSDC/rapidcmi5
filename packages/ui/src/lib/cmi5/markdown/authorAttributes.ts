@@ -82,7 +82,7 @@ const targetAddress =
 
 // The browser knows the elements of a drawing by their names without a prefix, while the
 // parser only knows an animation without one.
-const leftOut = /(?:^|:)script$|:animate$|^rc5-template$/i;
+const leftOut = /(?:^|:)script$|^style$|:animate$|^rc5-template$/i;
 
 /** The class of a division that is a table of contents. */
 export const tocClass = 'toc-container';
@@ -112,7 +112,7 @@ const renameFields = (drawing: Element) =>
   });
 
 /**
- * A rehype plugin that leaves script elements out of a question, keeps the plain attributes
+ * A rehype plugin that leaves script and style elements out of a question, keeps the plain attributes
  * of the other elements, and gives them a style that React can set. The style becomes an
  * object here, for the elements with a component of the parser as well as for the others.
  * It also numbers the tables of contents in the order of the text.
