@@ -493,3 +493,15 @@ test('a table without a border stays unchanged on Apply', async ({ page }) => {
     page.getByRole('button', { name: 'Save Files', exact: true }),
   ).toBeDisabled();
 });
+
+test('the link address gets focus and explains an empty submission', async ({
+  page,
+}) => {
+  await openSlide(page, 'Intro\n\nOutro');
+  await editor(page).getByText('Intro').click();
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox', { name: /Address/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Apply link' }).click();
+  await expect(dialog.getByText('Enter an address')).toBeVisible();
+});

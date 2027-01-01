@@ -20,6 +20,7 @@ import {
 } from '../link-dialog/index';
 
 /* MUI */
+import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 
 import { $setSelection } from 'lexical';
@@ -243,6 +244,7 @@ function LinkForm({
     >
       <Stack
         component="form"
+        noValidate
         onSubmit={handleSubmit(onSave)}
         sx={{ pb: 'var(--rc-page-pad)' }}
         spacing={2}
@@ -252,25 +254,36 @@ function LinkForm({
             key={name}
             name={name}
             control={control}
-            render={({ field }) => (
-              <TextFieldMainUi
-                id={`link-${name}`}
-                stacked
-                isClearable={false}
-                isFullWidth
-                required={name === 'url'}
-                label={label}
-                placeholder={placeholder}
-                defaultValue={field.value}
-                inputRef={field.ref}
-                onBlur={field.onBlur}
-                onChange={field.onChange}
-              />
+            rules={
+              name === 'url'
+                ? { validate: (value) => !!value?.trim() || 'Enter an address' }
+                : undefined
+            }
+            render={({ field, fieldState }) => (
+              // The dialog focuses the field once it is open. A field that takes the focus
+              // earlier ends the selection that the link is for.
+              <Box data-dialog-focus={name === 'url'}>
+                <TextFieldMainUi
+                  id={`link-${name}`}
+                  stacked
+                  isClearable={false}
+                  isFullWidth
+                  required={name === 'url'}
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
+                  label={label}
+                  placeholder={placeholder}
+                  defaultValue={field.value}
+                  inputRef={field.ref}
+                  onBlur={field.onBlur}
+                  onChange={field.onChange}
+                />
+              </Box>
             )}
           />
         ))}
 
-        <Stack direction="row" justifyContent="space-between">
+        <Stack direction="row" justifyContent="flex-end" spacing={1}>
           <ButtonModalCancelUi type="button" onClick={onCancel}>
             Cancel
           </ButtonModalCancelUi>
