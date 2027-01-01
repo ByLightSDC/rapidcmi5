@@ -446,6 +446,22 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
             '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': {
               borderColor: c.interactive,
             },
+            // Input that the author can correct is amber. Red is for failures.
+            '&.Mui-error .MuiOutlinedInput-notchedOutline': {
+              borderColor: c.warning,
+            },
+          },
+        },
+      },
+      MuiFormHelperText: {
+        styleOverrides: { root: { '&.Mui-error': { color: c.warning } } },
+      },
+      MuiFormLabel: {
+        styleOverrides: {
+          root: {
+            '&.Mui-error, & .MuiFormLabel-asterisk.Mui-error': {
+              color: c.warning,
+            },
           },
         },
       },

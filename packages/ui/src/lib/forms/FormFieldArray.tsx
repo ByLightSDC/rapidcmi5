@@ -883,7 +883,7 @@ export function FormFieldArray({
           </div>
           {listErrorMessage &&
             (listCount === 0 || !hideArrayErrorIfElements) && (
-              <Typography variant="body2" sx={{ color: 'error.main' }}>
+              <Typography variant="body2" sx={{ color: 'warning.main' }}>
                 {listErrorMessage}
               </Typography>
             )}

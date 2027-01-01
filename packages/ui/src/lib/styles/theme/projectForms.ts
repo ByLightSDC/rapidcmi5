@@ -59,15 +59,3 @@ export const storageNotice = {
   heading: (theme: Theme) => theme.typography.pxToRem(18),
   body: 14,
 };
-
-/** A field that the author has to fill in or correct is amber. */
-export const needsInputSx = {
-  '& .MuiFormHelperText-root.Mui-error': { color: 'warning.main' },
-  '& .MuiFormLabel-root.Mui-error, & .MuiFormLabel-asterisk.Mui-error': {
-    color: 'warning.main',
-  },
-  // The class of the root makes this rule stronger than the red one of MUI.
-  '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': {
-    borderColor: 'warning.main',
-  },
-};

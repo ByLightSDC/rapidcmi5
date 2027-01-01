@@ -1,5 +1,4 @@
 import {
-  needsInputSx,
   EditorIcon,
   ButtonModalCancelUi,
   ButtonModalMainUi,
@@ -587,7 +586,6 @@ function OpenCloneDialog({
           label={label}
           defaultValue={value}
           error={Boolean(problems[field])}
-          sxProps={needsInputSx}
           helperText={
             message && detail ? (
               <>
