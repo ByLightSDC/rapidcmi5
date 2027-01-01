@@ -1072,14 +1072,11 @@ const drivers: Record<ScenarioId, Driver> = {
         await expandFileFolder(tree.getByText(folder, { exact: true }));
       const name = fixturePaths.image.split('/').pop() ?? '';
       await tree.getByText(name, { exact: true }).click({ button: 'right' });
-      await page
-        .getByRole('menuitem', { name: `Rename "${name}"` })
-        .getByRole('button')
-        .click();
-      await page.getByRole('menuitem').getByRole('textbox').fill(renamedImage);
+      await page.getByRole('menuitem', { name: `Rename "${name}"` }).click();
+      await page.getByRole('menu').getByRole('textbox').fill(renamedImage);
     },
     async start(page) {
-      await page.getByRole('menuitem').getByRole('textbox').press('Enter');
+      await page.getByRole('menu').getByRole('textbox').press('Enter');
     },
     async receipt(page) {
       const tree = page.getByRole('tree');

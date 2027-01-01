@@ -348,7 +348,7 @@ it.each<[MoveOn, Lesson, number | undefined, string[]]>([
 ])(
   'reports an ungraded lesson for %s with %j and mastery %s',
   async (rule, lesson, mastery, expected) => {
-    learner = startLearner(rule, mastery);
+    learner = visitLesson(rule, mastery);
     await learner.finish(lesson);
     expect(learner.results()).toEqual(expected);
   },
@@ -692,7 +692,7 @@ describe('a lesson without a move-on rule', () => {
   const lesson: Lesson = { intro: text, lake: Passed };
 
   it('waits for every slide in a reading lesson', async () => {
-    learner = startLearner('NotApplicable');
+    learner = visitLesson('NotApplicable');
     await learner.open({ intro: text, lake: text });
     await learner.read('intro');
     expect(learner.results()).toEqual([]);

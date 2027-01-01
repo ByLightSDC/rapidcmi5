@@ -341,16 +341,16 @@ function packageOf(
 const richText = (page: Page) =>
   page.getByRole('textbox', { name: 'editable markdown' }).first();
 
-const parseError = (page: Page) =>
-  page.getByText(
-    /^(Error parsing markdown|Parsing of the following markdown structure failed): /,
-  );
+const refusal = (page: Page) =>
+  page.getByRole('alert').filter({ hasText: 'Its text is kept as it is.' });
+
+const parseError = (page: Page) => refusal(page).locator('details p');
 
 /** Checks that rich text shows the first heading, or else the first line. */
 async function expectStart(page: Page, content: string) {
   if (content) await expect(startOf(page, content)).toBeVisible();
   else await expect(richText(page)).toHaveText('');
-  await expect(parseError(page)).toBeHidden();
+  await expect(refusal(page)).toBeHidden();
 }
 
 function startOf(page: Page, content: string): Locator {
@@ -369,10 +369,8 @@ function startOf(page: Page, content: string): Locator {
  * refuses the slide with the known error.
  */
 async function readRefused(page: Page, content: string, error: string) {
-  await expect(
-    startOf(page, content).or(parseError(page)).first(),
-  ).toBeVisible();
-  if (await parseError(page).isVisible()) {
+  await expect(startOf(page, content).or(refusal(page)).first()).toBeVisible();
+  if (await refusal(page).isVisible()) {
     await expect(parseError(page)).toHaveText(error);
     return undefined;
   }

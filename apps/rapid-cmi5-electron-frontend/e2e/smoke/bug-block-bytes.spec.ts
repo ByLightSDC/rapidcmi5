@@ -167,8 +167,7 @@ const slides = {
   commentTable: { text: around(`| Bay |\n| --- |\n| North ${note} here |`) },
   commentOpen: {
     text: around('<!-- unfinished'),
-    settled: (page) =>
-      paragraph(page, intro).or(page.getByText(/^Error parsing markdown/)),
+    settled: (page) => paragraph(page, intro).or(refusal(page)),
   },
   emptyHeading: { text: around('#') },
   emptyHeadingAfterHeading: {
@@ -244,7 +243,7 @@ function paragraph(page: Page, text: string) {
 }
 
 function refusal(page: Page) {
-  return page.getByText(/^Parsing of the following markdown structure failed/);
+  return page.getByText('Its text is kept as it is.');
 }
 
 /** Opens the source view and returns to rich text without a change. */

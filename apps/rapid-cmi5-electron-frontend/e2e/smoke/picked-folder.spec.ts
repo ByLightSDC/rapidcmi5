@@ -277,11 +277,8 @@ test('a project with an unfinished rename opens when the browser stores no recor
     .getByRole('tree')
     .getByText('notes.md', { exact: true })
     .click({ button: 'right' });
-  await page
-    .getByRole('menuitem', { name: 'Rename "notes.md"' })
-    .getByRole('button')
-    .click();
-  const field = page.getByRole('menuitem').getByRole('textbox');
+  await page.getByRole('menuitem', { name: 'Rename "notes.md"' }).click();
+  const field = page.getByRole('menu').getByRole('textbox');
   await field.fill('Notes.md');
   await field.press('Enter');
   await expect(page.locator('html')).toHaveAttribute(
