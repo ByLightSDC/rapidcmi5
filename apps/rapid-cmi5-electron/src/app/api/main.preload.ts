@@ -392,6 +392,7 @@ export const codexApi = {
 contextBridge.exposeInMainWorld('codexApi', codexApi);
 
 export const assistantApi: AssistantApi = {
+  pendingLesson: (title) => invokeOwned('assistant:pendingLesson', title),
   list: () => invokeOwned('assistant:list'),
   start: (assistant) => invokeOwned('assistant:start', assistant),
   send: (conversation, message) =>

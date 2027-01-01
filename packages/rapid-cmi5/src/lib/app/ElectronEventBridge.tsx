@@ -5,7 +5,7 @@ import { RC5Context } from '../state/course/RC5Context';
 import { AuthorError } from '../services/course/authorError';
 import type { RootState } from '../state/store/store';
 import { editorCrashedMessage } from '../services/course/messages';
-import { useElectronEvent } from './useElectronEvents';
+import { useElectronEvent } from '../hooks/useElectronEvents';
 import { useHostOptions } from './HostOptionsContext';
 import { outlineOf, slideAt } from './openCourse';
 import { useSuggestedEdit } from './useSuggestedEdit';

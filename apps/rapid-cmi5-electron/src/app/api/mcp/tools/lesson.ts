@@ -56,6 +56,7 @@ export function registerLessonTools(
           .describe('Exact sentence that needs confirmation by the author.'),
         about: z
           .array(z.number().int().positive())
+          .max(100)
           .optional()
           .describe(
             'For each quiz question, the number of the slide it asks about.',

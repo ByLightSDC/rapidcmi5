@@ -85,9 +85,16 @@ const getRootId = (courseId: string) => `course-${courseId}`;
 
 export type LessonExpansion = React.MutableRefObject<NodeId[] | undefined>;
 
+export interface SuggestedRows {
+  reviewing: boolean;
+  appliedPath?: string;
+  rows: React.ReactNode;
+  onOpenSlide: () => void;
+}
+
 interface LessonTreeViewProps {
   expansion?: LessonExpansion;
-  suggested?: React.ReactNode;
+  suggested?: SuggestedRows;
   courseData?: CourseData;
   courses?: CourseData[];
   isReadOnly?: boolean;
@@ -238,6 +245,7 @@ function LessonTree({
         renderTreeAgain();
         return;
       }
+      suggested?.onOpenSlide();
       if (
         currentBlockIndex !== element.block ||
         currentAuIndex !== element.lesson
@@ -547,7 +555,7 @@ function LessonTree({
           {treeData.length > 1 && (
             <div className="directory">
               <TreeView
-                key={move.revision}
+                key={move.revision + '/' + (suggested?.appliedPath ?? '')}
                 focusedId={move.id || undefined}
                 data={treeData}
                 aria-label="directory tree"
@@ -584,7 +592,9 @@ function LessonTree({
                     <>
                       <div
                         {...getNodeProps()}
-                        aria-current={current ? 'page' : undefined}
+                        aria-current={
+                          current && !suggested?.reviewing ? 'page' : undefined
+                        }
                       >
                         <LessonTreeNode
                           siblingCount={siblingCount}
@@ -669,7 +679,7 @@ function LessonTree({
           )}
         </>
       </DndProvider>
-      {suggested}
+      {suggested?.rows}
     </Box>
   );
 }

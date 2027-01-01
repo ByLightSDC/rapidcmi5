@@ -158,6 +158,8 @@ interface IRC5Context {
   deleteSlide: (lessonIndex: number, slideIndex: number) => void;
   /** Closes a course that cannot be shown only if the author agreed to that. */
   discardLessonChanges: (canClose?: boolean) => Promise<void>;
+  pendingLesson?: string;
+  setPendingLesson?: (name?: string) => void;
   saveCourseFile: () => Promise<string[]>;
   /**
    * Stores the open slide and tells whether the author can go on. It asks about
@@ -294,7 +296,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     handleRenameCourse,
     storageEnd,
   } = useContext(GitContext);
-  useAskBeforeUnload(useSelector(isDisplayDirty));
+  const [pendingLesson, setPendingLesson] = useState<string>();
+  useAskBeforeUnload(useSelector(isDisplayDirty) || !!pendingLesson);
   const currentSlideIndex = useSelector(currentSlideNum);
   const courseData = useSelector(courseDataCache);
   const currentAuIndex = useSelector(currentAu);
@@ -992,6 +995,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         deleteSlide: onDeleteSlide,
         discardLessonChanges: onDiscardLessonChanges,
         removeEditor: onRemoveEditor,
+        pendingLesson,
+        setPendingLesson,
         saveCourseFile: onSaveCourseFile,
         saveSlide: onSaveSlide,
         getMarkdownData,

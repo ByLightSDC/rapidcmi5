@@ -48,20 +48,14 @@ export function SlidePreview({
     <ErrorBoundary resetKey={slide.text} fallback={<pre>{slide.text}</pre>}>
       {blocks.map((block, i) =>
         verify &&
-        (block.source.includes(verify) || block.plain?.includes(verify)) ? (
-          <Box
-            key={i}
-            sx={{
-              textDecorationLine: 'underline',
-              textDecorationStyle: 'dotted',
-              textDecorationColor: 'warning.main',
-            }}
-          >
+        (block.source.replace(/\*\*|\x60/g, '').includes(verify) ||
+          block.plain?.includes(verify)) ? (
+          <Fragment key={i}>
             {block.content}
             <Typography variant="caption" color="text.secondary">
               Not confirmed. Please check this statement.
             </Typography>
-          </Box>
+          </Fragment>
         ) : (
           <Fragment key={i}>{block.content}</Fragment>
         ),

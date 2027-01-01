@@ -38,8 +38,12 @@ import { RC5Context } from '../course/RC5Context';
 export const useRC5Prompts = () => {
   const dispatch = useDispatch();
   const store = useStore<RootState>();
-  const { getUnsavedFieldMessage, getUnsavedPartMessage, sendMessage } =
-    useContext(RC5Context);
+  const {
+    pendingLesson,
+    getUnsavedFieldMessage,
+    getUnsavedPartMessage,
+    sendMessage,
+  } = useContext(RC5Context);
   const promptSaveCourseFile = (
     meta?: Message['meta'] & { notify?: MessageType },
     modalId = saveCourseFileModalId,
@@ -67,9 +71,16 @@ export const useRC5Prompts = () => {
       sendMessage({ type: notify, meta });
       return;
     }
+    const leavesLesson =
+      notify === MessageType.createCourse ||
+      (notify === MessageType.changeCourse &&
+        meta?.coursePath !== state.courseBuilder.courseSource?.basePath) ||
+      (notify === MessageType.navigate &&
+        meta?.meta?.destination === ViewModeEnum.RepoSelector);
     if (
       (canSave &&
-        (isDisplayDirty(state) ||
+        ((pendingLesson && leavesLesson) ||
+          isDisplayDirty(state) ||
           hasPendingStage(state) ||
           getUnsavedPartMessage())) ||
       getUnsavedFieldMessage()

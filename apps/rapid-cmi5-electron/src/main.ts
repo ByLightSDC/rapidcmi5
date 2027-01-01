@@ -1029,6 +1029,12 @@ const chat = createChat(() => ({
   folder: path.join(app.getPath('userData'), 'assistant'),
   adapters: __dirname,
 }));
+handleOwned('assistant:pendingLesson', (_e, title: unknown) => {
+  App.pendingLesson =
+    typeof title === 'string'
+      ? title.replace(/[\r\n]/g, ' ').slice(0, 160)
+      : undefined;
+});
 handleOwned('assistant:list', () => chat.list());
 handleOwned('assistant:start', (e, assistant: unknown) =>
   chat.start(e.sender, assistant),

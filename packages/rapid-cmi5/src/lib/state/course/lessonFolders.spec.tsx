@@ -4,10 +4,15 @@ import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { createFsFromVolume, Volume } from 'memfs';
 import YAML from 'yaml';
-import { CourseData, Operation } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseData,
+  Operation,
+  createLessonDraft,
+} from '@rapid-cmi5/cmi5-build-common';
 
 import courseBuilder, {
   addASlide,
+  updateAuAndSlideIndex,
   saveSlideContent,
   updateCourseAuData,
 } from '../store/courseBuilderReducer';
@@ -21,8 +26,18 @@ import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from './RC5Context';
-import { useApplyLesson } from '../../features/assistant/useApplyLesson';
+import { useApplyLesson } from './useApplyLesson';
 import { useCourseData } from './useCourseData';
+
+// Read the lab with the course parser that the editor tests normally replace.
+jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
+  ...jest.requireActual('@rapid-cmi5/cmi5-build-common'),
+  ...jest
+    .requireActual('../../bugCases/editorBundle.spec.helper')
+    .loadEditor(
+      "export { createLessonDraft, getScenarioDirectives } from '@rapid-cmi5/cmi5-build-common'",
+    ),
+}));
 
 jest.mock('../session/usePublishActions', () => ({
   usePublishActions: () => ({}),
@@ -290,32 +305,66 @@ it('keeps a lesson that has its folder inside the folder of a deleted one', asyn
 });
 
 it('saves only kept slides and undoes the lesson after another edit and save', async () => {
-  const slides = ['One', 'Two', 'Three'].map((title) => ({
-    title,
-    goal: title,
-    markdown: '# ' + title + '\n',
-    problems: [],
-  }));
-  const draft = {
-    outline: { title: 'Coast', goal: 'Read a map', slides },
-    slides,
-    isLabMissing: false,
-  };
+  const lab = { name: 'Map scale', uuid: 'a-lab' };
+  const session = createLessonDraft({ newId: () => 'id', lab });
+  session.propose({
+    title: 'Coast',
+    goal: 'Read a map',
+    slides: ['One', 'Two', 'Three'].map((title, i) => ({
+      title,
+      goal: title,
+      practice: i === 2 ? 'lab' : undefined,
+    })),
+  });
+  await session.write(1, 'Start here.');
+  await session.write(2, 'Leave out.');
+  await session.write(3, ':::lab\n:::');
+  const draft = session.current();
+  if (!draft) throw new Error('The plan was refused.');
+  expect(draft.slides[2].markdown).toContain(lab.uuid);
   const before = filesOnDisk();
+  const original = lessons();
+  const conflict = {
+    ...draft,
+    outline: { ...draft.outline, title: original[0].auName },
+  };
+  await act(() =>
+    suggestion.apply(conflict, [0, 2], () => {
+      throw new Error('A refused draft must stay open.');
+    }),
+  );
+  expect(suggestion.problem).toContain('different lesson title');
+  expect(lessons()).toEqual(original);
+  expect(filesOnDisk()).toEqual(before);
   await act(() => suggestion.apply(draft, [0, 2], () => undefined));
   expect(suggestion.problem).toBe('');
   expect(filesOnDisk()).toEqual(before);
+  expect(editor()).toMatchObject({ currentAuIndex: 1, currentSlideIndex: 0 });
   expect(lessons()[1].slides.map((s) => s.slideTitle)).toEqual([
     'One',
     'Three',
   ]);
   await save();
   expect(savedSlides('Coast')).toEqual([
-    ['course/coast/one.md', '# One\n'],
-    ['course/coast/three.md', '# Three\n'],
+    ['course/coast/one.md', '# One\n\nStart here.\n'],
+    ['course/coast/three.md', draft.slides[2].markdown],
   ]);
+  const saved = YAML.parse(
+    volume.readFileSync(`${disk}course/RC5.yaml`, 'utf8') as string,
+  );
+  expect(saved.blocks[0].aus[1]).toMatchObject({
+    rangeosScenarioName: lab.name,
+    rangeosScenarioUUID: lab.uuid,
+  });
+  act(() => {
+    store.dispatch(updateAuAndSlideIndex([0, 0]));
+  });
   type('Another edit');
+  act(() => {
+    store.dispatch(updateAuAndSlideIndex([1, 1]));
+  });
   await act(() => suggestion.undo(() => undefined));
+  expect(editor()).toMatchObject({ currentAuIndex: 0, currentSlideIndex: 0 });
   expect(suggestion.problem).toBe('');
   await save();
   expect(filesOnDisk()).toEqual(before);

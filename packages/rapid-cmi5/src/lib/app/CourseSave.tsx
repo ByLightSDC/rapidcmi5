@@ -82,6 +82,7 @@ export function CourseSave() {
   const dismissNotice = useRef<() => void>();
   const notify = useToaster(dismissNotice);
   const {
+    pendingLesson,
     saveSlide,
     saveCourseFile,
     getUnsavedFieldMessage,
@@ -397,7 +398,14 @@ export function CourseSave() {
       }}
     >
       <Stack spacing={1}>
+        {leaving && pendingLesson && (
+          <Alert severity="warning">
+            Leaving will lose the suggested lesson “{pendingLesson}”. Save keeps
+            only changes already in the course.
+          </Alert>
+        )}
         {leaving &&
+          !pendingLesson &&
           !problem &&
           `Your latest changes to ${title || 'this course'} aren't saved yet.`}
         {discard &&

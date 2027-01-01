@@ -3,6 +3,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import GlobalStyles from '@mui/material/GlobalStyles';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@mui/utils';
 import type {
@@ -100,6 +101,7 @@ export interface AssistantChatProps {
   api: AssistantApi;
   lesson?: Lesson;
   onShowLesson?: (index?: number) => void;
+  onShowApplied?: (path: string) => void;
   course?: string;
   onLabSettings?: () => void;
   /** A hidden chat keeps its conversation. */
@@ -123,6 +125,7 @@ export function AssistantChat({
   api,
   lesson,
   onShowLesson,
+  onShowApplied,
   course,
   onLabSettings,
   isOpen,
@@ -203,14 +206,18 @@ export function AssistantChat({
   // An answer is read aloud once, when it is complete.
   const [announcement, setAnnouncement] = useState('');
   const announced = useRef<string>();
+  const announcedSlides = useRef(0);
   useEffect(() => {
+    if (!count) announcedSlides.current = 0;
     if (!last) return setAnnouncement('');
     const news = [last.id, last.state, last.problem?.message, count].join();
     if (news === announced.current) return;
     announced.current = news;
     const answers = log.current?.querySelectorAll('[data-answer]');
+    const added = count > announcedSlides.current;
+    announcedSlides.current = count;
     const parts = isWorking
-      ? count
+      ? added
         ? ['Slide ' + count + ' is ready.']
         : []
       : [
@@ -487,6 +494,33 @@ export function AssistantChat({
             {lesson.problem}
           </Box>
         )}
+        {lesson &&
+          (lesson.draft || lesson.applied) &&
+          (lesson.draft ? lesson.kept : (lesson.previous?.kept ?? [])).map(
+            (i, position) => {
+              const quote = (
+                lesson.draft ? lesson.reviews : lesson.previous?.reviews
+              )?.[i]?.verify;
+              if (!quote) return null;
+              const path = lesson.draft
+                ? undefined
+                : lesson.applied?.slides[position]?.filepath;
+              return (
+                <Box key={i} sx={chatLayout.answer}>
+                  I couldn’t confirm “{quote.replace(/\.$/, '')}”. Please check{' '}
+                  <ButtonBase
+                    sx={chatLayout.slideLink}
+                    onClick={() =>
+                      path ? onShowApplied?.(path) : onShowLesson?.(i)
+                    }
+                  >
+                    slide {(path ? position : i) + 1}
+                  </ButtonBase>
+                  .
+                </Box>
+              );
+            },
+          )}
         {lesson?.applied && !plan && (
           <Box data-settled sx={chatLayout.suggestion}>
             <span>{lesson.applied.auName}</span>
@@ -505,7 +539,17 @@ export function AssistantChat({
             <ChatDetails
               text={'Plan, ' + plan.slides.length + ' slides'}
               steps={plan.slides.map((s) => s.title)}
-            />
+            >
+              <TextField
+                label="Lesson title"
+                size="small"
+                disabled={lesson.busy}
+                value={plan.title}
+                onChange={(event) =>
+                  lesson.setPlan({ ...plan, title: event.target.value })
+                }
+              />
+            </ChatDetails>
             {!isWorking && next >= 0 && (
               <Box sx={chatLayout.notice}>
                 <span>
@@ -533,13 +577,20 @@ export function AssistantChat({
                     <span>
                       Slide {i + 1}, {plan.slides[i].title}.{' '}
                       {problems.join(' ')}
+                      {(lesson.reviews[i]?.failures ?? 0) >= 3 &&
+                        ' I tried to fix it twice.'}
                     </span>
-                    <Button size="small" onClick={() => continueLesson(i)}>
+                    <Button
+                      size="small"
+                      disabled={!canAsk}
+                      onClick={() => continueLesson(i)}
+                    >
                       Try again
                     </Button>
                     {plan.slides[i].practice === 'quiz' && (
                       <Button
                         size="small"
+                        disabled={!canAsk}
                         onClick={() => continueLesson(i, true)}
                       >
                         Leave the question out
@@ -548,19 +599,6 @@ export function AssistantChat({
                   </Box>
                 ) : null,
               )}
-            {lesson.kept.map(
-              (i) =>
-                lesson.reviews[i]?.verify && (
-                  <Box key={i} sx={chatLayout.answer}>
-                    I couldn’t confirm “{lesson.reviews[i].verify}”. Please
-                    check{' '}
-                    <ButtonBase onClick={() => onShowLesson?.(i)}>
-                      slide {i + 1}
-                    </ButtonBase>
-                    .
-                  </Box>
-                ),
-            )}
             {isWorking && (
               <Box sx={chatLayout.hint}>
                 You can read finished slides while I write.
@@ -626,6 +664,14 @@ export function AssistantChat({
             Go on without it
           </ButtonBase>
         )}
+        {lesson?.draft?.isLabMissing &&
+          !isWorking &&
+          lesson.kept.includes(labIndex) && (
+            <Box sx={chatLayout.hint}>
+              Slide {labIndex + 1} has a place for a lab. Choose the lab in the
+              editor after Apply.
+            </Box>
+          )}
         {lesson?.draft &&
           !isWorking &&
           lesson.kept.includes(labIndex) &&

@@ -458,6 +458,12 @@ export const courseBuilderSlice = createSlice({
       const { blockIndex, lesson } = payload;
       const aus = state.courseData.blocks[blockIndex].aus;
       aus.push(lesson);
+      state.currentBlockIndex = blockIndex;
+      state.currentAuIndex = aus.length - 1;
+      state.currentSlideIndex = 0;
+      state.currentAuPath = lesson.dirPath;
+      state.isLessonMounted = false;
+      updateLastSlideAndAuPath(state);
       for (const slide of lesson.slides)
         addSlideOperation(slide.filepath, state);
       state.newLessons = [...(state.newLessons ?? []), lesson.dirPath];
@@ -784,6 +790,7 @@ export const courseBuilderSlice = createSlice({
       state,
       action: PayloadAction<{
         undoAddition?: boolean;
+        returnTo?: string;
         blockIndex: number;
         lessonIndex: number;
       }>,
@@ -808,6 +815,23 @@ export const courseBuilderSlice = createSlice({
         (folder) => folder !== removedAu.dirPath,
       );
 
+      if (action.payload.returnTo) {
+        for (const [index, au] of state.courseData.blocks[
+          blockIndex
+        ].aus.entries()) {
+          const slide = au.slides.findIndex(
+            (item) => item.filepath === action.payload.returnTo,
+          );
+          if (slide < 0) continue;
+          state.currentBlockIndex = blockIndex;
+          state.currentAuIndex = index;
+          state.currentSlideIndex = slide;
+          state.currentAuPath = au.dirPath;
+          state.isLessonMounted = false;
+          updateLastSlideAndAuPath(state);
+          return;
+        }
+      }
       if (blockIndex !== state.currentBlockIndex) return;
       if (lessonIndex < state.currentAuIndex) state.currentAuIndex -= 1;
       else if (lessonIndex === state.currentAuIndex) {

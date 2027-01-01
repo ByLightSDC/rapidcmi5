@@ -805,6 +805,7 @@ export const reviewLayout = {
     [ownParts('h2')]: { fontSize: 'var(--rc-learner-heading)' },
     [ownParts('h3')]: { fontSize: 'var(--rc-learner-subheading)' },
     [ownParts('pre')]: {
+      border: '1px solid var(--rc-divider)',
       whiteSpace: 'pre-wrap',
       padding: 'var(--rc-row)',
       borderRadius: 'var(--rc-control-radius)',
