@@ -21,7 +21,7 @@ import { useSlideSelection } from './useSlideSelection';
 
 const limits: Record<AssistantId, string> = {
   codex:
-    'The assistant suggests edits here. Commands that you always allow in Codex can still change files.',
+    'The assistant suggests edits here. What you ask and the slides it reads go to Codex.',
   claude:
     'The assistant suggests edits here. What you ask and the slides it reads go to Claude.',
 };

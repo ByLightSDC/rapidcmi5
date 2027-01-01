@@ -390,7 +390,7 @@ it('remembers the last used assistant', async () => {
   localStorage.setItem('assistantChat.assistant', 'codex');
   const { user, fake } = await open();
   expect(log()).toHaveTextContent(
-    'Commands that you always allow in Codex can still change files.',
+    'What you ask and the slides it reads go to Codex.',
   );
   await user.click(button('Check this lesson for mistakes'));
   expect(fake.calls[0]).toEqual(['start', 'codex']);
