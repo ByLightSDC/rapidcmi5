@@ -259,7 +259,8 @@ function $selectWithFormat(range: RangeSelection) {
 }
 
 // A click or End can move the browser caret before selectionchange reaches
-// Lexical. Use the current range before a key can select or edit another block.
+// Lexical. Every key uses the current range. Otherwise letters take the format
+// of the text that was selected before, and Backspace deletes that text.
 function followPageSelection(editor: LexicalEditor, realm: Realm) {
   return editor.registerCommand(
     KEY_DOWN_COMMAND,
@@ -286,15 +287,7 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
         }
         return false;
       }
-      if (
-        !$isRangeSelection(current) ||
-        !(
-          event.key === 'Enter' ||
-          event.key === 'ArrowRight' ||
-          (event.key === 'k' && (event.ctrlKey || event.metaKey))
-        )
-      )
-        return false;
+      if (!$isRangeSelection(current)) return false;
       const live = $createRangeSelectionFromDom(page, editor);
       if (!live) return false;
       const moved =
@@ -310,7 +303,11 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
       }
       // The caret can already be correct in a nested field while the link
       // shortcut is still bound to the editor the author just left.
-      if (event.key === 'k' && realm.getValue(activeEditor$) !== editor) {
+      if (
+        event.key === 'k' &&
+        (event.ctrlKey || event.metaKey) &&
+        realm.getValue(activeEditor$) !== editor
+      ) {
         realm.pub(activeEditor$, editor);
         realm.pub(currentSelection$, moved ? live : current);
       }

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   append,
   button,
@@ -6,27 +6,8 @@ import {
   openSlide,
   test,
 } from './support/clearAnimation';
-
-// The browser can deliver the next key before it notifies the editor of a
-// selection change. Keep the real page selection and exercise that order.
-async function keyBeforeSelectionChange(page: Page, key: string) {
-  await page.evaluate((key) => {
-    const pending = new AbortController();
-    const options = { capture: true, signal: pending.signal };
-    window.addEventListener(
-      'selectionchange',
-      (event) => event.stopImmediatePropagation(),
-      options,
-    );
-    window.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key === key) pending.abort();
-      },
-      options,
-    );
-  }, key);
-}
+import { slideText } from './support/replaceText';
+import { keyBeforeSelectionChange } from './support/selection';
 
 test('Ctrl+K acts on the link just clicked before selectionchange', async ({
   page,
@@ -215,4 +196,22 @@ test('Ctrl+S keeps the selection made before selectionchange', async ({
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.type('ZZ');
   await expect(body).toContainText('MiddleZZ');
+});
+
+test('Backspace and letters leave the word that was selected before selectionchange', async ({
+  page,
+}) => {
+  await openSlide(page, 'See **Atlas** here\n\nOutro');
+  const body = editor(page);
+  await body.getByText('Atlas', { exact: true }).dblclick();
+  await expect(button(page, 'Bold').first()).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await keyBeforeSelectionChange(page, '!');
+  await body.getByText('Outro', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('!');
+  await expect.poll(() => slideText(page)).toBe('See **Atlas** here\n\nOutr!');
 });
