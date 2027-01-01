@@ -463,6 +463,9 @@ export function createTextReplacement(
     });
   };
 
+  const spellText = (text: string) =>
+    isRichText() ? tryText(text).written : text;
+
   const checkText = (
     text: string,
     readSlide: () => string,
@@ -676,6 +679,7 @@ export function createTextReplacement(
 
   return {
     checkText,
+    spellText,
     getStoredText,
     replaceText,
     settleFields,

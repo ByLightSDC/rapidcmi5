@@ -17,7 +17,7 @@ import { ChangesPage } from './ChangesPage';
 import { ChangeSteps, stepsOf } from './ChangeSteps';
 import type { ComparisonRow } from './compareBlocks';
 import type { TextRun } from './compareText';
-import { DiagramCode } from './ComparedDiagram';
+import { ShownDiagrams } from './ComparedDiagram';
 import {
   useBlocks,
   useComparison,
@@ -315,7 +315,10 @@ export interface ShownSlideProps {
   inline?: boolean;
   /** Whether both sides are versions to choose from. */
   alternatives?: boolean;
-  /** Whether the parts between the changes are never left out. */
+  /**
+   * Whether all of the slide is there from the start. The parts between the changes
+   * are never left out, and no diagram waits until it scrolls into view.
+   */
   isWhole?: boolean;
   afterCards?: ReactNode;
   /** The number of the change that the author is at. */
@@ -351,9 +354,9 @@ export function ComparedSlide({
       );
   const [isCodeShown, setIsCodeShown] = useState(false);
   const toggle = useCallback(() => setIsCodeShown((shown) => !shown), []);
-  const diagramCode = useMemo(
-    () => ({ isShown: isCodeShown, toggle }),
-    [isCodeShown, toggle],
+  const diagrams = useMemo(
+    () => ({ isShown: isCodeShown, toggle, isAtOnce: isWhole }),
+    [isCodeShown, toggle, isWhole],
   );
 
   const shared = {
@@ -402,7 +405,7 @@ export function ComparedSlide({
       onEdit={onEdit}
       viewKey={[key, revision, inline].join()}
     >
-      <DiagramCode.Provider value={diagramCode}>
+      <ShownDiagrams.Provider value={diagrams}>
         {note && text}
         <Fragment key={revision}>{slide}</Fragment>
         {afterCards}
@@ -419,7 +422,7 @@ export function ComparedSlide({
           </Button>
         )}
         {!note && text}
-      </DiagramCode.Provider>
+      </ShownDiagrams.Provider>
     </ChangesPage>
   );
 }

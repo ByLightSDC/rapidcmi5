@@ -7,8 +7,10 @@ import {
 import { createContext, useContext, type ReactNode } from 'react';
 import { InnerBlock, type Change } from './changeMarks';
 
-/** One choice for the whole slide, so that both sides show their code together. */
-export const DiagramCode = createContext({
+/** How a comparison shows its diagrams. Both sides show their code together. */
+export const ShownDiagrams = createContext({
+  /** Whether they are drawn before they scroll into view. */
+  isAtOnce: false,
   isShown: false,
   toggle: (): void => undefined,
 });
@@ -59,13 +61,20 @@ export function ComparedDiagram({
   code: string;
   align: MermaidAlign;
 }) {
+  const { isAtOnce } = useContext(ShownDiagrams);
   const text = (
     <pre>
       <code>{code}</code>
     </pre>
   );
   return isOrdinary(code) ? (
-    <MermaidDiagram code={code} align={align} fallback={text} isPicture />
+    <MermaidDiagram
+      code={code}
+      align={align}
+      fallback={text}
+      isPicture
+      isAtOnce={isAtOnce}
+    />
   ) : (
     text
   );
@@ -83,7 +92,7 @@ export function ChangedDiagram({
   after?: ReactNode;
   children: ReactNode;
 }) {
-  const { isShown, toggle } = useContext(DiagramCode);
+  const { isShown, toggle } = useContext(ShownDiagrams);
   return (
     <div data-diagram>
       {before && (

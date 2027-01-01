@@ -904,6 +904,26 @@ it('draws both forms of a changed diagram and compares their code on request', a
   Object.assign(window, { IntersectionObserver });
 });
 
+it.each([false, true])(
+  'draws a diagram that is not in view with isWhole set to %s',
+  async (isWhole) => {
+    const place = jest
+      .spyOn(Element.prototype, 'getClientRects')
+      .mockReturnValue(Object.assign([new DOMRect()], { item: () => null }));
+    render(
+      <SlideComparison
+        left={side('Before', 'One')}
+        right={side('Current', 'One\n\n```mermaid\ngraph TD\nA --> Owl\n```')}
+        readFile={read}
+        isWhole={isWhole}
+      />,
+    );
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(!!current().querySelector('svg text')).toBe(isWhole);
+    place.mockRestore();
+  },
+);
+
 /** Shows a comparison below a header with the number of its changes. */
 const renderCounted = (left: string, right: string, readFile = read) =>
   render(
