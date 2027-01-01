@@ -76,8 +76,9 @@ class Learner {
   private readonly load: GetActivityCacheHandler = async () =>
     JSON.parse(JSON.stringify(this.saved));
 
-  async launch() {
+  async launch(result = false) {
     this.close?.();
+    const latest = this.scores.at(-1)?.scoreData;
     this.close = render(
       <AuQuiz
         auProps={{
@@ -87,11 +88,15 @@ class Learner {
           setActivityCache: this.save,
           submitScore: (score) => this.scores.push(score),
         }}
+        submittedAnswers={
+          latest && 'allAnswers' in latest ? latest.allAnswers : undefined
+        }
         content={this.content}
       />,
     ).unmount;
     // The choices are drawn a moment after the heading of their question.
-    await waitFor(() => expectWholeQuestion(this.content.questions));
+    if (result) await screen.findByRole('group', { name: 'Quiz result' });
+    else await waitFor(() => expectWholeQuestion(this.content.questions));
   }
 
   leave() {
@@ -424,12 +429,13 @@ describe('a quiz that was submitted', () => {
     },
   );
 
-  it('comes back at its last question with the answers and no score', async () => {
+  it('opens at the result and reviews from the first question without submitting again', async () => {
     const learner = await submitted();
-    await learner.launch();
-    expect(place()).toBe('Question 2 of 2');
+    await learner.launch(true);
+    expect(screen.getByText('Your score: 100%')).toBeTruthy();
+    press('Review Answers');
+    expect(place()).toBe('Question 1 of 2');
     expect(screen.getByDisplayValue('Como')).toBeTruthy();
-    expect(screen.queryByText(/Your score/)).toBeNull();
     expect(learner.scores).toHaveLength(1);
   });
 });
@@ -472,12 +478,16 @@ describe('a second submission of a quiz that is opened again', () => {
     next();
     type('Como');
     press('Submit');
-    await learner.launch();
+    await learner.launch(true);
     return learner;
   };
 
-  it('can be sent at once and is the same as the first one', async () => {
+  it('can be sent again with the same answers after Try again', async () => {
     const learner = await reopened();
+    press('Try again');
+    type('Como');
+    next();
+    type('Como');
     expect(left()).toBe('none left');
     expect(canSubmit()).toBe(true);
     press('Submit');
@@ -487,7 +497,6 @@ describe('a second submission of a quiz that is opened again', () => {
 
   it('shows the score and the marks, and starts empty on Try again', async () => {
     await reopened();
-    press('Submit');
     expect(screen.getByText(/Your score/).textContent).toContain('100');
     press('Review Answers');
     const review = within(screen.getByRole('group', { name: /lake/i }));

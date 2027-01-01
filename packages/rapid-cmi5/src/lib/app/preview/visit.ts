@@ -125,6 +125,7 @@ export function visitLesson(lesson: CourseAU, show: Dispatch) {
         slideIndex: index,
         slideGuid,
         completed: true,
+        metadata: { originalData: attempt },
         score,
         completedAt: now,
         passed,

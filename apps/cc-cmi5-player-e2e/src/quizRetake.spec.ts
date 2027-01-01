@@ -84,6 +84,8 @@ test('a quiz stays passed after a lower retake and a reload', async ({
   const reopened = await progress.getAttribute('aria-valuenow');
   expect(Number(reopened)).toBeGreaterThanOrEqual(Number(earned));
   await quizSlide(page).click();
+  await expect(page.getByText('Your score: 0%')).toBeVisible();
+  await button(page, 'Review Answers').click();
   await expect(field(page)).toHaveValue('Garda');
   await expect.poll(saved).toEqual({ passed: true, score: 0 });
 });

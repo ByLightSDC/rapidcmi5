@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 
+import { isEqual } from 'lodash';
 import useQuizGrader from './hooks/useQuizGrader';
 
 import AuQuizQuestion from './QuizQuestion';
@@ -76,12 +77,14 @@ function hasAnswer(question: QuizQuestion, answer?: AnswerType): boolean {
 
 export function AuQuiz({
   auProps,
+  submittedAnswers,
   content,
   innerSx,
   outerSx,
   outerStyle,
 }: {
   auProps: Partial<AuContextProps>;
+  submittedAnswers?: AnswerType[];
   content: QuizContent;
   innerSx?: SxProps;
   outerSx?: SxProps;
@@ -205,23 +208,18 @@ export function AuQuiz({
     setCurrentQuestion(currentQuestion - 1);
   };
 
+  const trimmedAnswers = useMemo(
+    () =>
+      allAnswers.map((answer) =>
+        typeof answer === 'string' ? answer.trim() : answer,
+      ),
+    [allAnswers],
+  );
+
   const submitQuiz = () => {
     moveFocus();
     setIsSubmitted(true);
     saveNow();
-
-    // Trim whitespace from string answers before grading
-    const trimmedAnswers = allAnswers.map((answer, index) => {
-      const question = content.questions[index];
-      if (
-        question.type === QuestionResponse.FreeResponse ||
-        question.type === QuestionResponse.TrueFalse ||
-        question.type === QuestionResponse.Number
-      ) {
-        return typeof answer === 'string' ? answer.trim() : answer;
-      }
-      return answer;
-    });
 
     const quizScore = gradeQuiz(content.questions, trimmedAnswers);
     setScore(quizScore);
@@ -261,6 +259,7 @@ export function AuQuiz({
     setShowQuestion(true);
     setShowScore(false);
     setShowReviewAnswers(true);
+    setCurrentQuestion(0);
     setShowQuestionNav(true);
   };
 
@@ -279,6 +278,7 @@ export function AuQuiz({
 
   /** The learner empties the quiz, which replaces what is stored. */
   const startAgain = () => {
+    canRestore.current = false;
     auProps.dismissResult?.();
     moveFocus();
     readyToPersist.current = !isReading.current;
@@ -292,6 +292,7 @@ export function AuQuiz({
   };
 
   const handlePickAnswer = (answer: AnswerType) => {
+    canRestore.current = false;
     const qtype = content.questions[currentQuestion].type;
     // From here on the answers on the page replace the stored ones, also when those
     // could not be read or shown. Until the read has ended they wait.
@@ -353,6 +354,31 @@ export function AuQuiz({
       handleShowScore();
     }
   }, [isSubmitted]);
+
+  // The answer cache and the result can arrive in either order. A draft from
+  // a later attempt must stay editable even if the learner has already passed.
+  const canRestore = useRef(true);
+  useEffect(() => {
+    if (
+      !canRestore.current ||
+      isLoading ||
+      !submittedAnswers ||
+      unansweredQuestions.length
+    )
+      return;
+    if (!isEqual(trimmedAnswers, submittedAnswers)) return;
+    canRestore.current = false;
+    setScore(gradeQuiz(content.questions, submittedAnswers));
+    setIsSubmitted(true);
+  }, [
+    isLoading,
+    submittedAnswers,
+    allAnswers,
+    unansweredQuestions.length,
+    content.questions,
+    gradeQuiz,
+    trimmedAnswers,
+  ]);
 
   const hasNext = currentQuestion < content.questions.length - 1;
   const passMark = quizPassMark(content);

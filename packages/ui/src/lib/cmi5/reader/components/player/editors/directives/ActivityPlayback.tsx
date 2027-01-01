@@ -1,8 +1,11 @@
+import { isEqual } from 'lodash';
 import React, { useState } from 'react';
 import { DirectiveEditorProps, useCellValues } from '@mdxeditor/editor';
 
 import { useReaderSession } from '../../../../ReaderSession';
 import {
+  getActivityStatus,
+  getInteractionData,
   isActivityDataMissing,
   AuContextProps,
   QuizContent,
@@ -59,6 +62,23 @@ export const ActivityPlayback: React.FC<
     assets,
   } = useReaderSession();
   const slideGuid = unit?.courseStructure.slides[activeTab]?.slideGuid;
+
+  const status =
+    name === SlideActivityType.QUIZ && unit && slideGuid && fromJson?.cmi5QuizId
+      ? getActivityStatus(
+          unit.progress.activityStatus,
+          slideGuid,
+          fromJson.cmi5QuizId,
+        )
+      : undefined;
+  const original = status?.completed && status.metadata?.['originalData'];
+  const attempt =
+    original &&
+    typeof original === 'object' &&
+    'activityContent' in original &&
+    'scoreData' in original
+      ? getInteractionData(original.activityContent, original.scoreData)
+      : null;
 
   const auProps: Partial<AuContextProps> = {
     dismissResult: () => {
@@ -147,6 +167,11 @@ export const ActivityPlayback: React.FC<
 
         {name === SlideActivityType.QUIZ && fromJson && (
           <AuQuiz
+            submittedAnswers={
+              attempt && isEqual(attempt.content.questions, fromJson.questions)
+                ? attempt.score.allAnswers
+                : undefined
+            }
             auProps={auProps}
             content={fromJson as QuizContent}
             innerSx={{ ...innerActivitySx, boxSizing: 'border-box' }}
