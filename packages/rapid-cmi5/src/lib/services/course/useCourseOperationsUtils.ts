@@ -29,6 +29,7 @@ import {
   outsideCourseMessage,
   projectNotListedMessage,
 } from './messages';
+import { decodeText } from '../storage/courseText';
 import { GitFS, rethrowStall, statIfExists } from '../storage/fileSystem';
 import { KeptFileError, StalledMoveError } from '../storage/folderStore';
 import {
@@ -39,10 +40,16 @@ import {
 import { AuthorError } from './authorError';
 import { startNewIds, withOwnId } from './lessonIds';
 import { pathsBeingSaved, runExclusiveSave } from './exclusiveSave';
-import { CourseRenameError, PartialSaveError } from './partialSaveError';
+import {
+  CourseRenameError,
+  OutsideChange,
+  OutsideChangesError,
+  PartialSaveError,
+} from './partialSaveError';
 import {
   applyMove,
   EditorCourse,
+  followSaveSteps,
   isInside,
   Move,
   movedPath,
@@ -1057,6 +1064,8 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
   earlierMatchedSlides?: Record<string, string>;
   /** A move by an earlier failed attempt, which may or may not have happened. */
   pendingMove?: PendingMove;
+  /** The text of each slide file as the app last read or wrote it. */
+  slideFiles?: Record<string, string>;
 }
 
 /**
@@ -1068,6 +1077,8 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
  * @param course - The CourseData object which you wish to seed the file system from.
  *
  * @throws {AuthorError} When the save would leave the course folder. Nothing is changed.
+ * @throws {OutsideChangesError} When another program changed a slide that would be
+ * written. No slide is written.
  * @throws {PartialSaveError} When a step fails. The error holds the state on disk, from
  * which the next attempt has to continue.
  */
@@ -1089,6 +1100,12 @@ export const computeCourseFromJsonFs = async (
       !fsInstance.savesTogether(repoPath)
     )
       throw error;
+    if (error instanceof OutsideChangesError)
+      throw new OutsideChangesError(error.slides, {
+        steps: [],
+        changedFiles: earlierChangedFiles ?? [],
+        pendingMove,
+      });
     // Browser storage kept every old file, so the steps of this attempt never
     // happened. The next one only has to write the files that are missing.
     throw new PartialSaveError(
@@ -1229,6 +1246,37 @@ const matchSlides = async (
   return { files, matched };
 };
 
+/** The text without its line endings and without the mark before it. */
+const plainText = (text: string) =>
+  text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+
+/**
+ * Finds the slides that this save would write over text that the app has never
+ * read. A file that is gone has no text to lose, and a new slide gets a free
+ * name.
+ */
+const findOutsideChanges = async (
+  { editor, fsInstance, progress, repo }: SaveRun,
+  slideFiles: Record<string, string>,
+) => {
+  const known = followSaveSteps(slideFiles, progress.steps);
+  const changes = new Map<string, OutsideChange>();
+  for (const slide of flattenSlides(editor.courseData)) {
+    const path = slide.filepath;
+    const operation = editor.courseOperations[path];
+    if (!operation || operation === Operation.Add || known[path] === undefined)
+      continue;
+    const file = join('/', repo, path);
+    if (!(await statIfExists(fsInstance.fs, file))) continue;
+    const text = decodeText(await fsInstance.fs.promises.readFile(file));
+    if (
+      ![known[path], slideText(slide)].map(plainText).includes(plainText(text))
+    )
+      changes.set(path, { path, title: slide.slideTitle, text });
+  }
+  return [...changes.values()];
+};
+
 const writeCourseFiles = async (
   {
     r,
@@ -1239,6 +1287,7 @@ const writeCourseFiles = async (
     earlierChangedFiles = [],
     earlierMatchedSlides = {},
     pendingMove,
+    slideFiles = {},
   }: ComputeCourseJsonOptions,
   origin: CourseOrigin,
 ): Promise<SavedCourse> => {
@@ -1286,6 +1335,9 @@ const writeCourseFiles = async (
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
     await settlePendingMove(run);
+    const outsideChanges = await findOutsideChanges(run, slideFiles);
+    if (outsideChanges.length)
+      throw new OutsideChangesError(outsideChanges, progress);
     const keptSlides = Object.values(run.editor.courseOperations).includes(
       Operation.Delete,
     )
@@ -1422,6 +1474,7 @@ const writeCourseFiles = async (
       keptSlides,
     };
   } catch (err) {
+    if (err instanceof OutsideChangesError) throw err;
     debugLogError(
       `Could not compute from course object to directory structure, ${err}`,
     );

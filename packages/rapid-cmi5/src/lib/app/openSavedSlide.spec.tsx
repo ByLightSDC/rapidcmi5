@@ -209,6 +209,11 @@ it.each([
   await act(async () => {
     fireEvent.click(button);
   });
+  // The file changed after the course was opened.
+  if (answer === 'Save')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Keep my text' }),
+    );
   await waitFor(
     () => {
       const { commonApp, courseBuilder } = store.getState();

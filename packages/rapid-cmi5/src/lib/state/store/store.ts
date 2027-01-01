@@ -64,6 +64,8 @@ const courseBuilderPersistConfig = {
     'runningReads',
     'savingCourse',
     'slideCursor',
+    // A page that was loaded again reads the course from its files.
+    'slideFiles',
     'lastSaveFailed',
     'savedAt',
   ],

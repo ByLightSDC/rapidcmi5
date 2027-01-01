@@ -32,6 +32,7 @@ import { GitContext, GitContextProvider } from '../state/session/GitContext';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewCourseInFs } from '../services/course/useCourseOperationsUtils';
+import { isExclusiveWorkRunning } from '../services/course/exclusiveSave';
 import { courseLoadingMessage } from '../services/course/messages';
 import { CourseSave } from '../app/CourseSave';
 import { SavedLine } from '../design-tools/rapidcmi5_mdx/drawers/components/SavedLine';
@@ -150,7 +151,12 @@ function pauseSlide(course: string, occurrence: number) {
   });
   jest.spyOn(promises, 'readFile').mockImplementation(async (...args) => {
     const bytes = await read(...args);
-    if (String(args[0]) === slide(course) && --occurrence === 0) {
+    // A save compares the slide with its file, which is no read of the course.
+    if (
+      String(args[0]) === slide(course) &&
+      !isExclusiveWorkRunning() &&
+      --occurrence === 0
+    ) {
       held = true;
       notify();
       await gate;

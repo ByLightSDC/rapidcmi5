@@ -1,0 +1,288 @@
+import { useContext } from 'react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
+import { commonAppReducer } from '@rapid-cmi5/ui';
+import { NotificationsProvider } from '@toolpad/core';
+import { createFsFromVolume, Volume } from 'memfs';
+import { Provider } from 'react-redux';
+
+import courseBuilder, {
+  addASlide,
+  changeViewMode,
+  isDisplayDirty,
+  lastSaveFailed,
+  saveSlideContent,
+  updateAuAndSlideIndex,
+  updateDirtyDisplay,
+} from '../store/courseBuilderReducer';
+import repoManager, {
+  fsType,
+  setCurrentRepo,
+} from '../store/repoManagerReducer';
+import type { RootState } from '../store/store';
+import { SaveCanceledError } from '../../services/course/authorError';
+import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
+import { GitOperations } from '../../services/git/gitOperations';
+import { GitFS } from '../../services/storage/fileSystem';
+import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { RC5Context, RC5ContextProvider } from '../course/RC5Context';
+import { LessonTreeNodeType } from '../course/lessonNode';
+import { ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { GitContext, GitContextProvider } from './GitContext';
+
+jest.mock('./usePublishActions', () => ({ usePublishActions: () => ({}) }));
+
+const repo = { repoName: 'repo', fileSystemType: fsType.inBrowser };
+const disk = '/inBrowser/repo/';
+const first = 'course/intro/slide-1.md';
+const second = 'course/intro/second.md';
+
+const createStore = () =>
+  configureStore({
+    reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }),
+  });
+
+let store: ReturnType<typeof createStore>;
+let volume: InstanceType<typeof Volume>;
+let fs: GitFS;
+let project: React.ContextType<typeof GitContext>;
+let actions: React.ContextType<typeof RC5Context>;
+
+const Probe = () => {
+  project = useContext(GitContext);
+  actions = useContext(RC5Context);
+  return null;
+};
+
+const state = () => store.getState() as RootState;
+const slides = () => state().courseBuilder.courseData.blocks[0].aus[0].slides;
+const file = (path: string) => volume.readFileSync(disk + path, 'utf8');
+/** Changes a file as another program does. */
+const changeOutside = (path: string, text: string) =>
+  volume.writeFileSync(disk + path, text);
+
+const type = (content: string, slide = 0) =>
+  act(() => {
+    store.dispatch(updateAuAndSlideIndex([0, slide]));
+    store.dispatch(saveSlideContent({ position: slide, content }));
+    store.dispatch(updateDirtyDisplay({ reason: 'slide edited' }));
+  });
+
+const question = () => screen.findByTestId('slide-question');
+const noQuestion = () =>
+  expect(screen.queryByTestId('slide-question')).toBeNull();
+const answer = async (name: string) =>
+  fireEvent.click(within(await question()).getByRole('button', { name }));
+
+/** Starts work and gives a function that waits for what it ends with. */
+const start = (work: () => Promise<unknown>) => {
+  let ending: Promise<unknown> = Promise.resolve();
+  act(() => {
+    ending = work().catch((error: unknown) => error);
+  });
+  return async () => {
+    let result: unknown;
+    await act(async () => {
+      result = await ending;
+    });
+    noQuestion();
+    return result;
+  };
+};
+const startSave = () => start(() => actions.saveCourseFile());
+
+/** Saves, gives this answer when there is one, and gives how the save ended. */
+const save = async (choice?: string) => {
+  const end = startSave();
+  if (choice) await answer(choice);
+  return end();
+};
+
+beforeEach(async () => {
+  for (const method of ['error', 'log', 'warn'] as const)
+    jest.spyOn(console, method).mockImplementation(() => undefined);
+  volume = new Volume();
+  fs = createNewFsInstance(false);
+  fs.fs = createFsFromVolume(volume);
+  await new GitOperations(fs).initGitRepo(repo);
+  await createNewCourseInFs({
+    r: repo,
+    fsInstance: fs,
+    courseTitle: 'Course',
+    coursePath: 'course',
+    courseAu: 'intro',
+    courseDescription: 'Course',
+    courseId: 'https://example.com/course',
+  });
+  store = createStore();
+  store.dispatch(setCurrentRepo(repo.repoName));
+  store.dispatch(changeViewMode(ViewModeEnum.Designer));
+  render(
+    <Provider store={store}>
+      <NotificationsProvider>
+        <GitContextProvider>
+          <RC5ContextProvider>
+            <Probe />
+          </RC5ContextProvider>
+        </GitContextProvider>
+      </NotificationsProvider>
+    </Provider>,
+  );
+  await waitFor(() =>
+    expect(state().courseBuilder.courseSource).not.toBeNull(),
+  );
+  await act(() => project.handleLoadCourse('course'));
+  act(() => {
+    store.dispatch(
+      addASlide({
+        slide: { slideTitle: 'Second', filepath: second, content: 'two' },
+        blockIndex: 0,
+        auIndex: 0,
+      }),
+    );
+  });
+  await save();
+  expect(file(second)).toBe('two');
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+it('asks once about the slides that changed outside, and writes nothing on Cancel', async () => {
+  const manifest = file('course/RC5.yaml');
+  type('mine');
+  type('mine too', 1);
+  changeOutside(first, 'theirs');
+  changeOutside(second, 'theirs too');
+
+  const end = startSave();
+  const dialog = await question();
+  expect(dialog.textContent).toContain(first);
+  expect(dialog.textContent).toContain(second);
+  await answer('Cancel');
+
+  expect(await end()).toBeInstanceOf(SaveCanceledError);
+  expect([file(first), file(second)]).toEqual(['theirs', 'theirs too']);
+  expect(file('course/RC5.yaml')).toBe(manifest);
+  expect(slides().map(({ content }) => content)).toEqual(['mine', 'mine too']);
+  expect(isDisplayDirty(state())).toBe(true);
+  expect(lastSaveFailed(state())).toBe(false);
+});
+
+it('keeps the text of the author, and asks again when the file changes once more', async () => {
+  type('mine');
+  changeOutside(first, 'theirs');
+  const end = startSave();
+  const asked = await question();
+  changeOutside(first, 'newer');
+  await answer('Keep my text');
+  await waitFor(() => expect(document.contains(asked)).toBe(false));
+  await answer('Keep my text');
+  await end();
+  expect(file(first)).toBe('mine');
+  expect(isDisplayDirty(state())).toBe(false);
+
+  // The next save knows its own text.
+  type('mine again');
+  await save();
+  expect(file(first)).toBe('mine again');
+});
+
+it('takes the other text into the slide and saves the rest', async () => {
+  type('mine');
+  type('mine too', 1);
+  changeOutside(first, 'theirs');
+  await save('Use the other text');
+
+  expect([file(first), file(second)]).toEqual(['theirs', 'mine too']);
+  expect(slides()[0].content).toBe('theirs');
+  expect(isDisplayDirty(state())).toBe(false);
+});
+
+it.each([
+  ['a slide that was not edited here', () => changeOutside(second, 'theirs')],
+  ['the same text', () => changeOutside(first, 'mine')],
+  ['a file that is gone', () => volume.unlinkSync(disk + first)],
+])('asks nothing about %s', async (_name, change) => {
+  type('mine');
+  change();
+  await save();
+  expect(file(first)).toBe('mine');
+});
+
+it('asks nothing when only the line endings changed', async () => {
+  type('one\ntwo');
+  await save();
+  changeOutside(first, 'one\r\ntwo');
+  type('one\nthree');
+  await save();
+  expect(file(first)).toBe('one\nthree');
+});
+
+it('knows its own text after a slide and its lesson got new names', async () => {
+  const node = {
+    id: 0,
+    name: '',
+    block: 0,
+    lesson: 0,
+    slide: 0,
+    children: [],
+    parent: null,
+  };
+  act(() => {
+    actions.changeLessonName('Start', {
+      ...node,
+      type: LessonTreeNodeType.Lesson,
+    });
+  });
+  act(() => {
+    actions.changeSlideName('Hello', {
+      ...node,
+      type: LessonTreeNodeType.Slide,
+    });
+  });
+  await save();
+  const moved = 'course/start/hello.md';
+  expect(slides()[0].filepath).toBe(moved);
+  type('mine');
+  await save();
+  expect(file(moved)).toBe('mine');
+
+  type('newer');
+  changeOutside(moved, 'theirs');
+  await save('Cancel');
+  expect(file(moved)).toBe('theirs');
+});
+
+it('writes nothing when the file cannot be read', async () => {
+  type('mine');
+  changeOutside(first, 'theirs');
+  const read = fs.fs.promises.readFile;
+  jest
+    .spyOn(fs.fs.promises, 'readFile')
+    .mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === disk + first) throw new Error('The disk is slow.');
+      return Reflect.apply(read, fs.fs.promises, args);
+    });
+  expect(await save()).toEqual(
+    expect.objectContaining({ message: 'The disk is slow.' }),
+  );
+  expect(file(first)).toBe('theirs');
+});
+
+it('asks before the rename of a course writes the slides', async () => {
+  type('mine');
+  changeOutside(first, 'theirs');
+  const end = start(() => actions.changeCourseName('Journey'));
+  await answer('Cancel');
+  expect(await end()).toBeInstanceOf(SaveCanceledError);
+  expect(file(first)).toBe('theirs');
+  expect(slides()[0].content).toBe('mine');
+});

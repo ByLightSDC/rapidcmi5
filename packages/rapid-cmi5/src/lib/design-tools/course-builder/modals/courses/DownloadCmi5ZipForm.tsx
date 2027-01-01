@@ -42,6 +42,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { SaveCanceledError } from '../../../../services/course/authorError';
 import { sizeText } from '../../../../services/storage/sizeText';
 import { GitContext } from '../../../../state/session/GitContext';
 import {
@@ -217,6 +218,8 @@ export function DownloadCmi5ZipForm({
         });
       }
       handleModalAction(modalObj.type, 1, data);
+    } catch (error) {
+      if (!(error instanceof SaveCanceledError)) throw error;
     } finally {
       if (active.current) setStage('ready');
     }

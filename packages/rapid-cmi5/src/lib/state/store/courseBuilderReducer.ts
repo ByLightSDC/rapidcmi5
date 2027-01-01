@@ -15,11 +15,12 @@ import {
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { filesChangingMessage } from '../../services/course/messages';
+import type { OutsideChange } from '../../services/course/partialSaveError';
 import { type TextPlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
   dropFolderOperations,
-  isInside,
+  followSaveSteps,
   movedPath,
   PendingMove,
   SaveProgress,
@@ -91,6 +92,9 @@ export type CourseBuilderState = {
   // The text of each slide that a complete save wrote and that is not staged
   // yet. The next save stages the slides that still have this text.
   savedSlides?: Record<string, string>;
+  // The text of each slide file as the app last read or wrote it. A save compares
+  // it with the file, so that it never writes over text from another program.
+  slideFiles?: Record<string, string>;
   // A move by a failed save that may or may not have happened
   pendingMove?: PendingMove;
   // Whether the last save was refused as a whole, so the text is only in this tab
@@ -260,32 +264,35 @@ export const courseBuilderSlice = createSlice({
       const { changedFiles, steps, courseData } = action.payload;
       // A slide may have moved after its write, and the live editor may already
       // contain another edit. Follow only the operations confirmed on disk.
-      const saved = new Map(Object.entries(state.savedSlides ?? {}));
-      for (const step of steps) {
-        if (step.type === 'move') {
-          for (const [path, text] of [...saved]) {
-            const to = movedPath(step.move, path);
-            if (to !== undefined) {
-              saved.delete(path);
-              saved.set(to, text);
-            }
-          }
-        } else if (step.type === 'delete') {
-          for (const path of saved.keys())
-            if (isInside(step.path, path)) saved.delete(path);
-        } else if (step.content !== undefined)
-          saved.set(step.path, step.content);
-      }
+      const saved = followSaveSteps(state.savedSlides ?? {}, steps);
       // Earlier partial saves and matched slides can finish without a write.
       for (const { aus } of courseData.blocks)
         for (const { slides } of aus)
           for (const slide of slides)
             if (
               changedFiles.includes(slide.filepath) &&
-              !saved.has(slide.filepath)
+              saved[slide.filepath] === undefined
             )
-              saved.set(slide.filepath, slideText(slide));
-      state.savedSlides = Object.fromEntries(saved);
+              saved[slide.filepath] = slideText(slide);
+      state.savedSlides = saved;
+    },
+    /** Notes what a save did with the files of the slides. */
+    followSlideFiles: (state, action: PayloadAction<SaveStep[]>) => {
+      state.slideFiles = followSaveSteps(
+        state.slideFiles ?? {},
+        action.payload,
+      );
+    },
+    /** Gives slides the text that another program wrote into their files. */
+    takeOutsideText: (state, action: PayloadAction<OutsideChange[]>) => {
+      for (const { path, text } of action.payload) {
+        for (const { aus } of state.courseData.blocks)
+          for (const { slides } of aus)
+            for (const slide of slides)
+              if (slide.filepath === path) slide.content = text;
+        state.slideFiles = { ...state.slideFiles, [path]: text };
+        delete state.courseOperations[path];
+      }
     },
     /** Forgets the slides that are staged, or that the author decided about. */
     forgetSavedSlides: (state, action: PayloadAction<string[] | undefined>) => {
@@ -964,6 +971,13 @@ function replaceCourse(
   state.matchedSlides = undefined;
   state.filesLeftToStage = undefined;
   state.savedSlides = undefined;
+  state.slideFiles = Object.fromEntries(
+    courseData.blocks.flatMap(({ aus }) =>
+      aus.flatMap(({ slides }) =>
+        slides.map((slide) => [slide.filepath, slideText(slide)]),
+      ),
+    ),
+  );
   state.pendingMove = undefined;
   state.isSaveRefused = undefined;
 }
@@ -1110,7 +1124,9 @@ export const {
   restoreEditedSlides,
   setMatchedSlides,
   setFilesLeftToStage,
+  followSlideFiles,
   keepSavedSlides,
+  takeOutsideText,
   forgetSavedSlides,
   addASlide,
   changeViewMode,

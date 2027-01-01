@@ -829,8 +829,16 @@ describe('opening a slide', () => {
       expect(opened()).toMatchObject({ course: 'course', text: 'newer' });
       expect(store.getState().courseBuilder.dirtyDisplay).toBeGreaterThan(0);
       if (isBroken) return;
+      // The course that stayed open is older than the file.
+      let saving: Promise<unknown> = Promise.resolve();
+      act(() => {
+        saving = rc5.saveCourseFile();
+      });
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Keep my text' }),
+      );
       await act(async () => {
-        await rc5.saveCourseFile();
+        await saving;
       });
       expect(read('course/owls/one.md')).toBe('newer');
     },
