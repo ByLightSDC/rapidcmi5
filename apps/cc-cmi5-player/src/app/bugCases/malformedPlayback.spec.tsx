@@ -1553,10 +1553,13 @@ describe('Reading a lesson', () => {
     );
   });
 
-  it('uses the lesson completion rule', async () => {
-    await openLesson([nested], 'NotApplicable');
-    await waitFor(() => expect(message()).toBe(short));
-  });
+  it.each(['Completed', 'NotApplicable'] as const)(
+    'warns that a missing required activity blocks %s',
+    async (rule) => {
+      await openLesson([nested], rule);
+      await waitFor(() => expect(message()).toBe(blocked));
+    },
+  );
 
   it('keeps a saved result when the activity check cannot finish', async () => {
     const unmount = await openLesson([quiz, 'Lake Garda']);

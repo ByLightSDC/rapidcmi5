@@ -606,14 +606,14 @@ function meetsMoveOn(
   allPassed: boolean,
 ) {
   switch (moveOn) {
+    case 'NotApplicable':
     case 'Completed':
       return allCompleted;
     case 'Passed':
       return allPassed;
     case 'CompletedAndPassed':
       return allCompleted && allPassed;
-    case 'NotApplicable':
-      return true;
+
     case 'CompletedOrPassed':
     default:
       return allCompleted || allPassed;
@@ -640,12 +640,13 @@ export function isAUPassedByMoveOn(
   const { allCompleted, allPassed } = getAllSlidesStatus(courseAUProgress);
 
   switch (moveOn) {
+    case 'NotApplicable':
+      return allCompleted;
     case 'Completed':
       return false;
     case 'CompletedAndPassed':
       return allCompleted && allPassed;
-    case 'NotApplicable':
-      return true;
+
     case 'Passed':
     case 'CompletedOrPassed':
     default:
