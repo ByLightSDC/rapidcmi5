@@ -167,20 +167,40 @@ describe.each([
   { place: 'paragraph' as const, change: 'the text after the table' },
   { place: 'cells' as const, change: 'the cell itself' },
 ])('an equation in a cell after editing $change', ({ place }) => {
-  const formula = '\\frac{a_1}{b^2}';
-  const markdown = table(`Area $${formula}$ wide`);
-  let result: { saved: string; reopened: (string | null)[] };
-  beforeEach(async () => {
-    const { formulas, saved } = await markAndSave(markdown, place);
-    expect(formulas).toEqual([formula]);
-    const reopened = (await markAndSave(saved, place)).formulas;
-    result = { saved, reopened };
-  });
-  // The learner sees the source of the equation instead of the equation.
-  it.failing('stays an equation', () => {
-    expect(result).toEqual({ saved: markdown, reopened: [formula] });
+  it('stays an equation', async () => {
+    const formula = '\\frac{a_1}{b^2} * c * d';
+    const first = await markAndSave(table(`Area $${formula}$ wide`), place);
+    const second = await markAndSave(first.saved, place);
+    expect(first.formulas).toEqual([formula]);
+    expect(second).toEqual(first);
   });
 });
+
+it.each([
+  ['a_1 + b', 'a&#95;1 + b'],
+  ['\\{a,b\\}', '&#92;{a,b&#92;}'],
+  ['\\{a, b\\}', '&#92;{a, b&#92;}'],
+  ['\\$5', '&#92;&#36;5'],
+  ['\\left\\{x\\right\\}', '&#92;left&#92;{x&#92;right&#92;}'],
+  ['a*b*c', 'a&#42;b&#42;c'],
+])(
+  'keeps the release equation %s when another cell changes',
+  async (value, escaped) => {
+    const cell = (text: string) =>
+      `<code class="language-math math-inline">${text}</code> <code>map</code> <code class="language-math math-inline">x</code>`;
+    const saved = await withSlide(
+      table(cell(value), 'Other'),
+      async ({ container, getMarkdown }) => {
+        await typeMark(container.querySelectorAll(CELL)[1]);
+        return getMarkdown();
+      },
+    );
+    expect(saved).toBe(table(cell(escaped), 'Other!'));
+    expect(
+      (await markAndSave(saved.replaceAll('!', ''), 'paragraph')).formulas,
+    ).toEqual([value, 'x']);
+  },
+);
 
 describe('a link that opens a new window', () => {
   const markdown = table(

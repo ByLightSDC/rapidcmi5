@@ -5,7 +5,7 @@ import { directiveToMarkdown, type TextDirective } from 'mdast-util-directive';
 import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote';
 import { gfmStrikethroughToMarkdown } from 'mdast-util-gfm-strikethrough';
 import { highlightMarkToMarkdown } from 'mdast-util-highlight-mark';
-import { mathToMarkdown } from 'mdast-util-math';
+import { mathToMarkdown, type InlineMath } from 'mdast-util-math';
 import type {
   MdxJsxAttribute,
   MdxJsxFlowElement,
@@ -205,6 +205,19 @@ function cellText(value: string): ElementContent[] {
         : { type: 'raw', value: `&#${part.charCodeAt(0)};` },
     );
 }
+
+const formulaClass = ['language-math', 'math-inline'];
+
+/** A formula as it is read from Markdown, which a table writes as an element. */
+const createFormula = (value: string): InlineMath => ({
+  type: 'inlineMath',
+  value,
+  data: {
+    hName: 'code',
+    hProperties: { className: formulaClass },
+    hChildren: [{ type: 'text', value }],
+  },
+});
 
 /** Escapes the text of code or a formula, which would be read as Markdown. */
 const escapeText = (node: ElementContent): ElementContent[] => {
@@ -425,6 +438,10 @@ export function cellContentsFromBlocks(
     // The words in a media are not edited here, so they still hold break nodes.
     if (node.type === 'break') return [createCellLineBreak()];
     if (isEmptyFormat(node)) return [];
+    // The editor exports a formula without what the table needs to write it.
+    if (node.type === 'inlineMath' && !node.data) {
+      return [createFormula(node.value)];
+    }
     const content = readWritten(node);
     const key = JSON.stringify(content);
     const same = storedMedia?.get(key);

@@ -1676,3 +1676,24 @@ it('omits the space between a leading comment and a paragraph', async () => {
   const text = await findByText(container, 'North');
   expect(text.closest('main p')?.textContent).toBe('North');
 });
+
+it.each([
+  ['a&#95;1 + b', 'a_1 + b'],
+  ['\\{a,b\\}', '\\{a,b\\}'],
+  ['a*b*c', 'a*b*c'],
+  ['a &#x3C; b', 'a < b'],
+])(
+  'draws the formula %s of a table that the editor has stored',
+  async (stored, value) => {
+    const cell = (text: string) => `<tr><td>${text}</td></tr>`;
+    const formula = `<code class="language-math math-inline">${stored}</code>`;
+    await openLesson([
+      `<table class="rc5-table"><tbody>${cell(formula)}${cell('<code>a + b</code>')}</tbody></table>`,
+    ]);
+    const code = await findByText(container, 'a + b');
+    expect(code.closest('code')).toBeTruthy();
+    const first = container.querySelector('td');
+    await waitFor(() => expect(first?.querySelector('.katex')).toBeTruthy());
+    expect(first?.querySelector('annotation')?.textContent).toBe(value);
+  },
+);
