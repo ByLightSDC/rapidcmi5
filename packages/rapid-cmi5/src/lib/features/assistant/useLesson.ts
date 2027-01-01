@@ -1,3 +1,4 @@
+import { receiveSlide } from './receiveSlide';
 import { useCourseDraft } from './useCourseDraft';
 import { useApplyLesson } from '../../state/course/useApplyLesson';
 import { useMemo, useRef, useState } from 'react';
@@ -197,13 +198,8 @@ export function useLesson() {
     return result;
   };
 
-  const receive = async ({
-    outline,
-    number,
-    markdown,
-    verify,
-    about,
-  }: Request): Promise<DraftAnswer> => {
+  const receive = async (request: Request): Promise<DraftAnswer> => {
+    const { outline } = request;
     if (outline && !writing.current) {
       const proposed = LessonOutlineSchema.parse(outline);
       const result = session.propose({
@@ -224,43 +220,16 @@ export function useLesson() {
         isError: true,
         text: 'The author approved the plan already. Write only the agreed slides.',
       };
-    if (
-      typeof number !== 'number' ||
-      !Number.isInteger(number) ||
-      typeof markdown !== 'string'
-    )
-      throw new Error('Invalid slide.');
-    const index = number - 1;
-    const earlier = session.current()?.slides[index]?.markdown;
-    if (
-      (target !== undefined && index !== target) ||
-      protectedSlides.includes(index)
-    )
-      return {
-        isError: true,
-        text: 'Keep that slide as it is. Write only the requested slides.',
-      };
-    const result = await session.write(number, markdown);
-    if (result.isError) {
-      setReviews((current) => ({
-        ...current,
-        [index]: {
-          ...current[index],
-          failures: (current[index]?.failures ?? 0) + 1,
-        },
-      }));
-    } else
-      setReviews((current) => ({
-        ...current,
-        [index]: {
-          verify: verify?.replace(/\*\*|\x60/g, '').trim(),
-          about,
-          before: target === index ? earlier : undefined,
-        },
-      }));
-    const next = session.current();
-    if (next) setDraft({ ...next, slides: next.slides.slice() });
-    return result;
+    return receiveSlide(
+      session,
+      request,
+      target,
+      protectedSlides,
+      (draft, review) => {
+        setDraft(draft);
+        setReviews(review);
+      },
+    );
   };
   return {
     ...actions,

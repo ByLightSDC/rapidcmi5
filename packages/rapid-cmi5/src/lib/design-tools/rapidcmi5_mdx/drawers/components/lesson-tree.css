@@ -150,7 +150,7 @@ button.outline-row:focus-visible {
   inset-inline-start: var(--rc-focus-width);
   height: var(--rc-outline-number);
   border-radius: var(--rc-control-radius);
-  width: var(--rc-line-width);
+  width: var(--rc-suggestion-width);
   background: var(--rc-success);
 }
 

@@ -1,3 +1,4 @@
+import { receiveSlide } from './receiveSlide';
 import { coursePlanPrompt, courseLessonPrompt } from './lessonPrompt';
 import { useRef, useState } from 'react';
 import {
@@ -34,7 +35,9 @@ export const keptSlides = (item: PlanItem) =>
 export const doneWriting = (item: PlanItem) =>
   !!item.declined ||
   !!item.applied ||
-  !!item.draft?.slides.every((s) => s.markdown);
+  !!item.draft?.slides.every(
+    (slide, i) => slide.markdown || (item.reviews[i]?.failures ?? 0) >= 2,
+  );
 type Options = Parameters<typeof createLessonDraft>[0];
 type Stage = 'length' | 'plan' | 'writing' | 'ready';
 type Turn = { id: string; index: number; target?: number; finished: number[] };
@@ -109,13 +112,8 @@ export function useCourseDraft(
       }),
     );
   };
-  const receive = async ({
-    outline,
-    number,
-    markdown,
-    verify,
-    about,
-  }: Request): Promise<DraftAnswer> => {
+  const receive = async (request: Request): Promise<DraftAnswer> => {
+    const { outline } = request;
     if ((stage === 'plan' || collecting.current) && outline) {
       const parsed = LessonOutlineSchema.parse({ ...outline, lab: undefined });
       const problems = outlineProblems(parsed);
@@ -127,49 +125,30 @@ export function useCourseDraft(
     }
     const entry = turn && items[turn.index];
     const session = entry?.session;
-    if (!turn || !entry || !session || !number || !markdown || outline)
+    if (!turn || !entry || !session || outline)
       return {
         isError: true,
         text: 'Write only slides of the approved lesson with rc5_write_slide.',
       };
-    const index = number - 1;
-    const earlier = session.current()?.slides[index]?.markdown;
-    if (
-      turn.target !== undefined
-        ? turn.target !== index
-        : turn.finished.includes(index)
-    )
-      return {
-        isError: true,
-        text: 'Keep that slide as it is. Write only the requested slides.',
-      };
-    const result = await session.write(number, markdown);
-    const draft = session.current();
-    if (draft)
-      setItems((before) =>
-        before.map((item, i) => {
-          if (i !== turn.index || item.session !== session) return item;
-          return {
-            ...item,
-            draft: {
-              ...draft,
-              outline: item.outline,
-              slides: draft.slides.slice(),
-            },
-            reviews: result.isError
-              ? item.reviews
+    return receiveSlide(
+      session,
+      request,
+      turn.target,
+      turn.finished,
+      (draft, review) => {
+        setItems((before) =>
+          before.map((item, i) =>
+            i !== turn.index || item.session !== session
+              ? item
               : {
-                  ...item.reviews,
-                  [index]: {
-                    verify: verify?.replace(/\*\*|\x60/g, '').trim(),
-                    about,
-                    before: turn.target === index ? earlier : undefined,
-                  },
+                  ...item,
+                  draft: { ...draft, outline: item.outline },
+                  reviews: review(item.reviews),
                 },
-          };
-        }),
-      );
-    return result;
+          ),
+        );
+      },
+    );
   };
   const open = (item: PlanItem) => {
     const session = createLessonDraft({ ...options, lab: item.lab });

@@ -15,6 +15,7 @@ import {
 } from '../features/assistant/LessonReview';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { useConversationKey, useLesson } from '../features/assistant/useLesson';
+import type { CourseEntry } from '../features/assistant/useLessonFlow';
 import { AssistantChat } from '../features/assistant/AssistantChat';
 import { SuggestedSlide } from '../features/assistant/SuggestedSlide';
 import { RC5Context } from '../state/course/RC5Context';
@@ -112,12 +113,7 @@ export function useChat({
 
   const [isOpen, setIsOpen] = useState(false);
   const transfer = useRef<typeof writing.course.items>();
-  const [start, setStart] = useState<{
-    items?: typeof writing.course.items;
-    key: number;
-    request: string;
-    starter: import('@rapid-cmi5/cmi5-build-common').CourseAU;
-  }>();
+  const [start, setStart] = useState<CourseEntry & { key: number }>();
   const loading = useSelector(isCourseLoading);
   useLayoutEffect(() => {
     if (start && start.key !== courseKey) setStart(undefined);

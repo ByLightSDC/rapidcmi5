@@ -297,3 +297,35 @@ it('returns to ordinary chat after the last lesson is declined', async () => {
   expect(sent()).toEqual({ text, selection: 'selected words' });
   expect(run().pending).toBe(false);
 });
+
+it('counts refused slides, continues the course and sends the reason when retrying', async () => {
+  const { run, finish, result, sent } = await coursePlan();
+  finish();
+  const write = (number: number, markdown: string) =>
+    act(async () => {
+      await run().receive({
+        answer: 'one',
+        requestId: 'slide',
+        number,
+        markdown,
+      });
+    });
+  act(() => result.current.flow.conversation.write(0, 'Write it'));
+  await write(1, 'Use the compass.');
+  await write(2, 'Walk north.');
+  await write(2, 'Keep walking.');
+  finish();
+  expect(run().items[0].reviews[1]?.failures).toBe(2);
+  expect(run().turn?.index).toBe(1);
+  await act(async () => undefined);
+  finish();
+  expect(run().turn).toBeUndefined();
+  const reason = run().items[0].draft?.slides[1].problems[0];
+  expect(reason).toBeTruthy();
+  await act(async () =>
+    result.current.flow.conversation.write(0, 'Try again', 1),
+  );
+  expect(JSON.stringify(sent())).toContain(reason);
+  await write(2, 'Walk north.\n\n:::lab\n:::');
+  expect(run().items[0].reviews[1]?.failures).toBeUndefined();
+});

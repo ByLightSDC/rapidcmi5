@@ -121,6 +121,26 @@ export const chatLayout = {
     fontSize: controlSizes.text,
   },
   row,
+  planRow: {
+    ...row,
+    alignItems: 'flex-start',
+    overflowWrap: 'anywhere',
+    '& > span, & button > span, & > div > div': {
+      ...quiet,
+      color: 'var(--rc-muted)',
+      display: 'block',
+    },
+    '& button': {
+      display: 'inline',
+      font: 'inherit',
+      color: 'inherit',
+      textAlign: 'start',
+      verticalAlign: 'baseline',
+    },
+    '& > span': { minWidth: controlSizes.smallText },
+    '& > div > button': { display: 'block', width: '100%' },
+    '&:hover': { backgroundColor: 'var(--rc-tint)' },
+  },
   limits: { ...quiet, marginBlockStart: '14px' },
   message: {
     alignSelf: 'flex-end',
@@ -247,13 +267,24 @@ export const chatLayout = {
     '&::before': {
       content: '""',
       flex: 'none',
-      width: '3px',
+      width: 'var(--rc-suggestion-width)',
       height: '16px',
       borderRadius: '3px',
       backgroundColor: 'var(--rc-success)',
       '@media (forced-colors: active)': { backgroundColor: 'CanvasText' },
     },
-    '& > :first-of-type': { flex: 1, fontWeight: 500 },
+    '& > :first-child': {
+      flex: 1,
+      minWidth: 0,
+      overflowWrap: 'anywhere',
+      fontWeight: 400,
+    },
+    '& > button': {
+      flex: 'none',
+      minWidth: 0,
+      paddingInline: 0,
+      fontWeight: 400,
+    },
     '& > :last-child, & > button': {
       color: 'var(--rc-muted)',
       fontSize: controlSizes.smallText,
@@ -261,7 +292,6 @@ export const chatLayout = {
     '&[data-settled]': {
       color: 'var(--rc-muted)',
       '&::before': { backgroundColor: 'var(--rc-divider)' },
-      '& > :first-of-type': { fontWeight: 400 },
     },
   },
   notice: {

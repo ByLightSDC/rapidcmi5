@@ -144,6 +144,16 @@ export function courseLessonPrompt(
     'Current lesson:',
     JSON.stringify(item.outline),
     target !== undefined ? slideText(current.slides[target].markdown) : '',
+    ...current.slides.flatMap((slide, i) =>
+      slide.problems.length && (target === undefined || target === i)
+        ? [
+            'Slide ' +
+              (i + 1) +
+              ' failed this check: ' +
+              slide.problems.join(' '),
+          ]
+        : [],
+    ),
     item.brief ?? '',
     edit ? 'Change this slide only: ' + edit : '',
   ].join('\n');
