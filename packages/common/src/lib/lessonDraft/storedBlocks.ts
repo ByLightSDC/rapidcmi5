@@ -42,7 +42,30 @@ const storedLab = (lab: Lab | undefined): ScenarioContent =>
       }
     : { uuid: '', name: '', moveOnCriteria: MoveOnCriteriaEnum.NotApplicable };
 
-const comments = /<!--[\s\S]*?-->/g;
+/**
+ * Changes each comment of a text. A pattern would search to the end of the text
+ * again for every comment that is left open.
+ */
+function changeComments(text: string, change: (comment: string) => string) {
+  let result = '';
+  let position = 0;
+  for (;;) {
+    const start = text.indexOf('<!--', position);
+    const end = start < 0 ? -1 : text.indexOf('-->', start + 4);
+    if (end < 0) return result + text.slice(position);
+    result += text.slice(position, start) + change(text.slice(start, end + 3));
+    position = end + 3;
+  }
+}
+
+function commentsOf(text: string) {
+  const found: string[] = [];
+  changeComments(text, (comment) => {
+    found.push(withPlainLineEnds(comment));
+    return comment;
+  });
+  return found;
+}
 
 /**
  * Reads a slide that can have these comments, each once. The parser knows none, so
@@ -53,7 +76,7 @@ function readWithComments(markdown: string, known: string[]) {
   if (typeof root === 'object' || !known.length) return root;
   const left = [...known];
   return readSlide(
-    markdown.replace(comments, (comment) => {
+    changeComments(markdown, (comment) => {
       const at = left.indexOf(withPlainLineEnds(comment));
       if (at < 0) return comment;
       left.splice(at, 1);
@@ -75,7 +98,7 @@ export function storeBlocks(
   { lab, newId, hasPicture, earlier }: StoreOptions,
 ): StoredBlocks {
   const result = { markdown, problems: [] as string[], quizzes: 0, labs: 0 };
-  const known = earlier?.match(comments)?.map(withPlainLineEnds) ?? [];
+  const known = commentsOf(earlier ?? '');
   const root = readWithComments(markdown, known);
   if (typeof root === 'string') return { ...result, problems: [root] };
   const before =
