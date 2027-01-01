@@ -1,4 +1,7 @@
-import { NESTED_EDITOR_UPDATED_COMMAND } from '@mdxeditor/editor';
+import {
+  $isFrontmatterNode,
+  NESTED_EDITOR_UPDATED_COMMAND,
+} from '@mdxeditor/editor';
 import {
   $copyNode,
   $getNodeByKey,
@@ -86,10 +89,12 @@ export function blockDetails(editor: LexicalEditor, key: string) {
     const node = $getNodeByKey(key);
     if (!node || node.getParent() !== $getRoot()) return;
     const { name } = describeBlock(node);
+    const previous = node.getPreviousSibling();
     return {
       name,
       index: node.getIndexWithinParent(),
-      first: !node.getPreviousSibling(),
+      // The header of the slide stays above every block.
+      first: !previous || $isFrontmatterNode(previous),
       last: !node.getNextSibling(),
       duplicate: canDuplicate(node),
       empty:

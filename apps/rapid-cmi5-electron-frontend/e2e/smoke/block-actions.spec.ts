@@ -18,7 +18,7 @@ const command = (page: Page, name: string) =>
 test('the grip offers one keyboard menu and one undo per change', async ({
   page,
 }) => {
-  await openSlide(page, 'First\n\nSecond\n\nOutro');
+  await openSlide(page, '---\ntitle: Trip\n---\n\nFirst\n\nSecond\n\nOutro');
   const root = editor(page).first();
   const first = root.getByText('First', { exact: true });
   await first.click();
