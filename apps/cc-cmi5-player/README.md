@@ -39,7 +39,7 @@ Certain env vars can be overridden by editing cfg.json
 
 ### <a name="test-in-player">Test in Player</a>
 
-"Test in player" in the editor sends the open lesson to the player's development server, which keeps it in `src/test` (ignored by git) and serves it to the player. Nothing of this is part of a released player.
+"Test in Player" in the editor sends the open lesson to the player's development server, which keeps it in `src/test` (ignored by git) and serves it to the player. Nothing of this is part of a released player.
 
 ```bash
    npx nx serve cc-cmi5-player --port=4201
