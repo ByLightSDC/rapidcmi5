@@ -341,7 +341,7 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
           onMouseLeave={() => setIsHovered(false)}
         >
           {/* Content with icons on the right - Accordion style */}
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row">
             {/* Order badge - PowerPoint-style numbered badge */}
             {!isReadOnly && (
               <div
@@ -377,14 +377,13 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
               createPortal(
                 <Tooltip
                   title={
-                    isLastAnimation
-                      ? 'Clear Animation (unwrap content)'
-                      : 'Remove Animation'
+                    isLastAnimation ? 'Clear animation' : 'Remove Animation'
                   }
                 >
                   <span>
                     <IconButton
                       size="small"
+                      aria-label="Remove animation effect"
                       disabled={!isLastAnimation}
                       onClick={(e) => {
                         e.preventDefault();
@@ -407,13 +406,12 @@ export const AnimDirectiveDescriptor: DirectiveDescriptor<ContainerDirective> =
                 <Box sx={orderAction('block')}>
                   <Tooltip
                     title={
-                      isLastAnimation
-                        ? 'Clear Animation (unwrap content)'
-                        : 'Remove Animation'
+                      isLastAnimation ? 'Clear animation' : 'Remove Animation'
                     }
                   >
                     <IconButton
                       size="small"
+                      aria-label="Remove animation effect"
                       disabled={!isLastAnimation}
                       onClick={(e) => {
                         e.preventDefault();
@@ -598,14 +596,13 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
             createPortal(
               <Tooltip
                 title={
-                  isLastAnimation
-                    ? 'Remove Animation (unwrap content)'
-                    : 'Remove Animation'
+                  isLastAnimation ? 'Remove text animation' : 'Remove Animation'
                 }
               >
                 <span>
                   <IconButton
                     size="small"
+                    aria-label="Remove animation effect"
                     disabled={!isLastAnimation}
                     onClick={(e) => {
                       e.preventDefault();
@@ -626,13 +623,12 @@ export const InlineAnimDirectiveDescriptor: DirectiveDescriptor<TextDirective> =
             <Box sx={{ ...orderAction('inline'), zIndex: 100 }}>
               <Tooltip
                 title={
-                  isLastAnimation
-                    ? 'Remove Animation (unwrap content)'
-                    : 'Remove Animation'
+                  isLastAnimation ? 'Remove text animation' : 'Remove Animation'
                 }
               >
                 <IconButton
                   size="small"
+                  aria-label="Remove animation effect"
                   disabled={!isLastAnimation}
                   onClick={(e) => {
                     e.preventDefault();

@@ -286,7 +286,7 @@ for (const testCase of clearCases) {
     await expectOpen(library);
     await press(
       library
-        .getByLabel(/\(unwrap content\)/)
+        .getByLabel(/^(Clear animation|Remove text animation)$/)
         .getByRole('button')
         .first(),
     );
@@ -330,7 +330,7 @@ test('clearing a second animation at once after the first clears both', async ({
     .click();
   const buttons = page
     .locator('#animation-library')
-    .getByLabel('Clear Animation (unwrap content)')
+    .getByLabel('Clear animation')
     .locator('button');
   await expect(buttons).toHaveCount(3);
   await expect(buttons.first()).toBeVisible();
@@ -359,9 +359,7 @@ test('an animation is cleared and moved with the cursor in its text', async ({
   const row = await openAnimation(page, 1);
   await append(page, 'Harbour', ' walk');
   await expect(inText).toBeVisible();
-  await press(
-    row.getByLabel('Clear Animation (unwrap content)').getByRole('button'),
-  );
+  await press(row.getByLabel('Clear animation').getByRole('button'));
   await expect(animations(page)).toHaveCount(2);
   expect(await saved(page)).toEqual({
     fields: read(slide(['b', 'c'], [])).fields,
@@ -393,7 +391,7 @@ test('clearing animated text keeps the text in its sentence', async ({
   const slideText = slide(['a'], [inline('the **old** bridge'), 'Outro']);
   await openSlide(page, slideText);
   await clearTwice(
-    () => clearAnimation(page, 1, 'Remove Animation (unwrap content)'),
+    () => clearAnimation(page, 1, 'Remove text animation'),
     animations(page),
     ['old'],
   );
@@ -415,7 +413,7 @@ test('animated text that cannot be read stays when its animation is cleared', as
   const slideText = slide(['a'], [address, inline('the [map][one]'), 'Outro']);
   await openSlide(page, slideText);
   await append(page, 'Outro', ' last');
-  await clearAnimation(page, 1, 'Remove Animation (unwrap content)');
+  await clearAnimation(page, 1, 'Remove text animation');
   await expectKept(page);
   expect(await saved(page)).toEqual(
     read(slideText.replace('Outro', 'Outro last')),

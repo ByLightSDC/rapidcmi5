@@ -224,7 +224,9 @@ async function addAnimation(page: Page) {
   await line(page, 'Intro').click({ clickCount: 3 });
   await chooseMoreTool(page, 'Animation Library');
   await button(page, 'Add Animation').click();
-  await expect(page.getByText('1. Animation', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('1. Paragraph: Intro', { exact: true }),
+  ).toBeVisible();
   await closeAnimations(page);
 }
 
@@ -243,10 +245,7 @@ const removedAnimation: Edit = {
   edit: async (page) => {
     await openAnimation(page);
     // The row still unfolds, so a click could land beside the button.
-    await page
-      .getByLabel('Clear Animation (unwrap content)')
-      .getByRole('button')
-      .press('Enter');
+    await page.getByLabel('Clear animation').getByRole('button').press('Enter');
     await expect(page.getByText('1. Animation', { exact: true })).toBeHidden();
     await closeAnimations(page);
   },

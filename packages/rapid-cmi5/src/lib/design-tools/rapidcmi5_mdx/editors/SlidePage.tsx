@@ -133,7 +133,11 @@ function usePageHidden() {
 export const sourceFooterPlugin = realmPlugin({
   init(realm) {
     realm.pub(addBottomAreaChild$, function SourceFooter() {
-      return usePageHidden() ? <SlideNavigation /> : null;
+      return usePageHidden() ? (
+        <Box sx={{ px: 'var(--rc-page-pad)', pb: 'var(--rc-page-pad)' }}>
+          <SlideNavigation />
+        </Box>
+      ) : null;
     });
   },
 });
@@ -211,7 +215,7 @@ export function SlidePage({
   const first = entries[0];
   const hasTitle =
     first?.[2] === 'h1' &&
-    editor.getElementByKey(first[0])?.previousElementSibling === null;
+    editor.getElementByKey(first[0])?.matches('h1:first-of-type');
   const sections = hasTitle ? entries.slice(1) : entries;
 
   return (
