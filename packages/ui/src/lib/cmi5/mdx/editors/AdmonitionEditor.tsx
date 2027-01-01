@@ -15,7 +15,8 @@ import {
   AccordionSummary,
   Alert,
   Box,
-  Popover,
+  Menu,
+  MenuItem,
   useTheme,
   alpha,
 } from '@mui/material';
@@ -37,7 +38,7 @@ import {
 
 import { AdmonitionTypeButton } from './AdmonitionTypeButton';
 import { AdmonitionTypeEnum } from '@rapid-cmi5/cmi5-build-common';
-import { SelectorMainUi } from '../../../inputs/selectors/selectors';
+import { capitalizeFirstLetter } from '../../../utility/string';
 import { editorInPlayback$ } from '../state/vars';
 import { useCoursePresentation } from '../contexts/PresentationContext';
 import { resolveBlockMaxWidth } from '../../../styles/lessonThemeStyles';
@@ -62,10 +63,6 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const muiTheme = useTheme();
   const { rc5Theme } = useCoursePresentation();
 
-  //REF const markdownSourceEditorValue = useCellValue(markdownSourceEditorValue$);
-  const [defaultCollapseSel, setDefaultCollapseSel] = useState<
-    string | undefined
-  >(undefined);
   const updateMdastNode = useMdastNodeUpdater();
   const collapse = mdastNode.attributes?.['collapse'];
   const [isCollapsible, setIsCollapsible] = useState(!!collapse);
@@ -120,84 +117,20 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
     setIsOpen(!isOpen);
   }, [isOpen]);
 
-  const getTitle = (attributes?: any) => {
-    if (
-      attributes &&
-      Object.prototype.hasOwnProperty.call(attributes, 'title')
-    ) {
-      const val = attributes['title'];
-      return val || '';
-    }
-    return 'Title Goes Here';
-  };
-  const savedTitle = getTitle(mdastNode.attributes);
-  const [title, setTitle] = useState<string>(savedTitle);
+  const savedTitle = mdastNode.attributes?.['title'] ?? '';
+  const fallback = capitalizeFirstLetter(adType);
   const titleField = useInlineMarkdown(savedTitle, syntaxExtensions);
 
-  /**
-   * update mdast node attributes when local state changes
-   */
-  const onSelectCollapsible = useCallback(
-    (collapsible: string) => {
-      const theAttributes = { ...mdastNode.attributes };
-      switch (collapsible) {
-        case 'Collapse Start Open':
-          theAttributes['collapse'] = 'open';
-          break;
-        case 'Collapse Start Closed':
-          theAttributes['collapse'] = 'closed';
-          break;
-        case 'No Collapse':
-          delete theAttributes['collapse'];
-          break;
-        default:
-          return;
-      }
-      setDefaultCollapseSel(collapsible);
-      updateMdastNode({
-        ...mdastNode,
-        attributes: theAttributes,
-      });
-      setConfigureAnchor(null);
-    },
-    [mdastNode, updateMdastNode],
-  );
+  const choices = [
+    ['open', 'Start expanded'],
+    ['closed', 'Start collapsed'],
+    ['', 'Always show content'],
+  ] as const;
 
-  /**
-   * Rebuilds the admonition node with a new background color.
-   */
-  /**
-   * Sets local state from mdast attributes
-   */
   useEffect(() => {
-    if (collapse) {
-      const isOpen = collapse === 'open';
-      setIsCollapsible(true);
-      setIsOpen(isOpen);
-      setDefaultCollapseSel(
-        isOpen ? 'Collapse Start Open' : 'Collapse Start Closed',
-      );
-    } else {
-      setIsOpen(true);
-      setIsCollapsible(false);
-      setDefaultCollapseSel('No Collapse');
-    }
-  }, [collapse, setIsOpen]);
-
-  /**
-   * UE Sets title
-   */
-  useEffect(() => {
-    if (
-      mdastNode?.attributes &&
-      Object.prototype.hasOwnProperty.call(mdastNode.attributes, 'title')
-    ) {
-      const val = mdastNode.attributes['title'];
-      if (val) {
-        setTitle(val);
-      }
-    }
-  }, [mdastNode?.attributes, title]);
+    setIsCollapsible(!!collapse);
+    setIsOpen(collapse !== 'closed');
+  }, [collapse]);
 
   // Sync backgroundColor and contentWidth from mdastNode
   useEffect(() => {
@@ -360,7 +293,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               adType,
               backgroundColor ? 'var(--rc-link)' : (accent ?? tone.ink),
             )}
-            <div
+            <Box
+              sx={{ position: 'relative' }}
               onKeyDownCapture={(event) => {
                 // The field would type a tab. Without it the browser goes back
                 // to the title row, and from there to the button of the type.
@@ -374,7 +308,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 ownsBlock
                 singleLine
                 getContent={(node) =>
-                  titleField.getContent(getTitle(node.attributes))
+                  titleField.getContent(node.attributes?.['title'] ?? '')
                 }
                 name="title"
                 getUpdatedMdastNode={(node, paragraphChildren, refuse) => {
@@ -384,12 +318,10 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                   );
                   if (
                     titleStr === undefined ||
-                    titleStr === getTitle(node.attributes)
+                    titleStr === (node.attributes?.['title'] ?? '')
                   ) {
                     return node;
                   }
-
-                  setTitle(titleStr);
 
                   return {
                     ...node,
@@ -401,12 +333,25 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 }}
                 contentEditableProps={{
                   'aria-label': 'Admonition Title',
+                  'aria-placeholder': fallback,
+                  placeholder: (
+                    <Box
+                      component="span"
+                      sx={{
+                        position: 'absolute',
+                        inset: 0,
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      {fallback}
+                    </Box>
+                  ),
                 }}
               />
               {titleField.error && (
                 <Alert severity="error">{titleField.error}</Alert>
               )}
-            </div>
+            </Box>
           </AccordionSummary>
 
           <AccordionDetails
@@ -466,33 +411,28 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
       </Box>
 
       {/* Options Popover */}
-      <Popover
+      <Menu
         open={isConfigureOpen}
         anchorEl={configureAnchor}
-        onClose={() => {
-          setConfigureAnchor(null);
-        }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        onClose={() => setConfigureAnchor(null)}
+        MenuListProps={{ 'aria-label': 'Callout display' }}
       >
-        <SelectorMainUi
-          defaultValue={defaultCollapseSel}
-          key="select-collapse"
-          isTransient={false}
-          listItemProps={{
-            color: 'primary',
-            fontSize: 'small',
-            fontWeight: 'lighter',
-          }}
-          options={[
-            'Collapse Start Open',
-            'Collapse Start Closed',
-            'No Collapse',
-          ]}
-          sxProps={{ minWidth: '120px', height: '30px' }}
-          isFormStyle={false}
-          onSelect={onSelectCollapsible}
-        />
-      </Popover>
+        {choices.map(([value, label]) => (
+          <MenuItem
+            key={label}
+            selected={(collapse ?? '') === value}
+            onClick={() => {
+              const attributes = { ...mdastNode.attributes };
+              if (value) attributes['collapse'] = value;
+              else delete attributes['collapse'];
+              updateMdastNode({ ...mdastNode, attributes });
+              setConfigureAnchor(null);
+            }}
+          >
+            {label}
+          </MenuItem>
+        ))}
+      </Menu>
       {/* Background Color Popover */}
       <ColorSelectionPopover
         anchorEl={colorPickerAnchor}

@@ -372,7 +372,7 @@ test('Edit Settings takes its click in a narrow grid cell', async ({
   await expect(button(page, 'Callout settings')).toBeVisible({ timeout: 5000 });
   await button(page, 'Callout settings').click();
   await page.getByRole('menuitem', { name: 'Edit Settings' }).click();
-  await expect(page.getByText('No Collapse').first()).toBeVisible();
+  await expect(page.getByText('Always show content').first()).toBeVisible();
   await expect(list(page)).toBeHidden();
   await page.keyboard.press('Escape');
   if (size) await page.setViewportSize(size);
@@ -387,4 +387,42 @@ test('changing a default Note updates its title and Undo restores it', async ({
   await button(page, 'Undo').click();
   await expect(field(page, 'Title')).toHaveText('Note');
   await expect(typeButton(page, 'Note')).toBeVisible();
+});
+
+test('an untitled callout shows its kind without writing a title', async ({
+  page,
+}) => {
+  const source = slideWith(callout('note', ''));
+  await openSlide(page, source);
+  await expect(editor(page).locator('.admonition-header')).toContainText(
+    'Note',
+  );
+  await expect(button(page, 'Save Files')).toBeDisabled();
+  await append(page, 'Outro', '!');
+  await save(page);
+  expect(await readSlide(page)).toBe(source + '!');
+});
+
+test('a content width keeps the callout selected', async ({ page }) => {
+  await openSlide(page, slideWith(callout('tip')));
+  await button(page, 'Callout settings').click();
+  await page.getByRole('menuitem', { name: 'Block properties' }).click();
+  const pane = page.getByRole('complementary', { name: 'Properties' });
+  await pane.getByRole('button', { name: 'S', exact: true }).click();
+  await expect(
+    pane.getByRole('button', { name: 'S', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the Insert menu opens the callout for typing in its body', async ({
+  page,
+}) => {
+  await openSlide(page, 'Intro\n\nOutro');
+  await editor(page).getByText('Outro').click();
+  await page.keyboard.press('End');
+  await chooseInsert(page, 'Callouts');
+  await page.getByRole('option', { name: 'Tip', exact: true }).click();
+  await expect(field(page, 'Content')).toBeFocused();
+  await page.keyboard.type('Keep this in mind');
+  await expect(field(page, 'Content')).toHaveText('Keep this in mind');
 });

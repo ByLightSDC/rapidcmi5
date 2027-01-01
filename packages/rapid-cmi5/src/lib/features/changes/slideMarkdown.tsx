@@ -86,7 +86,7 @@ function settingsOf(
   const callout = calloutOf(name);
   if (callout)
     return {
-      text: title || name,
+      text: title || capital(name),
       facts: { label: 'Title', isDefault: !title },
       settings: { Type: capital(name) },
       hidden: { author, avatar, preset, ...others },

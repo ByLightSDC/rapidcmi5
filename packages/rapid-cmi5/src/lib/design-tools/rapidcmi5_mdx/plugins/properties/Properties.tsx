@@ -287,6 +287,8 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
     const pick = (event: Event) => {
       const root = editor.getRootElement();
       if (!root) return;
+      // Lexical can return focus to the slide after an edit in the properties pane.
+      if (event.type === 'focusin' && event.target === root) return;
       const element =
         event.type === 'keyup'
           ? root.ownerDocument.getSelection()?.anchorNode?.parentElement

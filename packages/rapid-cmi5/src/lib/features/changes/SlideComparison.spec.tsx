@@ -1032,7 +1032,7 @@ it.each([
     box('Wren'),
     box('Wren').replace('note', 'note{title="Nest"}'),
     '1 change',
-    ['Removed note', 'Added Nest'],
+    ['Removed Note', 'Added Nest'],
   ],
   [
     'the type of a callout',
