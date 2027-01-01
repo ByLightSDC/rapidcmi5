@@ -2,6 +2,8 @@ import { useFileStep } from './leaveStep';
 import { useContext } from 'react';
 import { useSelector } from 'react-redux';
 import { CourseRenamer } from '../design-tools/rapidcmi5_mdx/drawers/components/CourseRenamer';
+import { useIsFieldEditPending } from '../design-tools/rapidcmi5_mdx/editors/useDebouncedDirtyFlag';
+import { useHasChangesToSave } from '../design-tools/rapidcmi5_mdx/editors/useHasChangesToSave';
 import { RC5Context } from '../state/course/RC5Context';
 import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
 import { GitContext } from '../state/session/GitContext';
@@ -28,6 +30,8 @@ export function useCourseMenu() {
   const hidden = useSelector(courseHiddenMessage);
   const loading = useSelector(isCourseLoading);
   const saving = useSelector(isSavingCourse);
+  const hasChanges = useHasChangesToSave();
+  const hasFieldEdit = useIsFieldEditPending();
   const unfinished = useSelector(hasUnfinishedSave);
   const source = useSelector(
     (state: RootState) => state.courseBuilder.courseSource,
@@ -47,7 +51,9 @@ export function useCourseMenu() {
       ? 'Wait for the save to finish'
       : unfinished
         ? 'Finish saving before discarding changes'
-        : undefined,
+        : hasChanges || hasFieldEdit
+          ? undefined
+          : 'There are no unsaved changes',
     path: open,
     title: open ? title || selected?.courseTitle || open : retry,
     retry,

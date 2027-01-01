@@ -385,7 +385,7 @@ describe('a repository that needs a sign-in', () => {
     });
     await waitFor(() => expect(field(/^User name/)).toHaveValue('ada'));
     expect(
-      dialog().getByLabelText(/^Password/, { selector: 'input' }),
+      dialog().getByLabelText(/^Personal access token/, { selector: 'input' }),
     ).toHaveValue(password);
     await waitFor(() => expect(button('Push')).toBeEnabled());
     await press('Push');

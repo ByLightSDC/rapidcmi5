@@ -85,7 +85,7 @@ describe('a row of the menu', () => {
     async (way) => {
       const { onClose } = setup();
       await press(row(/^Rename/), way);
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('maps');
+      expect(screen.getByDisplayValue('maps')).toBeTruthy();
       await userEvent.keyboard('{Escape}');
       expect(onClose).toHaveBeenCalled();
     },

@@ -145,7 +145,7 @@ function ClearDataDialog({
       buttons={['Cancel', 'Clear Data']}
       dialogProps={{ open: true }}
       message={
-        'This action will reset all app data including settings and form data.' +
+        'RapidCMI5 forgets the Git sign-ins you entered since it was opened, and goes back to the start screen. Your projects, settings and saved sign-ins are kept.' +
         (unsavedText
           ? ' Your unsaved text stays open, but it is still not saved.'
           : '')

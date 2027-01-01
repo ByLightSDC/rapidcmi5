@@ -37,7 +37,9 @@ async function clearData(page: Page, answer: 'Cancel' | 'Clear Data') {
   // Menus and dialogs open and close with animations that run on timers.
   await openSettingsItem(page, 'Clear Data', () => page.clock.runFor(400));
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('This action will reset all app data');
+  await expect(dialog).toContainText(
+    'Your projects, settings and saved sign-ins are kept',
+  );
   await dialog.getByRole('button', { name: answer, exact: true }).click();
   await page.clock.runFor(400);
   await expect(dialog).toBeHidden();

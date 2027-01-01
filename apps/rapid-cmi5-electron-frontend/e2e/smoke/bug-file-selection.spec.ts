@@ -1144,10 +1144,10 @@ test('Delete project lines the confirmation up with the title and warning', asyn
     throw new Error('The project confirmation must be visible.');
   expect(field.x).toBeCloseTo(title.x);
   expect(warning.x).toBeCloseTo(title.x);
-  const prompt = dialog.getByText('Confirm project name below...', {
+  const prompt = dialog.getByText('Enter the project name to confirm.', {
     exact: true,
   });
-  expect(await prompt.textContent()).toBe('Confirm project name below...');
+  expect(await prompt.textContent()).toBe('Enter the project name to confirm.');
   const gap = await prompt.evaluate((instruction) => {
     const name = instruction.previousElementSibling;
     if (!name)
