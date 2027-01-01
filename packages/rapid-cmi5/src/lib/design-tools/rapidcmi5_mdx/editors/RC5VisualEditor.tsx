@@ -1142,6 +1142,7 @@ function RC5VisualEditor() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
+          padding: 'var(--rc-page-pad)',
         }}
       >
         <Typography

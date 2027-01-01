@@ -3,6 +3,7 @@ import Typography from '@mui/material/Typography';
 import { dialogLayout, ModalDialog } from '@rapid-cmi5/ui';
 
 const shortcuts = [
+  ['Save', 'Ctrl / ⌘ + S'],
   ['New block menu', '/ on a blank line'],
   ['Insert a tip', '/tip + Enter'],
   ['Bold or italic', 'Ctrl / ⌘ + B or I'],
@@ -10,6 +11,7 @@ const shortcuts = [
   ['New line inside callout', 'Shift + Enter'],
   ['Paste as plain text', 'Ctrl / ⌘ + Shift + V'],
   ['Undo', 'Ctrl / ⌘ + Z'],
+  ['Redo', 'Ctrl / ⌘ + Shift + Z'],
 ];
 
 export function WritingShortcuts({
@@ -22,7 +24,7 @@ export function WritingShortcuts({
   return (
     <ModalDialog
       compact
-      title="Writing shortcuts"
+      title="Keyboard shortcuts"
       onDismiss={onClose}
       buttons={['Done']}
       handleAction={onClose}

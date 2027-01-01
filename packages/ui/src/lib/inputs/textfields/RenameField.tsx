@@ -170,7 +170,12 @@ export function RenameField({
         )}
       </Stack>
       {isMissing && (
-        <FormHelperText id={messageId} role="alert" error>
+        <FormHelperText
+          id={messageId}
+          role="alert"
+          error
+          sx={{ mx: 1, mt: 0, mb: 0.5 }}
+        >
           Enter a name.
         </FormHelperText>
       )}

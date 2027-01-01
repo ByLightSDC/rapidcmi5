@@ -119,13 +119,14 @@ function LocationChip({
       title={text}
       onClick={(event) => onOpen(event.currentTarget)}
       sx={{
-        flex: '0 1 auto',
+        // A long course name gives way first, so that the place stays readable.
+        flex: 'none',
+        maxWidth: '35%',
         color: 'var(--rc-text)',
         fontSize: controlSizes.text,
         // The text leaves the screen but stays the name of the button.
         [compactActions]: {
           position: 'relative',
-          flex: 'none',
           '& [data-part="text"]': srOnly,
         },
       }}

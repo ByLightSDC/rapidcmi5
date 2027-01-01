@@ -94,6 +94,8 @@
 .outline-name {
   flex: 1;
   min-width: 0;
+  /* A name of two lines keeps the space that one line has in the row. */
+  margin-block: calc((var(--rc-outline-height) - var(--rc-outline-number)) / 2);
   overflow-wrap: anywhere;
   letter-spacing: var(--rc-outline-tracking);
   line-height: var(--rc-outline-number);

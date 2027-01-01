@@ -185,7 +185,7 @@ describe('the rail', () => {
         }),
       );
       const dialog = await screen.findByRole('dialog', {
-        name: 'Writing shortcuts',
+        name: 'Keyboard shortcuts',
       });
       expect(dialog).toHaveTextContent('/ on a blank line');
       await userEvent.keyboard('{Escape}');
@@ -199,7 +199,7 @@ describe('the rail', () => {
     });
     await press(shortcut);
     const dialog = await screen.findByRole('dialog', {
-      name: 'Writing shortcuts',
+      name: 'Keyboard shortcuts',
     });
     expect(dialog).toHaveTextContent('/ on a blank line');
     expect(dialog).not.toHaveTextContent('## + Space');

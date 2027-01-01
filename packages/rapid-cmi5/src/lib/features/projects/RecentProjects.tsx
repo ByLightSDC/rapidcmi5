@@ -195,12 +195,9 @@ function ProjectActions({
   canPickFolder,
   isLocked,
   isPicking,
-  pickRefusal,
-  pickProblem,
-  pickWritten,
+  pickProblemId,
   newProjectRef,
   pickButtonRef,
-  pickMessageRef,
   onNewProject,
   onPickFolder,
   onClone,
@@ -215,15 +212,10 @@ function ProjectActions({
   canPickFolder: boolean;
   isLocked: boolean;
   isPicking: boolean;
-  /** Why the last choice of a folder was not taken. */
-  pickRefusal?: string;
-  /** Why the last folder could not be opened. */
-  pickProblem?: string;
-  /** What an open that was stopped had already written. */
-  pickWritten?: string;
+  /** The message about the last folder, which stands below the actions. */
+  pickProblemId?: string;
   newProjectRef: RefObject<HTMLButtonElement>;
   pickButtonRef: RefObject<HTMLButtonElement>;
-  pickMessageRef: RefObject<HTMLDivElement>;
   onNewProject: () => void;
   onPickFolder: () => void;
   onClone: () => void;
@@ -231,7 +223,6 @@ function ProjectActions({
   onHelp: (topic: HelpTopic) => void;
 }) {
   const isOff = isLocked || !canSave;
-  const problemId = useId();
   const helpButton = (topic: HelpTopic, label: string) => (
     <ToolButton
       Icon={CircleHelp}
@@ -260,7 +251,7 @@ function ProjectActions({
               <FolderOpen size={layout.actionIcon} aria-hidden="true" />
             }
             aria-disabled={isPicking}
-            aria-describedby={pickProblem ? problemId : undefined}
+            aria-describedby={pickProblemId}
             disabled={isLocked || !canPickFolder}
             onClick={onPickFolder}
           >
@@ -272,62 +263,6 @@ function ProjectActions({
           <Typography component="div" variant="body2" color="text.secondary">
             Needs Chrome or Edge on a computer
           </Typography>
-        )}
-        {(pickProblem || pickWritten || pickRefusal) && (
-          // The message wraps at the width of its button instead of widening it.
-          <Box sx={{ width: 0, minWidth: '100%', pt: 0.5 }}>
-            {pickProblem && (
-              <>
-                <Typography
-                  ref={pickMessageRef}
-                  data-pick-message
-                  id={problemId}
-                  component="div"
-                  variant="body2"
-                  color="error"
-                  tabIndex={-1}
-                  sx={{
-                    overflowWrap: 'anywhere',
-                    '&:focus': {
-                      outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                    },
-                  }}
-                >
-                  {pickProblem}
-                </Typography>
-                <Button
-                  size="small"
-                  disabled={isLocked}
-                  onClick={() => {
-                    // This button leaves at once, so the one above takes the focus.
-                    pickButtonRef.current?.focus();
-                    onPickFolder();
-                  }}
-                >
-                  Try again
-                </Button>
-              </>
-            )}
-            {pickRefusal && (
-              <Typography
-                component="div"
-                variant="body2"
-                color="text.secondary"
-              >
-                {pickRefusal}
-              </Typography>
-            )}
-            {pickWritten && (
-              <Typography
-                component="div"
-                variant="body2"
-                color="text.secondary"
-                sx={{ overflowWrap: 'anywhere' }}
-              >
-                {pickWritten}
-              </Typography>
-            )}
-          </Box>
         )}
       </Box>
       <Box sx={{ display: 'flex' }}>
@@ -747,20 +682,9 @@ function RecentProjectsScreen({
             canPickFolder={canPickFolder}
             isLocked={isLocked}
             isPicking={projects.openingKey === pickFolderKey}
-            pickRefusal={
-              refused?.key === pickFolderKey ? stillOpening : undefined
-            }
-            pickProblem={
-              pickError &&
-              actionErrorText(
-                `Couldn't open ${pickError.folderName ?? 'the folder'}`,
-                pickError,
-              )
-            }
-            pickWritten={pickCreated && `Stopped. ${createdText(pickCreated)}`}
+            pickProblemId={pickError && `${id}-pick-problem`}
             newProjectRef={newProject}
             pickButtonRef={pickButton}
-            pickMessageRef={pickMessage}
             onNewProject={instead(onNewProject)}
             onPickFolder={projects.pickFolder}
             onClone={instead(onClone)}
@@ -768,6 +692,53 @@ function RecentProjectsScreen({
             onHelp={setHelp}
           />
         </Box>
+
+        {pickError && (
+          <Alert
+            ref={pickMessage}
+            data-pick-message
+            // The status region already reads this message out.
+            role="group"
+            aria-labelledby={`${id}-pick-problem`}
+            tabIndex={-1}
+            severity="error"
+            sx={{
+              overflowWrap: 'anywhere',
+              '&:focus': {
+                outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+              },
+            }}
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                disabled={isLocked}
+                onClick={() => {
+                  // This button leaves at once, so the one above takes the focus.
+                  pickButton.current?.focus();
+                  projects.pickFolder();
+                }}
+              >
+                Try again
+              </Button>
+            }
+          >
+            <span id={`${id}-pick-problem`}>
+              {actionErrorText(
+                `Couldn't open ${pickError.folderName ?? 'the folder'}`,
+                pickError,
+              )}
+            </span>
+          </Alert>
+        )}
+        {refused?.key === pickFolderKey && (
+          <Alert severity="info">{stillOpening}</Alert>
+        )}
+        {pickCreated && (
+          <Alert severity="info" sx={{ overflowWrap: 'anywhere' }}>
+            Stopped. {createdText(pickCreated)}
+          </Alert>
+        )}
 
         {!canSave && (
           <Alert
