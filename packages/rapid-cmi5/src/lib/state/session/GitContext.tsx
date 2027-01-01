@@ -791,7 +791,6 @@ export const GitContextProvider = (props: tProviderProps) => {
 
     setIsGitLoaded(false);
     const deleted = await deleteRepo(r);
-    const recentProjectIOd = gitFs.currentProjectRecentsId;
     if (isElectron) {
       // The desktop app lists a project by the name of its folder. A project
       // whose folder could not be deleted stays listed.
@@ -807,9 +806,8 @@ export const GitContextProvider = (props: tProviderProps) => {
           });
         });
       }
-    } else if (recentProjectIOd) {
-      gitFs.currentProjectRecentsId = undefined;
-      await gitFs.removeRecentProject(recentProjectIOd);
+    } else {
+      await gitFs.removeDeletedFolder(r);
     }
 
     await resetRepoStatus();
