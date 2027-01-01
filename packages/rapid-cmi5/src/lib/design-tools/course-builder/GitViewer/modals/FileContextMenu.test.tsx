@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import FileContextMenu from './FileContextMenu';
 
 const folder = { id: 'maps', name: 'maps', parent: null, children: [] };
@@ -53,3 +54,51 @@ it.each(['the field', 'the check button'])(
     expect(createFolder).not.toHaveBeenCalled();
   },
 );
+
+describe('a row of the menu', () => {
+  const setup = () => {
+    const onClose = jest.fn();
+    const onDelete = jest.fn();
+    render(
+      <FileContextMenu
+        anchorEl={document.body}
+        onClose={onClose}
+        element={folder}
+        onRename={jest.fn()}
+        onDelete={onDelete}
+        onCopy={jest.fn()}
+        onPaste={jest.fn()}
+      />,
+    );
+    return { onClose, onDelete };
+  };
+  const row = (name: RegExp) => screen.getByRole('menuitem', { name });
+  const press = async (element: HTMLElement, way: string) => {
+    if (way === 'a click') return fireEvent.click(element);
+    act(() => element.focus());
+    await userEvent.keyboard('{Enter}');
+    return undefined;
+  };
+
+  it.each(['a click', 'Enter'])(
+    'starts a rename with %s, which Escape leaves',
+    async (way) => {
+      const { onClose } = setup();
+      await press(row(/^Rename/), way);
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('maps');
+      await userEvent.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalled();
+    },
+  );
+
+  it.each(['a click', 'Enter'])(
+    'asks before it deletes with %s',
+    async (way) => {
+      const { onDelete } = setup();
+      await press(row(/^Delete/), way);
+      expect(onDelete).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      expect(onDelete).toHaveBeenCalledWith(folder);
+    },
+  );
+});
