@@ -660,29 +660,19 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
       scenario.deployedScenarioId &&
       exercises.current.get(scenario.deployedScenarioId);
     if (!exercise) return;
-    let completedTasks = 0;
-    let totalTasks = 0;
-    let allCompleted = true;
-
-    const obj = scenario.updatesByTopic[Topic.ResourceAutoGrader];
-    if (obj && typeof obj === 'object' && obj !== null) {
-      const kk = Object.keys(obj);
-      if (kk?.length > 0) {
-        for (let i = 0; i < kk.length; i++) {
-          if (obj[kk[i]].result?.success) {
-            completedTasks++;
-          }
-        }
-        totalTasks = kk.length;
-        allCompleted = completedTasks >= totalTasks;
-      }
-    }
+    const tasks = Object.values(
+      scenario.updatesByTopic[Topic.ResourceAutoGrader] ?? {},
+    );
+    if (tasks.some((task) => typeof task.result?.success !== 'boolean')) return;
+    exercise.scoredOnLoad = true;
+    const completedTasks = tasks.filter((task) => task.result.success).length;
+    const totalTasks = tasks.length;
 
     const scoreData: ScenarioSubmitResponse = {
       completedTasks,
       totalTasks,
-      allCompleted,
-      autoGraderResults: [], // Could include detailed results if needed
+      allCompleted: completedTasks === totalTasks,
+      autoGraderResults: [],
     };
 
     if (!scenario.scenarioId) throw Error('No scenario UUID was provided');
@@ -727,13 +717,7 @@ export const TeamScenarioContextProvider: any = (props: tProviderProps) => {
         // A list with no graders, or one that already holds results, is scored once for
         // each slide that shows the exercise. Later results arrive as single updates.
         const exercise = exercises.current.get(deployedScenarioId);
-        const rows = Object.values(theScenario.updatesByTopic[topic] ?? {});
-        if (
-          exercise &&
-          !exercise.scoredOnLoad &&
-          (!rows.length || rows.some((row) => row.result))
-        ) {
-          exercise.scoredOnLoad = true;
+        if (exercise && !exercise.scoredOnLoad) {
           submitAutoGraderScores(theScenario);
         }
       }
