@@ -1,9 +1,25 @@
 import type { Node, Root, Text } from 'mdast';
 
-interface Edit {
+/** A part of a source that is left out, or written in another way. */
+export interface SourceEdit {
   start: number;
   end: number;
   text: string;
+}
+
+/** Returns a reader of the source with the edits made. */
+export function withEdits(source: string, edits: readonly SourceEdit[]) {
+  const sorted = [...edits].sort((a, b) => a.start - b.start);
+  return (start: number, end: number) => {
+    let result = '',
+      from = start;
+    for (const edit of sorted) {
+      if (edit.start < from || edit.end > end) continue;
+      result += source.slice(from, edit.start) + edit.text;
+      from = edit.end;
+    }
+    return result + source.slice(from, end);
+  };
 }
 
 const spaceSigns = [' ', '\t', '&#x20;', '&#32;'];
@@ -29,10 +45,10 @@ const isText = (node: Node): node is Text => node.type === 'text';
  * Leaves out the spaces and blank lines of a slide that change nothing on it:
  * spaces at the end of a line, and more or fewer blank lines between two blocks
  * or beside the first and last line of a container. Everything else stays, also
- * the blank line that makes two paragraphs. Returns the source without them.
+ * the blank line that makes two paragraphs. Returns the edits that leave them out.
  */
 export function quietSpaces(tree: Root, source: string) {
-  const edits: Edit[] = [];
+  const edits: SourceEdit[] = [];
 
   /** Gives a gap between two blocks one spelling. Anything but spaces stays. */
   function gap(start: number, end: number, text: string) {
@@ -103,16 +119,5 @@ export function quietSpaces(tree: Root, source: string) {
 
   // These parts of HTML can show every space that they hold.
   if (!/<(?:pre|textarea)\b|white-space/i.test(source)) visit(tree);
-  edits.sort((a, b) => a.start - b.start);
-
-  return (start: number, end: number) => {
-    let result = '',
-      from = start;
-    for (const edit of edits) {
-      if (edit.start < from || edit.end > end) continue;
-      result += source.slice(from, edit.start) + edit.text;
-      from = edit.end;
-    }
-    return result + source.slice(from, end);
-  };
+  return edits;
 }

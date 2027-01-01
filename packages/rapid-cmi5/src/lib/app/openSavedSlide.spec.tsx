@@ -16,7 +16,7 @@ import { type ContextType, useContext } from 'react';
 import { Provider } from 'react-redux';
 import * as YAML from 'yaml';
 import { ChangesInPanel } from '../features/changes/test/ChangesInPanel';
-import type { SlideComparisonProps } from '../features/changes/SlideComparison';
+import type { useComparison } from '../features/changes/useComparison';
 import { GitOperations } from '../services/git/gitOperations';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { RC5ContextProvider } from '../state/course/RC5Context';
@@ -37,8 +37,19 @@ jest.mock('../state/session/usePublishActions', () => ({
   usePublishActions: () => ({}),
 }));
 // Keep the real slide actions when skipping the Markdown parser.
-jest.mock('../features/changes/SlideComparison', () => ({
-  SlideComparison: ({ header }: SlideComparisonProps) => header?.(1) ?? null,
+jest.mock('../features/changes/useComparison', () => ({
+  useComparison: (): ReturnType<typeof useComparison> => ({
+    key: '',
+    both: true,
+    rows: [],
+    isFolded: false,
+    changes: [],
+    slideChange: undefined,
+    source: null,
+    writeOut: (text: string) => text,
+    note: undefined,
+    onCrash: () => undefined,
+  }),
 }));
 
 const repo = { repoName: 'birds', fileSystemType: fsType.localFileSystem };

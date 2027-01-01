@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { SlideComparisonProps, SlideVersion } from './SlideComparison';
+import type { ReadFile, SlideVersion } from './useComparison';
 
 interface PictureProps {
   slide: SlideVersion;
-  readFile: SlideComparisonProps['readFile'];
+  readFile: ReadFile;
   src: string;
   alt: string;
   width?: number;
+  /** Changes the words that are shown, but never the address that is read. */
+  writeOut?: (text: string) => string;
 }
 
 const formats = new Map([
@@ -37,19 +39,24 @@ function picturePath(slide: string, src: string) {
 }
 
 // Two pictures can share their text, so the address is always shown with it.
-function Caption({ state, alt, src }: Record<'state' | 'alt' | 'src', string>) {
+function Caption({
+  state,
+  alt,
+  src,
+  writeOut = (text) => text,
+}: Pick<PictureProps, 'alt' | 'src' | 'writeOut'> & { state: string }) {
   return (
     // An embedded picture can have an address of many thousand characters.
     <span
       style={{ display: 'inline-block', maxHeight: '8em', overflow: 'auto' }}
     >
-      {[state, alt, src].filter(Boolean).join(' · ')}
+      {[state, writeOut(alt), writeOut(src)].filter(Boolean).join(' · ')}
     </span>
   );
 }
 
 export function SlidePicture(props: PictureProps) {
-  const { slide, src, alt } = props;
+  const { slide, src, alt, writeOut } = props;
   const path = picturePath(slide.path, src);
   const mime = formats.get(src.split('.').pop()?.toLowerCase() ?? '');
   // The comparison never asks for these, so they are not reported as missing.
@@ -59,6 +66,7 @@ export function SlidePicture(props: PictureProps) {
         state="Picture not shown in this comparison"
         alt={alt}
         src={src}
+        writeOut={writeOut}
       />
     );
   return (
@@ -77,6 +85,7 @@ function LocalPicture({
   alt,
   src,
   width,
+  writeOut,
   path,
   mime,
 }: PictureProps & { path: string; mime: string }) {
@@ -112,6 +121,7 @@ function LocalPicture({
         state={url === null ? 'Picture unavailable' : 'Loading picture'}
         alt={alt}
         src={src}
+        writeOut={writeOut}
       />
     );
   return (

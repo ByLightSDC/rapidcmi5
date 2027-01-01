@@ -12,6 +12,7 @@ import { ContainerDirective } from 'mdast-util-directive';
 
 import {
   convertMarkdownToMdast,
+  defaultBlockStyle,
   QuotesSettings,
   DEFAULT_QUOTES,
   QuotePreset,
@@ -73,7 +74,7 @@ export const useInsertQuotes = () => {
           name: 'quotes',
           attributes: {
             preset,
-            style: 'margin: 4px;',
+            style: defaultBlockStyle,
           },
           children: [quoteContent],
         };

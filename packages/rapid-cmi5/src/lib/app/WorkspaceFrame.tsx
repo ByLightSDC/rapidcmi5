@@ -158,6 +158,7 @@ export function WorkspaceFrame({
   const { inlineChanges } = useEditorPreferences();
   // Keep a typed message with this open project while tools switch.
   const commitDraft = useMemo(() => ({ projectId }), [projectId]);
+  const lastShown = useMemo(() => ({ projectId }), [projectId]);
   const [reviewPosition, setReviewPosition] = useState('');
   const [editor, setEditor] = useState<HTMLDivElement | null>(null);
   const [panelActions, setPanelActions] = useState<HTMLDivElement | null>(null);
@@ -631,6 +632,7 @@ export function WorkspaceFrame({
                           showEditor,
                           inlineChanges,
                           commitDraft,
+                          lastShown,
                           saveInline: (choice) =>
                             saveEditorPreferences({ inlineChanges: choice }),
                           setReviewPosition,

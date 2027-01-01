@@ -4,7 +4,7 @@ import { hasImplicitHeading } from './tableGrid';
 import { TableNode, $isTableNode } from './TableNode';
 import { escapeCellBreaks } from '../html/attributeWhitespace';
 import { cellToHastOptions } from './cellContents';
-import { joinLines, type TableCaption } from './methods';
+import { joinLines, tableClass, type TableCaption } from './methods';
 import { LexicalExportVisitor } from '@mdxeditor/editor';
 import { toHast } from 'mdast-util-to-hast';
 import { toHtml, type Options } from 'hast-util-to-html';
@@ -173,7 +173,7 @@ export const LexicalTableVisitor: LexicalExportVisitor<TableNode, Mdast.HTML> =
         tagName: 'table',
         properties: {
           ...hProps,
-          className: ['rc5-table'],
+          className: [tableClass],
           ...(contentWidth !== undefined
             ? { 'data-content-width': contentWidth }
             : {}),

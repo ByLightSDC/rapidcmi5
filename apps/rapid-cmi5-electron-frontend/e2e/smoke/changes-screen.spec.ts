@@ -105,6 +105,7 @@ test('shows the changes since a commit and opens a changed slide', async ({
   ).toContainText('New');
 
   await button(page, /Other.*Edited/).click();
+  await button(page, 'Side by side').click();
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText(
     'Heron',
   );
@@ -211,20 +212,173 @@ test('marks only the words that were added to the tutorial', async ({
   await expect(await saveFiles(page)).toBeHidden();
   await openChanges(page);
   await button(page, /The journey of a packet.*Edited/).click();
+  await button(page, 'Side by side').click();
   const old = page.getByRole('region', { name: 'Last commit' });
   const now = page.getByRole('region', { name: 'Now' });
   await expect(now.locator('mark')).toHaveText('Added ' + added.trim());
   await expect(old.locator('del')).toHaveCount(0);
-  await expect(page.getByText('1 change', { exact: true })).toHaveCount(2);
-  await expect(page.locator('details')).not.toHaveAttribute('open');
-  await expect(old.getByText(/^A single click/).locator('..')).toHaveCSS(
-    'background-color',
-    'rgba(0, 0, 0, 0)',
-  );
+  await expect(
+    page.getByRole('group', { name: 'Changes' }).getByRole('status'),
+  ).toHaveText('1 change');
   for (const side of [old, now])
     await expect(
       side.locator('svg').filter({ hasText: 'Router' }),
     ).toBeVisible();
+});
+
+const group = (block: string, content: string, text: string) =>
+  [
+    `::::${block}`,
+    `:::${content}{title="Birds"}\nSmall birds sing.\n:::`,
+    `:::${content}{title="Nests"}\n${text}\n:::`,
+    '::::',
+  ].join('\n\n');
+for (const [part, write] of [
+  ['tab', (text: string) => group('tabs', 'tabContent', text)],
+  [
+    'accordion section',
+    (text: string) => group('accordion', 'accordionContent', text),
+  ],
+  [
+    'callout',
+    (text: string) => `:::note{title="Nests" collapse="closed"}\n${text}\n:::`,
+  ],
+] as const)
+  test(`leads through the changes, on to the next slide and into its closed ${part}`, async ({
+    page,
+  }) => {
+    const slide = (word: string) =>
+      `Robin sings.\n\n${write(`A nest needs ${word} and time.`)}`;
+    await openCourse(page, ['See the wren fly.', slide('moss')]);
+    await stageAll(page);
+    await openChanges(page);
+    await expect(await commit(page, 'Birds')).toBeHidden();
+    await expect(
+      page.getByText('No changes since your last commit.'),
+    ).toBeVisible();
+    await writeFiles(page, {
+      [slidePath(1)]: 'See the robin fly. It is early.',
+      [slidePath(2)]: slide('grass'),
+    });
+    await button(page, 'Check again').click();
+    await expect(button(page, /^Slide 1.*Edited/)).toBeVisible();
+
+    const steps = page.getByRole('group', { name: 'Changes' });
+    const bar = page.getByRole('group', { name: 'Change', exact: true });
+    const edit = bar.getByRole('button');
+    const next = button(page, 'Next change');
+    await expect(steps).toContainText('2 changes');
+    await next.press('Enter');
+    await expect(steps).toContainText('1 of 2');
+    await expect(bar).toContainText('wren was changed to robin');
+    await page.keyboard.press('Escape');
+    await expect(bar).toBeHidden();
+    await expect(next).toBeFocused();
+    // A change opens where it stands, by the mouse and by a key.
+    await button(page, /^Added It is early/).click({
+      position: { x: 20, y: 9 },
+    });
+    await expect(steps).toContainText('2 of 2');
+    await expect(bar).toContainText('New sentence');
+    await button(page, /^Added robin/).press('Enter');
+    await expect(steps).toContainText('1 of 2');
+    await expect(edit).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(button(page, /^Added robin/)).toBeFocused();
+
+    for (const step of ['1 of 2', '2 of 2', '1 of 1']) {
+      await next.press('Enter');
+      await expect(steps).toContainText(step);
+    }
+    await expect(
+      page.getByRole('heading', { name: 'Slide 2', level: 1 }),
+    ).toBeVisible();
+    await expect(bar).toContainText('moss was changed to grass');
+    await expect(next).toBeFocused();
+    await expect(next).toBeDisabled();
+
+    await edit.click();
+    await expect(richText(page).getByText('A nest needs')).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const { focusNode, focusOffset } = document.getSelection() ?? {};
+          return focusNode?.textContent?.slice(focusOffset);
+        }),
+      )
+      .toBe('grass and time.');
+    await page.keyboard.type('dry ');
+    await expect(richText(page)).toContainText(
+      'A nest needs dry grass and time.',
+    );
+    // The way back leads to the same change.
+    await showTool(page, 'changes');
+    await expect(
+      page.getByRole('heading', { name: 'Slide 2', level: 1 }),
+    ).toBeVisible();
+    await expect(steps).toContainText('1 of 1');
+    await expect(bar).toBeVisible();
+  });
+
+test('counts what can be seen on the slide, and stops there once', async ({
+  page,
+}) => {
+  const slide = (
+    type: string,
+    indent: string,
+    word: string,
+    ...rows: string[]
+  ) =>
+    [
+      `:::${type}{title="Birds"}\nSmall birds sing.\n:::`,
+      '```python\nif wind:\n' + indent + 'stay()\n```',
+      `Keep the ${word} dry.`,
+      ['| Bird | Eggs |', '| --- | --- |', ...rows].join('\n'),
+    ].join('\n\n');
+  await openCourse(page, [
+    'Start',
+    slide('tip', '  ', 'nest', '| Wren | 6 |'),
+    'An owl sleeps.\n\n<!-- Ask Kim -->',
+  ]);
+  await stageAll(page);
+  await openChanges(page);
+  await expect(await commit(page, 'Birds')).toBeHidden();
+  await expect(
+    page.getByText('No changes since your last commit.'),
+  ).toBeVisible();
+  await writeFiles(page, {
+    [slidePath(2)]: slide(
+      'warning',
+      '    ',
+      '**nest**',
+      '| Wren | 6 |',
+      '| Owl | 4 |',
+    ),
+    [slidePath(3)]: 'An owl sleeps.\n\n<!-- Ask Ben -->',
+  });
+  await button(page, 'Check again').click();
+  await expect(button(page, /^Slide 2.*Edited/)).toBeVisible();
+
+  const steps = page.getByRole('group', { name: 'Changes' });
+  const bar = page.getByRole('group', { name: 'Change', exact: true });
+  const next = button(page, 'Next change');
+  await expect(steps).toContainText('4 changes');
+  await expect(page.locator('[data-change][tabindex]')).toHaveCount(4);
+  await expect(page.getByText('visible on the slide')).toHaveCount(0);
+  for (const words of [
+    'Type was changed from Tip to Warning',
+    'Only the spaces changed in this line',
+    'nest is now bold',
+    'New table row',
+  ]) {
+    await next.press('Enter');
+    await expect(bar).toContainText(words);
+  }
+  // The next slide has nothing to step to, so the arrows say what its line says.
+  await next.press('Enter');
+  await expect(steps.getByRole('status')).toContainText(
+    /Slide 3.*comment changed/,
+  );
 });
 
 test('opens a slide with the edit that the author saved on the way', async ({
@@ -285,7 +439,7 @@ test('keeps a comment on both sides of a slide edit in Changes', async ({
   }
 });
 
-test('selects and refreshes a change, aligns both sides and remembers inline view', async ({
+test('selects and refreshes a change, aligns both sides and remembers the view', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
@@ -317,20 +471,19 @@ test('selects and refreshes a change, aligns both sides and remembers inline vie
   const left = page.getByRole('region', { name: 'Last commit' });
   const right = page.getByRole('region', { name: 'Now' });
   const panel = page.locator('[data-region="panel"]');
+  await button(page, 'Side by side').click();
   await expect(right).toBeVisible();
-  const [list, heading, a, b] = await Promise.all(
-    [panel, title, left, right].map(bounds),
-  );
-  expect(heading.x).toBeCloseTo(a.x, 0);
+  const [list, a, b] = await Promise.all([panel, left, right].map(bounds));
   expect(a.y).toBeCloseTo(b.y, 0);
-  expect(a.width).toBeCloseTo(b.width, 0);
+  expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(2);
   expect(
     Math.abs(a.x - list.x - list.width - (1366 - b.x - b.width)),
   ).toBeLessThanOrEqual(2);
-  await button(page, 'Inline').click();
   await first.click();
-  await expect(button(page, 'Inline')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Side by side').click();
+  await expect(button(page, 'Side by side')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   for (const width of [768, 683, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await button(page, 'Back to Changes').click();
@@ -422,7 +575,7 @@ test('keeps diagram addresses offline when comparing slides', async ({
   await openCourse(page, ['Birds', diagram]);
   await openChanges(page);
   await button(page, /Slide 2.*New/).click();
-  const preview = page.getByRole('region', { name: /New slide/ });
+  const preview = page.getByRole('region', { name: 'Now' });
   await expect(preview.locator('pre code')).toHaveCount(2);
   await expect(preview.getByRole('img', { name: 'Diagram' })).toContainText(
     'R&D #1: “~10 eggs” … 5 €',

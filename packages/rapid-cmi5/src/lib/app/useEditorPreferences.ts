@@ -31,7 +31,9 @@ function decode(raw: string | null): EditorPreferences {
     if (!saved || typeof saved !== 'object') return defaults;
     return {
       ...('inlineChanges' in saved &&
-        saved.inlineChanges === true && { inlineChanges: true }),
+        typeof saved.inlineChanges === 'boolean' && {
+          inlineChanges: saved.inlineChanges,
+        }),
       developerTools:
         'developerTools' in saved && saved.developerTools === true,
       formattingOnSelection:

@@ -19,6 +19,9 @@ import {
 
 export const jsonFormatSpaces = 1;
 
+/** The style that the editor gives a new group of tabs, steps, sections or quotes. */
+export const defaultBlockStyle = 'margin: 4px;';
+
 export const defaultEmptySlide: SlideType = {
   slideTitle: 'Slide 1',
   content: '# Slide',

@@ -98,6 +98,6 @@ it('remembers the comparison view separately from other editor choices', () => {
   act(() => {
     saveEditorPreferences({ inlineChanges: false });
   });
-  expect(second.result.current.inlineChanges).toBeFalsy();
+  expect(second.result.current.inlineChanges).toBe(false);
   expect(second.result.current.developerTools).toBe(true);
 });

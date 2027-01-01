@@ -12,7 +12,11 @@ import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 
-import { convertMarkdownToMdast, DEFAULT_TABS } from '@rapid-cmi5/ui';
+import {
+  convertMarkdownToMdast,
+  defaultBlockStyle,
+  DEFAULT_TABS,
+} from '@rapid-cmi5/ui';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** Gives the action that inserts tabs at the cursor. */
@@ -48,7 +52,7 @@ export const useInsertTabs = () => {
         type: 'containerDirective',
         name: 'tabs',
         attributes: {
-          style: 'margin: 4px;',
+          style: defaultBlockStyle,
         },
         children: (theChildMDast?.children as BlockContent[]) || [],
       };

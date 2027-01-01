@@ -10,7 +10,7 @@ import { useCellValue, useCellValues } from '@mdxeditor/gurx';
 import type { BlockContent } from 'mdast';
 import { ContainerDirective } from 'mdast-util-directive';
 
-import { convertMarkdownToMdast } from '@rapid-cmi5/ui';
+import { convertMarkdownToMdast, defaultBlockStyle } from '@rapid-cmi5/ui';
 import { useSelectionHelper } from '../../../../hooks/useSelectionHelper';
 
 /** The first line return is REQUIRED!!!! */
@@ -61,7 +61,7 @@ export const useInsertAccordion = () => {
         type: 'containerDirective',
         name: 'accordion',
         attributes: {
-          style: 'margin: 4px;',
+          style: defaultBlockStyle,
         },
         children: (theChildMDast?.children as BlockContent[]) || [],
       };

@@ -8,7 +8,6 @@ import {
   Link,
   List,
   ListItem,
-  Paper,
   Radio,
   RadioGroup,
   Stack,
@@ -38,8 +37,9 @@ import {
 } from '../../services/git/pullReview';
 import { settingLines } from '../../services/git/projectChanges';
 import { GitContext } from '../../state/session/GitContext';
-import { SlideComparison, type SlideComparisonProps } from './SlideComparison';
+import { SlideComparison } from './SlideComparison';
 import { SlidePicture } from './SlidePicture';
+import type { ReadFile } from './useComparison';
 
 type Open = Extract<ReviewState, { status: 'open' | 'halfway' }>;
 type Commits = Open['commits'];
@@ -48,7 +48,6 @@ type Shown = Pick<
   NonNullable<Item['mine']>,
   'kind' | 'path' | 'size' | 'text'
 > & { title?: string };
-type ReadFile = SlideComparisonProps['readFile'];
 
 const sideNames: Record<Side, string> = {
   base: 'Original',
@@ -137,9 +136,11 @@ function Versions({
   renderChoice,
   afterCards,
   sides,
+  steps,
   commits,
   readFile,
 }: {
+  steps?: HTMLElement | null;
   files: Partial<Record<Side, Shown | null>>;
   sides: [Side, Side];
   renderChoice?: (side: Side) => ReactNode;
@@ -169,6 +170,7 @@ function Versions({
       <SlideComparison
         alternatives={sides[0] === 'mine' && sides[1] === 'theirs'}
         afterCards={afterCards}
+        steps={steps}
         left={left}
         right={right}
         readFile={readFile}
@@ -176,22 +178,15 @@ function Versions({
     );
   return (
     <>
-      <Box sx={reviewLayout.choices}>
+      <Box sx={reviewLayout.sides}>
         {[left, right].map(({ label, file, slide, action }) => (
-          <Paper
+          <Stack
             key={label}
             component="section"
             aria-label={label}
-            variant="outlined"
-            sx={{
-              minWidth: 0,
-              padding: 2,
-              overflowWrap: 'anywhere',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            sx={reviewLayout.slide}
           >
-            <Typography variant="subtitle2" color="text.secondary">
+            <Typography component="p" sx={reviewLayout.caption}>
               {label}
             </Typography>
             {!file && 'Not in this version'}
@@ -219,7 +214,7 @@ function Versions({
               </Stack>
             )}
             {action}
-          </Paper>
+          </Stack>
         ))}
       </Box>
       {afterCards}
@@ -303,6 +298,7 @@ function Question({
 }) {
   const { readVersion } = useContext(GitContext);
   const [isOriginalShown, setIsOriginalShown] = useState(false);
+  const [steps, setSteps] = useState<HTMLElement | null>(null);
 
   const paths = [
     ...new Set([...(item.covers?.mine ?? []), ...(item.covers?.theirs ?? [])]),
@@ -326,12 +322,12 @@ function Question({
         control={<Radio />}
         sx={{
           ...reviewLayout.option,
-          ...(option !== 'both' && { width: '100%', mt: 'auto' }),
-          ...(choice === option && reviewLayout.selected),
+          ...(option !== 'both' && { mt: 'auto' }),
         }}
         label={
           <>
             {choiceName(item, option)}
+            {option === 'both' && item.kind === 'slide' && ', yours first'}
             {losses && (
               <Typography variant="body2" color="text.secondary">
                 {losses}
@@ -343,14 +339,12 @@ function Question({
     );
   };
   const controls = (
-    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+    <Stack
+      gap={1.5}
+      sx={{ mt: 1.5, ...(inlineChoice && reviewLayout.besideSides) }}
+    >
       {optionControl('both')}
-      {item.options.includes('both') && item.kind === 'slide' && (
-        <Typography variant="body2" color="text.secondary">
-          Yours comes first.
-        </Typography>
-      )}
-      <Box sx={{ ml: 'auto' }}>{next}</Box>
+      <Box sx={{ alignSelf: 'flex-end' }}>{next}</Box>
     </Stack>
   );
   const choose = (
@@ -358,7 +352,7 @@ function Question({
       <RadioGroup
         aria-label={item.title}
         value={choice ?? ''}
-        sx={{ gap: 1, mt: 1, flexWrap: 'nowrap' }}
+        sx={{ flexWrap: 'nowrap', ...(!inlineChoice && { gap: 1 }) }}
         onChange={(_, value) => {
           const chosen = item.options.find((option) => option === value);
           if (chosen) onChoose(chosen);
@@ -368,6 +362,7 @@ function Question({
           <Versions
             {...shared}
             sides={['mine', 'theirs']}
+            steps={steps}
             afterCards={controls}
             renderChoice={(side) =>
               side === 'base' ? null : optionControl(side)
@@ -385,21 +380,17 @@ function Question({
     </FormControl>
   );
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" gap={1} alignItems="center">
+    <>
+      <Box sx={{ ...reviewLayout.header, ...reviewLayout.fixedHeader }}>
         <Typography
           component="h1"
-          sx={{
-            ...reviewLayout.heading,
-            flex: 1,
-            minWidth: 0,
-            overflowWrap: 'anywhere',
-          }}
+          sx={reviewLayout.title}
           ref={heading}
           tabIndex={-1}
         >
           {item.title}
         </Typography>
+        <Box component="span" ref={setSteps} sx={{ display: 'contents' }} />
         {isShown && item.base && (
           <Button
             variant="outlined"
@@ -410,15 +401,21 @@ function Question({
             View original
           </Button>
         )}
-      </Stack>
+      </Box>
       <Box sx={visuallyHidden}>{placeOf(item)}</Box>
-      {item.warning && <Alert severity="warning">{item.warning}</Alert>}
+      {item.warning && (
+        <Box sx={reviewLayout.reviewBody}>
+          <Alert severity="warning">{item.warning}</Alert>
+        </Box>
+      )}
       {isShown && item.base && isOriginalShown && (
-        <Versions {...shared} sides={['base', 'mine']} />
+        <Box sx={reviewLayout.original}>
+          <Versions {...shared} sides={['base', 'mine']} />
+        </Box>
       )}
       {inlineChoice && choose}
       {!!covered.length && (
-        <Box>
+        <Box sx={reviewLayout.reviewBody}>
           <Typography variant="body2">
             This decision is about all of these files:
           </Typography>
@@ -434,8 +431,8 @@ function Question({
           </List>
         </Box>
       )}
-      {!inlineChoice && choose}
-    </Stack>
+      {!inlineChoice && <Box sx={reviewLayout.reviewBody}>{choose}</Box>}
+    </>
   );
 }
 
@@ -593,7 +590,7 @@ function Review({
   );
 
   const notice = (text: string, actions: ReactNode) => (
-    <Stack spacing={1}>
+    <Stack spacing={1} sx={reviewLayout.reviewBody}>
       <Alert severity="warning">{text}</Alert>
       {problem}
       {actions}
@@ -691,7 +688,7 @@ function Review({
   const progress = `${decided} of ${items.length} decided`;
   if (step === null)
     return (
-      <Stack spacing={1}>
+      <Stack spacing={1} sx={reviewLayout.reviewBody}>
         <Alert severity="info">
           You and a teammate changed the same content. Your files are as you
           left them. {!!items.length && `${progress}.`}
@@ -720,7 +717,7 @@ function Review({
   const item = items.at(at);
 
   return (
-    <Stack spacing={2}>
+    <>
       {panel &&
         createPortal(
           <Stack sx={{ height: '100%' }}>
@@ -793,31 +790,33 @@ function Review({
           </Stack>,
           panel,
         )}
-      <Stack spacing={2}>
-        <Typography role="status" sx={visuallyHidden}>
-          {progress}
-        </Typography>
-        {item ? (
-          <Question
-            heading={heading}
-            next={button('Next', () => setStep(at + 1), !!choiceOf(item))}
-            key={item.id}
-            item={item}
-            choice={choiceOf(item)}
-            isOff={isOff || isBusy}
-            commits={commits}
-            onChoose={(choice) => choose(item.id, choice)}
-          />
-        ) : (
-          <>
+      <Typography role="status" sx={visuallyHidden}>
+        {progress}
+      </Typography>
+      {item ? (
+        <Question
+          heading={heading}
+          next={button('Next', () => setStep(at + 1), !!choiceOf(item))}
+          key={item.id}
+          item={item}
+          choice={choiceOf(item)}
+          isOff={isOff || isBusy}
+          commits={commits}
+          onChoose={(choice) => choose(item.id, choice)}
+        />
+      ) : (
+        <>
+          <Box sx={{ ...reviewLayout.header, ...reviewLayout.fixedHeader }}>
             <Typography
               ref={heading}
               tabIndex={-1}
               component="h1"
-              sx={reviewLayout.heading}
+              sx={reviewLayout.title}
             >
               Final review
             </Typography>
+          </Box>
+          <Stack spacing={2} sx={reviewLayout.reviewBody}>
             <List dense aria-label="Your decisions">
               {items.map((each, index) => {
                 const choice = choiceOf(each);
@@ -862,8 +861,10 @@ function Review({
             <Typography variant="body2">
               Apply also makes the commit. Pushing it stays a step of its own.
             </Typography>
-          </>
-        )}
+          </Stack>
+        </>
+      )}
+      <Stack spacing={2} sx={reviewLayout.reviewBody}>
         {problem}
         {row(
           <>
@@ -880,6 +881,6 @@ function Review({
         )}
         {!item && !!refusals.length && ending}
       </Stack>
-    </Stack>
+    </>
   );
 }

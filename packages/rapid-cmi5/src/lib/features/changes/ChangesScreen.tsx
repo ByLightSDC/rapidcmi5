@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ChangesPanelContext } from './ChangesPanelContext';
-import { ChangeDetail } from './ChangeDetail';
+import { ChangeDetail, type Place } from './ChangeDetail';
 import {
   ChangeList,
   changeGroups,
@@ -84,8 +84,12 @@ export function ChangesScreen({
   const request = useRef(0);
   // The number of ended actions that the last finished read has seen.
   const finishedRead = useRef<number | null>(null);
+  const frame = useContext(ChangesPanelContext);
+  const lastShown = frame?.lastShown;
   const readers = {
     endedActions,
+    lastShown,
+    revision,
     handleReadStatus,
     readChanges,
     readProjectFacts,
@@ -117,6 +121,10 @@ export function ChangesScreen({
       if (!isWanted()) return;
       setResult(changes);
       setRevision(id);
+      const { lastShown: kept, revision: earlier } = latest.current;
+      // The first list brings back the change from before the editor was open.
+      if (!earlier) setPlace((place) => ({ ...place, revision: id }));
+      else if (kept?.current) kept.current = { id: kept.current.id };
       if (manual) setManualCheck(id);
     } catch (reason) {
       if (!isWanted()) return;
@@ -139,7 +147,7 @@ export function ChangesScreen({
     finishedRead.current = null;
     setResult(null);
     setFacts(null);
-    setSelection(undefined);
+    setSelection(latest.current.lastShown?.current?.id);
   }, [currentRepo]);
 
   // A dialog or another project is a new choice, so no slide opens over it.
@@ -170,15 +178,26 @@ export function ChangesScreen({
       ? olderMergeMessage
       : '';
   const [reviewList, setReviewList] = useState<HTMLDivElement | null>(null);
-  const frame = useContext(ChangesPanelContext);
   const header = frame?.header;
   const [selection, setSelection] = useState<string>();
+  const [place, setPlace] = useState<Place & { revision?: number }>(
+    lastShown?.current ?? {},
+  );
   const groups = useMemo(() => (result ? changeGroups(result) : []), [result]);
   const items: SelectedChange[] = groups.flatMap<SelectedChange>(
     (group) => group.items,
   );
   const selected = items.find(({ row }) => row.id === selection) ?? items[0];
   const total = items.length;
+  /** Shows an item of the list, and one of its changes when the arrows led there. */
+  const show = (id: string, next: Place = {}) => {
+    setSelection(id);
+    setPlace({ ...next, revision });
+    if (lastShown) lastShown.current = { ...next, id };
+  };
+  const stepTo = (item: SelectedChange | undefined, next: Place) =>
+    item && (() => show(item.row.id, next));
+  const at = selected ? items.indexOf(selected) : -1;
   const isBlocked = isReading || isLost || !isFsLoaded;
   // A review that is over does not stop the next pull.
   const isInReview =
@@ -187,7 +206,9 @@ export function ChangesScreen({
   const checkButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const wasReviewing = useRef(false);
-  // The review stands in for the header, so its button comes back a moment later.
+  const hasDetail = !isInReview && !!selected && !!result;
+  // The review stands in for the header, so its button comes back a moment later. An
+  // item that is read after that has a header with a button of its own.
   useEffect(() => {
     if (isInReview) {
       wasReviewing.current = true;
@@ -195,9 +216,10 @@ export function ChangesScreen({
     }
     const next = backButton.current ?? checkButton.current;
     if (!wasReviewing.current || !next) return;
-    wasReviewing.current = false;
-    if (document.activeElement === document.body) next.focus();
-  }, [isInReview, header]);
+    const { activeElement } = document;
+    if (activeElement === document.body) next.focus();
+    else if (activeElement !== next) wasReviewing.current = false;
+  }, [hasDetail, header, isInReview]);
   const isPullOff =
     isBlocked || isInReview || !!mergeMessage || !isRepoConnectedToRemote;
   const checked = result && !isReading;
@@ -343,26 +365,53 @@ export function ChangesScreen({
       ))}
     </>
   );
+  const back = frame?.narrow && (
+    <Button
+      startIcon={<ChevronLeft />}
+      sx={reviewLayout.back}
+      ref={backButton}
+      aria-label="Back to Changes"
+      onClick={frame.showList}
+    >
+      Changes
+    </Button>
+  );
   const detail = (
-    <Stack spacing={2} sx={reviewLayout.detail}>
-      {frame?.narrow && (
-        <Button
-          startIcon={<ChevronLeft />}
-          sx={{ alignSelf: 'flex-start' }}
-          ref={backButton}
-          onClick={frame.showList}
-        >
-          Back to Changes
-        </Button>
-      )}
-      <PullReview panel={reviewList} isOff={isLost || !isFsLoaded} />
-      {(!frame?.narrow || !selected) && notices}
-      {!isInReview && selected && result && (
+    <Stack sx={reviewLayout.detail}>
+      {back && !hasDetail && <Box sx={reviewLayout.header}>{back}</Box>}
+      <Stack
+        spacing={1}
+        sx={{
+          ...reviewLayout.notes,
+          ...(!hasDetail && !isInReview && reviewLayout.onlyNotes),
+        }}
+      >
+        {(!frame?.narrow || !selected) && notices}
+      </Stack>
+      <Box
+        data-scroller
+        sx={{
+          ...reviewLayout.review,
+          ...(isInReview && reviewLayout.onlyNotes),
+        }}
+      >
+        <PullReview panel={reviewList} isOff={isLost || !isFsLoaded} />
+      </Box>
+      {hasDetail && (
         <ChangeDetail
-          key={selected.row.id}
           item={selected}
           commit={result.commit}
           revision={revision}
+          back={back}
+          // A number from before another comparison can mean another change.
+          place={
+            place.revision === revision && selected.row.id === selection
+              ? place
+              : {}
+          }
+          onStep={(number) => show(selected.row.id, { number })}
+          onPreviousItem={stepTo(items[at - 1], { number: 0, isFromEnd: true })}
+          onNextItem={stepTo(items[at + 1], { number: 0 })}
         />
       )}
     </Stack>
@@ -414,7 +463,7 @@ export function ChangesScreen({
             multiple={(result?.courses.length ?? 0) > 1}
             selected={selected?.row.id}
             select={(id) => {
-              setSelection(id);
+              show(id);
               frame?.showEditor();
             }}
           />

@@ -66,12 +66,18 @@ function questionOf(item: z.infer<typeof question>, index: number) {
 }
 
 // Only the author's text is displayed. No activity runtime is mounted.
-export function activityCard(name: string, source: string) {
+export function activityCard(
+  name: string,
+  source: string,
+  writeOut: (text: string) => string,
+) {
   const label = Object.entries(RC5ActivityTypeEnum).find(
     ([key]) => key === name,
   )?.[1];
   if (!label) return null;
-  const data: unknown = JSON.parse(source);
+  const data: unknown = JSON.parse(source, (_, value: unknown) =>
+    typeof value === 'string' ? writeOut(value) : value,
+  );
   let content;
   switch (name) {
     case 'quiz':

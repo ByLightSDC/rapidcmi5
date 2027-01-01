@@ -12,12 +12,17 @@ export function ChangesInPanel({ isOpen = true }: { isOpen?: boolean }) {
     () => ({ projectId: currentRepo ?? '' }),
     [currentRepo],
   );
+  const lastShown = useMemo(
+    () => ({ projectId: currentRepo ?? '' }),
+    [currentRepo],
+  );
   return (
     <ChangesPanelContext.Provider
       value={{
         header,
         editor,
         commitDraft,
+        lastShown,
         narrow: false,
         covers: false,
         saveInline: () => false,

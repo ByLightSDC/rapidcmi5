@@ -1,119 +1,37 @@
-import { Box, Button, Paper, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
+import { ChangedBlock, reviewLayout } from '@rapid-cmi5/ui';
 import {
-  Children,
+  cloneElement,
   Fragment,
+  isValidElement,
   useCallback,
-  useContext,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import { reviewLayout, withLineFeeds } from '@rapid-cmi5/ui';
-import renderMarkdown from 'react-markdown';
-import rehypeRaw from 'rehype-raw';
-import remarkDirective from 'remark-directive';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
+import { createPortal } from 'react-dom';
 import { ErrorBoundary } from '../../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
-import { compareText, type TextRun } from './compareText';
-import {
-  compareBlocks,
-  ComparingChoices,
-  coversText,
-  type Block,
-  type ComparisonRow,
-} from './compareBlocks';
+import type { TextPlace } from '../../state/dialogs/CourseBuilderTypes';
+import { Named, type Change } from './changeMarks';
+import { ChangesPage } from './ChangesPage';
+import { ChangeSteps, stepsOf } from './ChangeSteps';
+import type { ComparisonRow } from './compareBlocks';
+import type { TextRun } from './compareText';
 import { DiagramCode } from './ComparedDiagram';
-import { slideMarkdown } from './slideMarkdown';
-
-export interface SlideVersion {
-  readonly version: string;
-  readonly path: string;
-  readonly text: string;
-}
+import {
+  useBlocks,
+  useComparison,
+  type Comparison,
+  type ReadFile,
+  type SlideVersion,
+} from './useComparison';
 
 export interface ComparisonSide {
   readonly label: string;
   readonly action?: ReactNode;
   readonly slide: SlideVersion | null;
-}
-
-export interface SlideComparisonProps {
-  readonly left: ComparisonSide;
-  readonly single?: boolean;
-  readonly alternatives?: boolean;
-  readonly afterCards?: ReactNode;
-  readonly inline?: boolean;
-  /** Gets what the number counts when that is not the changes on the slide. */
-  readonly header?: (count: number, kind?: 'lines' | 'spaces') => ReactNode;
-  readonly right: ComparisonSide;
-  /**
-   * Returns the picture bytes of one version, or null when it has no such file.
-   * Pass the same function on every render. A new function reads every picture again.
-   */
-  readonly readFile: (
-    version: string,
-    path: string,
-  ) => Promise<Uint8Array | null>;
-}
-
-type Reader = SlideComparisonProps['readFile'];
-
-interface DrawnSlide {
-  blocks: Block[];
-  /** The text without spaces and blank lines that change nothing on the slide. */
-  quietText?: string;
-}
-
-/** Parse the complete slide so references and directives keep their context on either side. */
-function renderBlocks(
-  slide: SlideVersion | null,
-  readFile: Reader,
-): DrawnSlide {
-  if (!slide || !slide.text.trim()) return { blocks: [] };
-  const { directives, passiveOnly, components, sources, cards, getQuietText } =
-    slideMarkdown(slide, readFile);
-  const body = slide.text.replace(
-    /^\uFEFF?---\r?\n[\w-]+:(?=\s)[\s\S]*?\r?\n---(?:\r?\n|$)/,
-    '',
-  );
-  const skipped = slide.text.length - body.length;
-  try {
-    const result = renderMarkdown({
-      remarkPlugins: [remarkGfm, remarkMath, remarkDirective, directives],
-      rehypePlugins: [rehypeRaw, passiveOnly],
-      components,
-      urlTransform: (url) => url,
-      children: body,
-    });
-    const nodes = Children.toArray(result.props.children).filter(
-      (child) => typeof child !== 'string' || child.trim(),
-    );
-    const quietBody = getQuietText();
-    const blocks = nodes.map((content, i): Block => {
-      const { source = slide.text, start, end } = sources[i] ?? {};
-      return {
-        content: cards.get(i) ?? content,
-        quiz: cards.has(i),
-        source,
-        range:
-          start !== undefined && end !== undefined
-            ? [start + skipped, end + skipped]
-            : undefined,
-      };
-    });
-    return {
-      blocks,
-      quietText:
-        quietBody === undefined
-          ? undefined
-          : withLineFeeds(slide.text.slice(0, skipped) + quietBody),
-    };
-  } catch {
-    return {
-      blocks: [{ content: <pre>{slide.text}</pre>, source: slide.text }],
-    };
-  }
+  /** Stands in the place of a slide that this side does not have. */
+  readonly missing?: string;
 }
 
 export function SlidePreview({
@@ -121,15 +39,11 @@ export function SlidePreview({
   readFile,
 }: {
   slide: SlideVersion;
-  readFile: Reader;
+  readFile: ReadFile;
 }) {
-  const { version, path, text } = slide;
-  const { blocks } = useMemo(
-    () => renderBlocks({ version, path, text }, readFile),
-    [version, path, text, readFile],
-  );
+  const { blocks } = useBlocks(slide, readFile);
   return (
-    <ErrorBoundary resetKey={text} fallback={<pre>{text}</pre>}>
+    <ErrorBoundary resetKey={slide.text} fallback={<pre>{slide.text}</pre>}>
       {blocks.map((block, i) => (
         <Fragment key={i}>{block.content}</Fragment>
       ))}
@@ -142,20 +56,30 @@ function Source({
   source,
   runs,
   label,
+  isChoice,
+  writeOut,
 }: {
   side: 'left' | 'right';
+  writeOut: (text: string) => string;
+  /** Whether neither version is the older one. */
+  isChoice: boolean;
   source: string;
   label: string;
   runs?: readonly TextRun[];
 }) {
   return (
-    <Box sx={reviewLayout.card}>
+    <Box
+      sx={{
+        ...reviewLayout.sourceSide,
+        ...(!isChoice && reviewLayout.sourceLines[side]),
+      }}
+    >
       <Typography variant="caption">{label}</Typography>
       <pre aria-label={label + ' text'}>
         {!runs
-          ? source
+          ? writeOut(source)
           : runs.map(({ lines, ...run }, index) => {
-              const text = run[side];
+              const text = writeOut(run[side]);
               if (!lines) return text;
               return text ? (
                 <mark key={index}>{text}</mark>
@@ -171,93 +95,127 @@ function Source({
   );
 }
 
-function Side({
-  side,
-  label,
-  action,
-  slide,
-  rows,
-  onCrash,
-}: ComparisonSide & {
-  side: 'before' | 'after';
-  rows: ComparisonRow[];
-  onCrash: () => void;
+/** The text of the slide file, below the line that says why it is worth a look. */
+function SlideText({
+  comparison: { source, note, key, writeOut },
+  left,
+  right,
+  isWide,
+  isChoice,
+}: {
+  comparison: Comparison;
+  isWide: boolean;
+  isChoice: boolean;
+  left: ComparisonSide;
+  right: ComparisonSide;
 }) {
-  const removed = side === 'before';
-  const different = useContext(ComparingChoices);
   return (
-    <Paper
-      component="section"
-      aria-label={label}
-      variant="outlined"
+    <Box
+      component="details"
+      key={key}
       sx={{
-        ...reviewLayout.card,
-        ...reviewLayout.slide,
-        display: 'grid',
-        gridTemplateRows: 'subgrid',
-        gridRow: 'span ' + (rows.length + 1 + Number(!!action)),
-        ...(different
-          ? reviewLayout.candidate
-          : removed
-            ? reviewLayout.removed
-            : reviewLayout.added),
+        ...(note ? reviewLayout.note : reviewLayout.source),
+        ...(isWide && reviewLayout.besideSides),
       }}
     >
-      <Typography variant="subtitle2" color="text.secondary">
-        {label}
-      </Typography>
-      {!slide ? (
-        'No slide in this version'
-      ) : !slide.text.trim() ? (
-        'Empty slide'
-      ) : (
-        <ErrorBoundary
-          resetKey={slide.text}
-          fallback={<pre>{slide.text}</pre>}
-          onCrash={onCrash}
-        >
-          {rows.map((row, i) => {
-            if (row.hidden) return <Gap key={i} />;
-            const block = row[side];
-            if (row.moved && block && (different || !removed))
-              return <Moved key={i} row={row} />;
-            const isMarked = removed ? row.lost : row.gained;
-            if (block && !isMarked && !row.text)
-              return <Fragment key={i}>{block?.content}</Fragment>;
-            return (
-              <div
-                key={i}
-                className={block && isMarked ? 'changed-block' : undefined}
-              >
-                {block && !row.text && !row.hasMarks && (
-                  <span className="change-label">
-                    {different ? 'Different' : removed ? 'Removed' : 'Added'}{' '}
-                  </span>
-                )}
-                {row.text?.[side] ?? block?.content}
-              </div>
-            );
-          })}
-        </ErrorBoundary>
-      )}
-      {action}
-    </Paper>
+      <summary>
+        {note && <span>{note}</span>}
+        <span>View slide text</span>
+      </summary>
+      <Box sx={reviewLayout.choices}>
+        {left.slide && (
+          <Source
+            side="left"
+            isChoice={isChoice}
+            label={left.label}
+            source={left.slide.text}
+            runs={source?.runs}
+            writeOut={writeOut}
+          />
+        )}
+        {right.slide && (
+          <Source
+            side="right"
+            isChoice={isChoice}
+            label={right.label}
+            source={right.slide.text}
+            runs={source?.runs}
+            writeOut={writeOut}
+          />
+        )}
+      </Box>
+    </Box>
   );
 }
 
-function Moved({ row: { moved, before, after } }: { row: ComparisonRow }) {
-  const different = useContext(ComparingChoices);
+/** One row of a comparison on one side, or both of its versions in one text. */
+function Line({
+  row,
+  side,
+  isChoice,
+}: {
+  row: ComparisonRow;
+  side: 'before' | 'after' | 'inline';
+  isChoice: boolean;
+}): ReactNode {
+  if (row.hidden) return <Gap />;
+  const { text, marked, moved, before, after, changes } = row;
+  if (moved) {
+    const block = side === 'inline' ? after : row[side];
+    if (!block) return null;
+    // The old place is plain, so that the block counts once.
+    const [change] = changes;
+    if (!change || !(isChoice || side !== 'before')) return block.content;
+    const name = <Named change={change} isOld={false} />;
+    const { content } = block;
+    // The name follows the last word, or stands above a block without a line of words.
+    return (
+      <ChangedBlock kind="moved">
+        {isValidElement<{ children?: ReactNode }>(content) &&
+        /^(?:p|h[1-6])$/.test(String(content.type)) ? (
+          cloneElement(content, {}, content.props.children, ' ', name)
+        ) : (
+          <>
+            {name}
+            {content}
+          </>
+        )}
+      </ChangedBlock>
+    );
+  }
+  if (text) {
+    const isMarked =
+      side === 'inline' || (side === 'before' ? row.lost : row.gained);
+    if (isChoice || row.hasLines || !isMarked) return text[side];
+    const isAdded = side === 'inline' ? row.gained : side === 'after';
+    return (
+      <ChangedBlock kind={isAdded ? 'added' : 'removed'}>
+        {text[side]}
+      </ChangedBlock>
+    );
+  }
+  const whole = (part: 'before' | 'after') => {
+    const block = row[part];
+    if (!block) return null;
+    const words = marked?.[part];
+    if (!marked || (isChoice && words !== undefined))
+      return words ?? block.content;
+    const isOld = part === 'before';
+    return (
+      <ChangedBlock kind={isChoice ? 'different' : isOld ? 'removed' : 'added'}>
+        {words === undefined && <Named change={changes[0]} isOld={isOld} />}
+        {words ?? block.content}
+      </ChangedBlock>
+    );
+  };
+  if (side !== 'inline') return whole(side);
+  // Without a mark both sides are drawn alike.
+  if (!marked) return after?.content;
   return (
-    <div>
-      <Typography variant="caption" color="text.secondary">
-        {different
-          ? 'At another place'
-          : moved === 'up'
-            ? 'Moved up'
-            : 'Moved down'}
-      </Typography>
-      {(before ?? after)?.content}
-    </div>
+    <>
+      {before && whole('before')}
+      {after && whole('after')}
+    </>
   );
 }
 
@@ -268,214 +226,238 @@ function Gap() {
       variant="caption"
       color="text.secondary"
       align="center"
+      data-spoken
     >
-      <span className="change-label">Unchanged content hidden</span>
+      <Box component="span" sx={reviewLayout.spoken}>
+        Unchanged content hidden
+      </Box>
       <span aria-hidden>···</span>
     </Typography>
   );
 }
 
-function Inline({ rows }: { rows: ComparisonRow[] }) {
+function Side({
+  side,
+  label,
+  action,
+  slide,
+  missing = 'No slide in this version',
+  rows,
+  slideChange,
+  isAlone = false,
+  isChoice,
+  writeOut,
+  onCrash,
+}: ComparisonSide & {
+  side: 'before' | 'after' | 'inline';
+  rows: ComparisonRow[];
+  /** Given when the slide is new or removed as a whole. */
+  slideChange?: Change;
+  /** Whether no other side stands beside it. */
+  isAlone?: boolean;
+  isChoice: boolean;
+  writeOut: (text: string) => string;
+  onCrash: () => void;
+}) {
+  // Two versions of a slide share their rows, so that what is alike stands level.
+  const isLevel = !isAlone && !slideChange;
+  const content = slide && (
+    <ErrorBoundary
+      resetKey={slide.text}
+      fallback={<pre>{writeOut(slide.text)}</pre>}
+      onCrash={onCrash}
+    >
+      {rows.map((row, i) => {
+        const line = <Line key={i} row={row} side={side} isChoice={isChoice} />;
+        return isLevel ? <div key={i}>{line}</div> : line;
+      })}
+    </ErrorBoundary>
+  );
   return (
-    <Paper
+    <Box
       component="section"
-      aria-label="Inline comparison"
-      variant="outlined"
+      aria-label={label}
       sx={{
-        ...reviewLayout.card,
         ...reviewLayout.slide,
-        display: 'grid',
-        gap: 2,
-        gridTemplateColumns: 'minmax(0,1fr)',
+        ...(isLevel && {
+          display: 'grid',
+          gridTemplateRows: 'subgrid',
+          gridRow: 'span ' + (rows.length + 1 + Number(!!action)),
+        }),
       }}
     >
-      {rows.map((row, index) => {
-        const { text, before, after, hidden, moved, lost, gained } = row;
-        if (hidden) return <Gap key={index} />;
-        if (moved) return after ? <Moved key={index} row={row} /> : null;
-        if (text)
-          return (
-            <div key={index} className="changed-block mixed">
-              {text.inline}
-            </div>
-          );
-        if (!lost && !gained)
-          return <Fragment key={index}>{after?.content}</Fragment>;
-        return (
-          <div key={index}>
-            {before && lost && (
-              <Box className="changed-block" sx={reviewLayout.removed}>
-                <Typography variant="caption">Removed</Typography>
-                {before.content}
-              </Box>
-            )}
-            {after && gained && (
-              <Box className="changed-block" sx={reviewLayout.added}>
-                <Typography variant="caption">New</Typography>
-                {after.content}
-              </Box>
-            )}
-          </div>
-        );
-      })}
-    </Paper>
+      {!isAlone && (
+        <Typography component="p" data-spoken sx={reviewLayout.caption}>
+          {label}
+        </Typography>
+      )}
+      {!slide ? (
+        <Box sx={reviewLayout.missing}>{missing}</Box>
+      ) : !slide.text.trim() ? (
+        'Empty slide'
+      ) : slideChange ? (
+        <ChangedBlock kind={side === 'after' ? 'added' : 'removed'}>
+          <Named change={slideChange} isOld={side === 'before'} />
+          {content}
+        </ChangedBlock>
+      ) : (
+        content
+      )}
+      {action}
+    </Box>
   );
 }
 
-function useBlocks(slide: SlideVersion | null, readFile: Reader) {
-  const { version, path, text } = slide ?? {};
-  return useMemo(
-    () =>
-      renderBlocks(
-        text !== undefined && path !== undefined && version !== undefined
-          ? { version, path, text }
-          : null,
-        readFile,
-      ),
-    [text, version, path, readFile],
-  );
+export interface ShownSlideProps {
+  comparison: Comparison;
+  left: ComparisonSide;
+  right: ComparisonSide;
+  inline?: boolean;
+  /** Whether both sides are versions to choose from. */
+  alternatives?: boolean;
+  /** Whether the parts between the changes are never left out. */
+  isWhole?: boolean;
+  afterCards?: ReactNode;
+  /** The number of the change that the author is at. */
+  current?: number;
+  onSelect?: (number: number | undefined) => void;
+  onEdit?: (place: TextPlace) => void;
+  /** Changes when the project was read again, so that every picture is read again too. */
+  revision?: number;
 }
 
-export function SlideComparison({
+/** Draws a compared slide. Whoever counts the changes keeps the one that is open. */
+export function ComparedSlide({
+  comparison,
   left,
   right,
   inline,
-  single,
   alternatives = false,
-  header,
-  readFile,
+  isWhole = false,
   afterCards,
-}: SlideComparisonProps) {
-  const { blocks: a, quietText: quietLeft } = useBlocks(left.slide, readFile),
-    { blocks: b, quietText: quietRight } = useBlocks(right.slide, readFile);
-  const leftText = left.slide?.text,
-    rightText = right.slide?.text;
-  const hasLeft = !!left.slide,
-    hasRight = !!right.slide;
-  const both = hasLeft && hasRight;
-  const comparison = useMemo(
-    () => compareBlocks(hasLeft ? a : b, hasRight ? b : a),
-    [a, b, hasLeft, hasRight],
-  );
-  const [expanded, setExpanded] = useState(false);
-  const rows = expanded
+  current,
+  onSelect,
+  onEdit,
+  revision,
+}: ShownSlideProps) {
+  const { both, changes, slideChange, isFolded, key, note, writeOut, onCrash } =
+    comparison;
+  const [expandedKey, setExpandedKey] = useState<string>();
+  const isExpanded = isWhole || expandedKey === key;
+  const rows = isExpanded
     ? comparison.rows.map((row) => ({ ...row, hidden: false }))
     : comparison.rows.filter(
         (row, i, all) => !row.hidden || !all[i - 1]?.hidden,
       );
-  const source = useMemo(
-    () => compareText(leftText ?? rightText ?? '', rightText ?? leftText ?? ''),
-    [leftText, rightText],
-  );
   const [isCodeShown, setIsCodeShown] = useState(false);
-  const toggleCode = useCallback(() => setIsCodeShown((shown) => !shown), []);
+  const toggle = useCallback(() => setIsCodeShown((shown) => !shown), []);
   const diagramCode = useMemo(
-    () => ({ isShown: isCodeShown, toggle: toggleCode }),
-    [isCodeShown, toggleCode],
+    () => ({ isShown: isCodeShown, toggle }),
+    [isCodeShown, toggle],
   );
-  const onlySpaces =
-    both &&
-    leftText !== rightText &&
-    quietLeft !== undefined &&
-    quietLeft === quietRight;
-  const key = JSON.stringify([leftText, rightText]);
-  // Text in place of a drawing that failed carries no marks.
-  const [crashed, setCrashed] = useState<string>();
-  const onCrash = () => setCrashed(key);
-  const unmarked = useMemo(
-    () =>
-      !!source?.lines &&
-      both &&
-      !onlySpaces &&
-      !coversText(comparison.rows, leftText ?? '', rightText ?? ''),
-    [comparison, source, both, onlySpaces, leftText, rightText],
+
+  const shared = {
+    rows,
+    writeOut,
+    onCrash,
+    isChoice: alternatives,
+    slideChange,
+  };
+  const isWide = !(inline && (both || slideChange));
+  const hasText = !!left.slide?.text || !!right.slide?.text;
+  const text = hasText && (
+    <SlideText
+      comparison={comparison}
+      left={left}
+      right={right}
+      isWide={isWide}
+      isChoice={alternatives}
+    />
   );
-  const uncovered = unmarked || (both && crashed === key);
-  const summary = [
-    uncovered ? 'More changes in the slide text' : 'View slide text',
-  ];
-  if (!source) summary.push('detailed comparison unavailable');
-  if (onlySpaces && source?.lines)
-    summary.push('only spaces and blank lines differ');
-  else if (source?.lines)
-    summary.push(
-      source.lines === 1 ? '1 line differs' : source.lines + ' lines differ',
-    );
-  if (source?.lineBreaks) summary.push('line breaks differ');
-  // One more or fewer line end after the last line changes nothing.
-  const hasOtherLineEnds =
-    source?.lineBreaks &&
-    [leftText, rightText].some((text) => text?.includes('\r'));
-  const showText = !source || hasOtherLineEnds || uncovered;
+  const slide = isWide ? (
+    <Box sx={reviewLayout.sides}>
+      <Side side="before" {...shared} {...left} />
+      <Side side="after" {...shared} {...right} />
+    </Box>
+  ) : both ? (
+    <Side
+      side="inline"
+      isAlone
+      {...shared}
+      label="Inline comparison"
+      slide={right.slide?.text.trim() ? right.slide : left.slide}
+    />
+  ) : right.slide ? (
+    <Side side="after" isAlone {...shared} {...right} />
+  ) : (
+    <Side side="before" isAlone {...shared} {...left} />
+  );
   return (
-    <DiagramCode.Provider value={diagramCode}>
-      {header?.(
-        uncovered && source ? source.lines : both ? comparison.count || 1 : 1,
-        uncovered ? 'lines' : onlySpaces ? 'spaces' : undefined,
-      )}
-      {inline && both ? (
-        <ErrorBoundary
-          resetKey={key}
-          onCrash={onCrash}
-          fallback={
-            <pre>
-              {leftText}
-              {rightText}
-            </pre>
-          }
-        >
-          <Inline rows={rows} />
-        </ErrorBoundary>
-      ) : (
-        <ComparingChoices.Provider value={alternatives}>
-          <Box sx={reviewLayout.choices}>
-            {(!single || left.slide) && (
-              <Side side="before" {...left} rows={rows} onCrash={onCrash} />
-            )}
-            {(!single || right.slide) && (
-              <Side side="after" {...right} rows={rows} onCrash={onCrash} />
-            )}
-          </Box>
-        </ComparingChoices.Provider>
-      )}
-      {afterCards}
-      {comparison.folded && !expanded && (
-        <Button
-          size="small"
-          sx={reviewLayout.fold}
-          onClick={() => setExpanded(true)}
-        >
-          Show the rest of the slide
-        </Button>
-      )}
-      {(!!leftText || !!rightText) && (
-        <Box
-          component="details"
-          key={key}
-          open={showText}
-          sx={reviewLayout.source}
-        >
-          <summary>{summary.join(' · ')}</summary>
-          <Box sx={reviewLayout.choices}>
-            {leftText !== undefined && (
-              <Source
-                side="left"
-                label={left.label}
-                source={leftText}
-                runs={source?.runs}
-              />
-            )}
-            {rightText !== undefined && (
-              <Source
-                side="right"
-                label={right.label}
-                source={rightText}
-                runs={source?.runs}
-              />
-            )}
-          </Box>
-        </Box>
-      )}
-    </DiagramCode.Provider>
+    <ChangesPage
+      changes={changes}
+      current={current}
+      isChoice={alternatives}
+      isWide={isWide}
+      onSelect={onSelect}
+      onEdit={onEdit}
+      viewKey={[key, revision, inline].join()}
+    >
+      <DiagramCode.Provider value={diagramCode}>
+        {note && text}
+        <Fragment key={revision}>{slide}</Fragment>
+        {afterCards}
+        {isFolded && !isExpanded && (
+          <Button
+            size="small"
+            sx={{
+              ...reviewLayout.fold,
+              ...(isWide && reviewLayout.besideSides),
+            }}
+            onClick={() => setExpandedKey(key)}
+          >
+            Show the rest of the slide
+          </Button>
+        )}
+        {!note && text}
+      </DiagramCode.Provider>
+    </ChangesPage>
+  );
+}
+
+/** Compares two versions of a slide that the author can only look at. */
+export function SlideComparison({
+  steps,
+  readFile,
+  ...props
+}: Omit<ShownSlideProps, 'comparison' | 'current' | 'onSelect' | 'onEdit'> & {
+  readFile: ReadFile;
+  /** The place in a header for the arrows that lead through the changes. */
+  steps?: HTMLElement | null;
+}) {
+  const comparison = useComparison(
+    props.left.slide,
+    props.right.slide,
+    readFile,
+  );
+  const [at, setAt] = useState<{ key: string; number: number }>();
+  const current = at?.key === comparison.key ? at.number : undefined;
+  const { length } = comparison.changes;
+  return (
+    <>
+      {steps &&
+        createPortal(
+          <ChangeSteps
+            {...stepsOf({
+              length,
+              current,
+              select: (number) => setAt({ key: comparison.key, number }),
+            })}
+            length={length}
+            current={current}
+          />,
+          steps,
+        )}
+      <ComparedSlide {...props} comparison={comparison} current={current} />
+    </>
   );
 }

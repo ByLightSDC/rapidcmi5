@@ -14,6 +14,9 @@ import {
   isJsxElement,
 } from './cellContents';
 
+/** The class that the editor gives every table that it writes as HTML. */
+export const tableClass = 'rc5-table';
+
 declare module 'mdast' {
   interface TableData {
     caption?: TableCaption;
