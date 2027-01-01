@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   auJsonSel,
+  classIdSel,
   isRangeDataRetryPendingSel,
   rangeConsoleDataAttemptsSel,
   rangeConsoleDataErrorSel,
@@ -16,7 +17,7 @@ import { ScenarioActivityIdContext } from './console/ConsoleContext';
 import ScenarioAccessAlert from './ScenarioAccessAlert';
 
 /* MUI */
-import { Alert, Box, SxProps } from '@mui/material';
+import { Alert, Box, Button, SxProps } from '@mui/material';
 
 import { Server } from 'lucide-react';
 
@@ -66,6 +67,7 @@ function ScenarioConsoles({
 }) {
   const dispatch = useDispatch();
   const changeClass = useChangeClass();
+  const classId = useSelector(classIdSel);
   const rangeDataError = useSelector(rangeDataErrorSel);
   const rangeConsoleDataError = useSelector(rangeConsoleDataErrorSel);
   const isRangeDataRetryPending = useSelector(isRangeDataRetryPendingSel);
@@ -169,9 +171,13 @@ function ScenarioConsoles({
           />
         )}
 
-        {isWaiting && !cannotRun && (
-          <LabLoading isRead>{loadingMessage}</LabLoading>
-        )}
+        {isWaiting &&
+          !cannotRun &&
+          (content.promptClassId && !classId && changeClass ? (
+            <Button onClick={changeClass}>Enter class</Button>
+          ) : (
+            <LabLoading isRead>{loadingMessage}</LabLoading>
+          ))}
 
         {!accessIssue && rangeDataError && !isRangeDataRetryPending && (
           <LabFailure
