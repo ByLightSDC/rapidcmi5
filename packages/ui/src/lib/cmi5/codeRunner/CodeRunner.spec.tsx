@@ -1,7 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import {
   CodeRunnerContentSchema,
   type ActivityScore,
+  type AuContextProps,
+  type QuizState,
 } from '@rapid-cmi5/cmi5-build-common';
 import { ApiProviders } from '../../contexts/ApiContext';
 import {
@@ -106,7 +114,108 @@ const submit = () =>
 
 const notRun = 'Your code could not be run';
 
+function draft(auProps: Partial<AuContextProps>, program = content) {
+  return (
+    <ApiProviders codeRunnerUrl="https://runner.example.com">
+      <TextEditorContext.Provider value={PlainEditor}>
+        <CodeRunner
+          content={program}
+          auProps={{ isAuthenticated: true, activeTab: 1, ...auProps }}
+        />
+      </TextEditorContext.Provider>
+    </ApiProviders>
+  );
+}
+
 describe('CodeRunner', () => {
+  it('waits for the saved program before allowing edits or submission', async () => {
+    let finish!: (value: QuizState) => void;
+    const pending = new Promise<QuizState>((resolve) => {
+      finish = resolve;
+    });
+    render(draft({ getActivityCache: () => pending }));
+    expect(screen.getByText('Loading program...')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+    finish({ quizId: 'runner', slideNumber: 1, answers: ['saved'] });
+    expect(await screen.findByDisplayValue('saved')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeTruthy();
+  });
+
+  it('keeps drafts separate when old runners share a grade id', async () => {
+    const drafts = new Map<string, QuizState>();
+    const cache: Partial<AuContextProps> = {
+      getActivityCache: async (_, state) =>
+        state && 'quizId' in state ? (drafts.get(state.quizId) ?? null) : null,
+      setActivityCache: (_, state) => {
+        if (state && typeof state !== 'string' && 'quizId' in state)
+          drafts.set(state.quizId, state);
+      },
+    };
+    const old = { ...content, cmi5QuizId: 'code-runner-activity-1' };
+    const openBoth = (student: string) =>
+      render(
+        <>
+          {draft(cache, { ...old, rc5id: 'first', student })}
+          {draft(cache, { ...old, rc5id: 'second', student: 'second starter' })}
+        </>,
+      );
+    const view = openBoth('first starter');
+    fireEvent.change(await screen.findByDisplayValue('first starter'), {
+      target: { value: 'edited' },
+    });
+    view.unmount();
+    openBoth('corrected starter');
+    expect(await screen.findByDisplayValue('edited')).toBeTruthy();
+    expect(screen.getByDisplayValue('second starter')).toBeTruthy();
+  });
+
+  it('restores an edited or empty program without sending it as a result', async () => {
+    let saved: QuizState | undefined;
+    const save = jest.fn();
+    const openDraft = async () => {
+      const view = render(
+        <ApiProviders codeRunnerUrl="https://runner.example.com">
+          <TextEditorContext.Provider value={PlainEditor}>
+            <CodeRunner
+              content={content}
+              auProps={{
+                isAuthenticated: true,
+                activeTab: 1,
+                getActivityCache: async () => saved ?? null,
+                setActivityCache: (_, state) => {
+                  if (state && typeof state !== 'string' && 'quizId' in state)
+                    saved = state;
+                  save();
+                },
+              }}
+            />
+          </TextEditorContext.Provider>
+        </ApiProviders>,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe(
+          saved?.answers?.[0] ?? content.student,
+        ),
+      );
+      return view.unmount;
+    };
+    let leave = await openDraft();
+    expect(screen.getByDisplayValue(content.student)).toBeTruthy();
+    for (const value of ['  let x = 5;\n', '']) {
+      save.mockClear();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value } });
+      expect(save).not.toHaveBeenCalled();
+      leave();
+      expect(saved).toMatchObject({ slideNumber: 1, answers: [value] });
+      leave = await openDraft();
+      expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe(
+        value,
+      );
+    }
+    expect(sentCode).toEqual([]);
+  });
+
   it('sends no code and awards no credit without a service in preview', async () => {
     const { progress, scores } = open({
       isTestMode: true,

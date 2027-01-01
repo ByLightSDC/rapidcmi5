@@ -156,12 +156,6 @@ function AuManager() {
       );
     } else if (atype === RC5ActivityTypeEnum.ctf) {
       handleSetCTFProgress(state as CTFState);
-    } else if (atype === RC5ActivityTypeEnum.codeRunner) {
-      logger.debug(
-        'Code Runner Cache has not been implemented yet',
-        undefined,
-        'auManager',
-      );
     }
   };
 
@@ -175,12 +169,6 @@ function AuManager() {
       return await handleGetAutoGraderProgress();
     } else if (atype === RC5ActivityTypeEnum.ctf) {
       return await handleGetCTFProgress(state as CTFStateKey);
-    } else if (atype === RC5ActivityTypeEnum.codeRunner) {
-      logger.debug(
-        'Code Runner Cache has not been implemented yet',
-        undefined,
-        'auManager',
-      );
     }
 
     return null;

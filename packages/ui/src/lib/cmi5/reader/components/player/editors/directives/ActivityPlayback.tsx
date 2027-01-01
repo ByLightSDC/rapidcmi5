@@ -169,6 +169,7 @@ export const ActivityPlayback: React.FC<
         )}
         {name === SlideActivityType.CODE_RUNNER && fromJson && (
           <CodeRunner
+            key={activeTab}
             auProps={auProps}
             content={fromJson as CodeRunnerContent}
             innerSx={innerActivitySx}
