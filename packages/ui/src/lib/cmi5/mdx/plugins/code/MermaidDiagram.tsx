@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Typography, useTheme } from '@mui/material';
 
 import { isAppLoadError } from '../../../../utility/appLoadProblem';
@@ -127,10 +127,16 @@ export function MermaidDiagram({
   code,
   align = DEFAULT_MERMAID_ALIGN,
   inEditor = false,
+  fallback,
+  isPicture = false,
 }: {
   code: string;
   align?: MermaidAlign;
   inEditor?: boolean;
+  /** Stands in for the message about a diagram that cannot be drawn. */
+  fallback?: ReactNode;
+  /** Draws a picture that takes neither a click nor the focus. */
+  isPicture?: boolean;
 }) {
   // useId returns ':r0:' style ids — mermaid uses the id in css selectors
   const diagramId = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -190,6 +196,12 @@ export function MermaidDiagram({
     };
   }, [code, diagramId, isVisible, theme]);
 
+  if (
+    fallback !== undefined &&
+    (renderState.status === 'unavailable' || renderState.status === 'error')
+  )
+    return <div ref={containerRef}>{fallback}</div>;
+
   if (renderState.status === 'unavailable')
     return <DiagramLoadNotice inEditor={inEditor} />;
 
@@ -242,9 +254,10 @@ export function MermaidDiagram({
     );
   }
 
-  return (
+  const drawing = (
     <Box
       ref={containerRef}
+      {...(isPicture && { inert: '' })}
       data-testid="mermaid-diagram"
       data-mermaid-status={renderState.status}
       data-mermaid-align={align}
@@ -267,5 +280,12 @@ export function MermaidDiagram({
         ? { dangerouslySetInnerHTML: { __html: renderState.svg } }
         : {})}
     />
+  );
+  return isPicture ? (
+    <div role="img" aria-label="Diagram">
+      {drawing}
+    </div>
+  ) : (
+    drawing
   );
 }

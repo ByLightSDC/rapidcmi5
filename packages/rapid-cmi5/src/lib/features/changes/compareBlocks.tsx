@@ -10,6 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { ChangedDiagram, isOrdinary } from './ComparedDiagram';
 import { compareText, sharedLines, type TextRun } from './compareText';
 
 export const ComparingChoices = createContext(false);
@@ -229,7 +230,9 @@ function compareItems(
             <Mark removed={!!before}>{item.props.children}</Mark>,
           )
         ) : (
-          <BlockMark removed={!!before}>{item}</BlockMark>
+          <BlockMark key={item.key} removed={!!before}>
+            {item}
+          </BlockMark>
         );
       drawings.push({
         before: before && marked,
@@ -260,6 +263,38 @@ function codeWithMarks(runs: readonly TextRun[], side: 'left' | 'right') {
   );
 }
 
+/** A changed diagram as two drawings, or as code. Its words tell what changed. */
+function compareDiagrams(
+  left: ReactElement<ChildProps>,
+  right: ReactElement<ChildProps>,
+  notes: Notes,
+): Drawing | undefined {
+  const a = left.props.children,
+    b = right.props.children;
+  if (typeof a !== 'string' || typeof b !== 'string') return;
+  const text = words(a, b, notes),
+    runs = compareText(a, b)?.runs;
+  if (!text || !runs) return;
+  const before = codeWithMarks(runs, 'left'),
+    after = codeWithMarks(runs, 'right');
+  const { lost, gained } = sidesOf(text.edits);
+  const inline = (
+    <>
+      {lost && before}
+      {gained && after}
+    </>
+  );
+  // A drawing beside code would not show what changed between the two.
+  if (!isOrdinary(a) || !isOrdinary(b))
+    return { before, after, inline, edits: text.edits };
+  return {
+    before: <ChangedDiagram drawing={left}>{before}</ChangedDiagram>,
+    after: <ChangedDiagram drawing={right}>{after}</ChangedDiagram>,
+    inline: <ChangedDiagram drawing={right}>{inline}</ChangedDiagram>,
+    edits: text.edits,
+  };
+}
+
 // Different structures need two intact blocks so that a removed cell cannot move under another heading.
 function compareContent(
   left: ReactNode,
@@ -277,6 +312,11 @@ function compareContent(
   if (!isValidElement<ChildProps>(left) || !isValidElement<ChildProps>(right))
     return;
   if (left.type === 'pre' && codeText(left) === undefined) return;
+  if (isDiagram(left) && isDiagram(right)) {
+    if (left.props.children === right.props.children)
+      return { before: left, after: right, inline: right, edits: [] };
+    return compareDiagrams(left, right, notes);
+  }
   if (isCard(left) && isCard(right)) {
     if (left.props.children === right.props.children)
       return { before: left, after: right, inline: right, edits: [] };
@@ -340,6 +380,10 @@ const tagOf = ({ type, props }: ReactElement<ChildProps>) =>
 // The children of a card are its source, which it does not draw.
 const isCard = (node: ReactNode) =>
   isValidElement<ChildProps>(node) && node.props.node?.tagName === 'article';
+
+// The only child of a diagram is its code.
+const isDiagram = (node: ReactNode) =>
+  isValidElement<ChildProps>(node) && node.props.node?.tagName === 'figure';
 
 function visibleWords(node: ReactNode): string[] {
   if (typeof node === 'string' || typeof node === 'number')

@@ -2,6 +2,7 @@ import { Box, Button, Paper, Typography } from '@mui/material';
 import {
   Children,
   Fragment,
+  useCallback,
   useContext,
   useMemo,
   useState,
@@ -22,6 +23,7 @@ import {
   type Block,
   type ComparisonRow,
 } from './compareBlocks';
+import { DiagramCode } from './ComparedDiagram';
 import { slideMarkdown } from './slideMarkdown';
 
 export interface SlideVersion {
@@ -365,6 +367,12 @@ export function SlideComparison({
     () => compareText(leftText ?? rightText ?? '', rightText ?? leftText ?? ''),
     [leftText, rightText],
   );
+  const [isCodeShown, setIsCodeShown] = useState(false);
+  const toggleCode = useCallback(() => setIsCodeShown((shown) => !shown), []);
+  const diagramCode = useMemo(
+    () => ({ isShown: isCodeShown, toggle: toggleCode }),
+    [isCodeShown, toggleCode],
+  );
   const onlySpaces =
     both &&
     leftText !== rightText &&
@@ -400,7 +408,7 @@ export function SlideComparison({
     [leftText, rightText].some((text) => text?.includes('\r'));
   const showText = !source || hasOtherLineEnds || uncovered;
   return (
-    <>
+    <DiagramCode.Provider value={diagramCode}>
       {header?.(
         uncovered && source ? source.lines : both ? comparison.count || 1 : 1,
         uncovered ? 'lines' : onlySpaces ? 'spaces' : undefined,
@@ -468,6 +476,6 @@ export function SlideComparison({
           </Box>
         </Box>
       )}
-    </>
+    </DiagramCode.Provider>
   );
 }

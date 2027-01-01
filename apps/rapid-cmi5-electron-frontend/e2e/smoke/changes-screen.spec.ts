@@ -221,6 +221,10 @@ test('marks only the words that were added to the tutorial', async ({
     'background-color',
     'rgba(0, 0, 0, 0)',
   );
+  for (const side of [old, now])
+    await expect(
+      side.locator('svg').filter({ hasText: 'Router' }),
+    ).toBeVisible();
 });
 
 test('opens a slide with the edit that the author saved on the way', async ({
@@ -393,20 +397,26 @@ test('keeps diagram addresses offline when comparing slides', async ({
   page,
 }) => {
   const requested: string[] = [];
-  await page.route('https://example.com/**', async (route) => {
+  await page.route(/^https?:\/\/example\.com\//, async (route) => {
     requested.push(route.request().url());
     await route.abort();
   });
   const diagram = [
     '```mermaid',
     'graph TD',
-    `A["<img src='https://example.com/bird.png'>"]`,
+    `A["Bird <img src='/%%{init: {}}%%/example.com/bird.png'>"]`,
     '```',
     '',
     '```mermaid',
-    '%%{init: {"themeCSS": "svg { background-image: url(https://example.com/tree.png); }"}}%%',
     'graph TD',
-    'Egg --> Chick',
+    `A["Bird <img srcset=', #47;/example.com/bird.png 1x'>"]`,
+    '```',
+    '',
+    '```mermaid',
+    '%% The first weeks',
+    'graph TD',
+    'Egg["R&D #1: “~10 eggs” … 5 €"] --> Chick',
+    'style Egg fill:#fff,background:https:example.com/tree.png',
     '```',
   ].join('\n');
   await openCourse(page, ['Birds', diagram]);
@@ -414,6 +424,8 @@ test('keeps diagram addresses offline when comparing slides', async ({
   await button(page, /Slide 2.*New/).click();
   const preview = page.getByRole('region', { name: /New slide/ });
   await expect(preview.locator('pre code')).toHaveCount(2);
-  await expect(preview).toContainText('Egg --> Chick');
+  await expect(preview.getByRole('img', { name: 'Diagram' })).toContainText(
+    'R&D #1: “~10 eggs” … 5 €',
+  );
   expect(requested).toEqual([]);
 });
