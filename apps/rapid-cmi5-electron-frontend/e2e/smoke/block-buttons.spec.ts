@@ -1,7 +1,13 @@
 import { chooseBlockWidth } from './support/properties';
 
 import { chooseMoreTool } from '../screens';
-import { openCourse, richText } from './support/slides';
+import { slideText } from './support/replaceText';
+import {
+  openCourse,
+  openSlide as goToSlide,
+  richText,
+  save,
+} from './support/slides';
 import { expect, test, type Locator, type Page } from './support/test';
 
 const slide = `:::tip{title="Folds" collapse="open"}
@@ -399,4 +405,73 @@ test('The callout grip offers insertion and deletion from the keyboard', async (
   await page.getByRole('menuitem', { name: 'Delete block' }).click();
   await expect(richText(page)).not.toContainText('Check the tide.');
   await expect(richText(page)).toContainText('In the next paragraph');
+});
+
+for (const [name, markdown] of [
+  ['columns', cells(['One', 'Two'])],
+  ['tabs', '::::tabs\n:::tabContent{title="Bay"}\nTwo\n:::\n::::'],
+  [
+    'accordion',
+    '::::accordion\n:::accordionContent{title="Bay"}\nTwo\n:::\n::::',
+  ],
+  ['steps', '::::steps\n:::stepContent{title="Bay"}\nTwo\n:::\n::::'],
+]) {
+  test('each alignment is one Undo step in ' + name, async ({ page }) => {
+    await openCourse(page, ['First slide', markdown]);
+    await goToSlide(page, 2, 2);
+    const text = richText(page);
+    const align = (direction: string) =>
+      text.getByRole('button', { name: 'Align ' + direction });
+    const cell = text.getByText('Two', { exact: true });
+    await cell.click();
+    await align('Center').click();
+    await align('Right').click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => slideText(page)).toContain('textAlign="center"');
+    await expect(cell).toHaveCSS('text-align', 'center');
+    await save(page);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => slideText(page)).toBe(markdown);
+    await cell.click();
+    await expect(align('Left')).toHaveAttribute('aria-pressed', 'true');
+  });
+}
+
+async function focusTab(page: Page) {
+  await openCourse(page, [
+    'First',
+    '::::tabs\n:::tabContent{title="Bay"}\nTwo\n:::\n::::\n\nLast',
+  ]);
+  await goToSlide(page, 2, 2);
+  await richText(page).getByText('Two', { exact: true }).click();
+}
+
+test('Heading works after an alignment', async ({ page }) => {
+  await focusTab(page);
+  await richText(page).getByRole('button', { name: 'Align Center' }).click();
+  await page.getByRole('combobox', { name: 'Block type' }).click();
+  await page.getByRole('option', { name: 'Heading 2', exact: true }).click();
+  await expect(
+    richText(page).getByRole('heading', { name: 'Two' }),
+  ).toBeVisible();
+});
+
+test('alignment leaves the cursor and preceding typing in the tab', async ({
+  page,
+}) => {
+  await focusTab(page);
+  const text = richText(page);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' more');
+  await text.getByRole('button', { name: 'Align Center' }).click();
+  await page.keyboard.type('!');
+  await expect(text).toContainText('Two more!');
+  await page.keyboard.press('ControlOrMeta+z');
+  const line = text.getByText('Two more', { exact: true });
+  await expect(line).toHaveCSS('text-align', 'center');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(
+    text.getByRole('button', { name: 'Align Left' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(line).toBeVisible();
 });

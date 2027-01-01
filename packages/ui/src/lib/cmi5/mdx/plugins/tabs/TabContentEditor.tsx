@@ -1,9 +1,9 @@
+import { useSectionAlignment } from '../shared/useSectionAlignment';
 import { learnerLayout } from '../../../../styles/theme/learner';
 import {
   DirectiveEditorProps,
   readOnly$,
   useCellValues,
-  useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 import { useContext, useMemo, useState } from 'react';
 import { TabsContext } from './TabsContext';
@@ -31,7 +31,7 @@ export const TabContentEditor: React.FC<
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const { tab, idPrefix, alignmentSlot } = useContext(TabsContext);
   const muiTheme = useTheme();
-  const updateMdastNode = useMdastNodeUpdater();
+  const handleAlignmentChange = useSectionAlignment(mdastNode);
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
   const [contentIsVisible, setContentIsVisible] = useState(false);
@@ -67,16 +67,6 @@ export const TabContentEditor: React.FC<
       }
     });
   }, [lexicalNode, parentEditor, tab]);
-
-  const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {
-    updateMdastNode({
-      ...mdastNode,
-      attributes: {
-        ...mdastNode.attributes,
-        textAlign: value === 'left' ? undefined : value,
-      },
-    });
-  };
 
   /**
    * Renders editable tab content

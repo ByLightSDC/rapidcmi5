@@ -25,6 +25,7 @@ import {
 } from 'lexical';
 import * as Mdast from 'mdast';
 
+import { undoIsAlignment } from './useSectionAlignment';
 import styles from './styles.module.css';
 import {
   NESTED_EDITOR_UPDATED_COMMAND,
@@ -599,10 +600,11 @@ export const RC5NestedLexicalEditor = function <
     // slide belongs to the surrounding editor.
     const undoIsOfSlide = () =>
       !ownsBlock &&
-      undoRemovesBlock() &&
-      !realm
-        .getValue(fieldHistory$)
-        .undoStack.some((step) => step.editor === editor);
+      (undoIsAlignment(realm, editor) ||
+        (undoRemovesBlock() &&
+          !realm
+            .getValue(fieldHistory$)
+            .undoStack.some((step) => step.editor === editor)));
 
     return mergeRegister(
       editor.registerUpdateListener(({ dirtyElements, dirtyLeaves, tags }) => {
@@ -672,9 +674,11 @@ export const RC5NestedLexicalEditor = function <
             return false;
           // A field removed while focused writes to its parent during removal.
           // Leave the unchanged field before the slide restores its old nodes.
-          leavingForUndo = true;
-          editor.blur();
-          leavingForUndo = false;
+          if (undoRemovesBlock()) {
+            leavingForUndo = true;
+            editor.blur();
+            leavingForUndo = false;
+          }
           return rootEditor.dispatchCommand(UNDO_COMMAND, undefined);
         },
         COMMAND_PRIORITY_LOW,

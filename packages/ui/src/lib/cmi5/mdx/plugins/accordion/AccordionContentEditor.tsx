@@ -1,8 +1,8 @@
+import { useSectionAlignment } from '../shared/useSectionAlignment';
 import {
   DirectiveEditorProps,
   readOnly$,
   useCellValues,
-  useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 import {
   createContext,
@@ -125,7 +125,7 @@ export const AccordionContentEditor: React.FC<
   const editable = accordion?.editable;
   const title = mdastNode.attributes?.title;
 
-  const updateMdastNode = useMdastNodeUpdater();
+  const handleAlignmentChange = useSectionAlignment(mdastNode);
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
   const rawTextAlign = mdastNode.attributes?.textAlign;
@@ -137,16 +137,6 @@ export const AccordionContentEditor: React.FC<
     textAlign,
     'accordion-content',
   );
-
-  const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {
-    updateMdastNode({
-      ...mdastNode,
-      attributes: {
-        ...mdastNode.attributes,
-        textAlign: value === 'left' ? undefined : value,
-      },
-    });
-  };
 
   return (
     <RowActions.Provider

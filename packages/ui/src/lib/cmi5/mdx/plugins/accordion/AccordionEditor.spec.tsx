@@ -76,6 +76,7 @@ jest.mock('@mdxeditor/editor', () => {
     markdown$: 'markdown',
     rootEditor$: 'root editor',
     useCellValues: () => [mockModes.isPlayback, mockModes.readOnly, []],
+    Cell: jest.fn(),
     useMdastNodeUpdater: () => jest.fn(),
     useRealm: () => mockRealm,
   };

@@ -1,9 +1,9 @@
+import { useSectionAlignment } from '../shared/useSectionAlignment';
 import {
   $isDirectiveNode,
   DirectiveEditorProps,
   readOnly$,
   useCellValues,
-  useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { StepsContext } from './StepsContext';
@@ -30,7 +30,7 @@ export const StepContentEditor: React.FC<
 > = ({ lexicalNode, mdastNode, parentEditor }) => {
   const { step, idPrefix, alignmentSlot } = useContext(StepsContext);
   const muiTheme = useTheme();
-  const updateMdastNode = useMdastNodeUpdater();
+  const handleAlignmentChange = useSectionAlignment(mdastNode);
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
   const [contentIsVisible, setContentIsVisible] = useState(false);
@@ -81,16 +81,6 @@ export const StepContentEditor: React.FC<
   useEffect(() => {
     //REF
   }, [contentIsVisible]);
-
-  const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {
-    updateMdastNode({
-      ...mdastNode,
-      attributes: {
-        ...mdastNode.attributes,
-        textAlign: value === 'left' ? undefined : value,
-      },
-    });
-  };
 
   /**
    * Renders editable tab content
