@@ -5,8 +5,6 @@ import { dialogLayout, ModalDialog } from '@rapid-cmi5/ui';
 const shortcuts = [
   ['New block menu', '/ on a blank line'],
   ['Insert a tip', '/tip + Enter'],
-  ['Heading', '## + Space'],
-  ['List', '- or * + Space'],
   ['Bold or italic', 'Ctrl / ⌘ + B or I'],
   ['Insert link', 'Ctrl / ⌘ + K'],
   ['New line inside callout', 'Shift + Enter'],

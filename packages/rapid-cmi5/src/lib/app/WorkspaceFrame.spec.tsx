@@ -202,6 +202,8 @@ describe('the rail', () => {
       name: 'Writing shortcuts',
     });
     expect(dialog).toHaveTextContent('/ on a blank line');
+    expect(dialog).not.toHaveTextContent('## + Space');
+    expect(dialog).not.toHaveTextContent('- or * + Space');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(shortcut).toHaveFocus());
   });
