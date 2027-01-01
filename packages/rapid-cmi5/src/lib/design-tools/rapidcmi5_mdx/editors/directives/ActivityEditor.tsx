@@ -248,16 +248,30 @@ export const ActivityEditor: React.FC<
   );
 
   const nodeKey = lexicalNode.getKey();
-  // A lab also changes the lesson, which Undo in the slide does not reach.
-  const followsHistory =
-    name !== scenarioDirectiveName && name !== teamDirectiveName;
+  // The lesson holds the lab reference separately from the slide.
+  const syncLab = useCallback(
+    (next: string, previous: string, data: ActivityContent) => {
+      if (next !== scenarioDirectiveName && next !== teamDirectiveName) return;
+      const { uuid, name } = data as ScenarioContent;
+      const scenario = { uuid, name };
+      if (next === scenarioDirectiveName) {
+        dispatch(updateScenario({ scenario }));
+        if (previous === teamDirectiveName)
+          dispatch(updateTeamScenario({ scenario: undefined }));
+      } else {
+        dispatch(updateTeamScenario({ scenario }));
+        if (previous === scenarioDirectiveName)
+          dispatch(updateScenario({ scenario: undefined }));
+      }
+    },
+    [dispatch],
+  );
 
   /**
    * Gives the form the content of the block after Undo, Redo or another change
    * from outside. Otherwise its next save would bring the old content back.
    */
   useEffect(() => {
-    if (!followsHistory) return;
     return parentEditor.registerUpdateListener(
       ({ editorState, prevEditorState, tags }) => {
         const node = $getNodeByKey(nodeKey, editorState);
@@ -294,18 +308,25 @@ export const ActivityEditor: React.FC<
         }
         const content = parseActivityText(text);
         if (!content) return;
+        if ($isDirectiveNode(previous)) {
+          syncLab(
+            node.getMdastNode().name,
+            previous.getMdastNode().name,
+            content,
+          );
+        }
         writtenText.current = text;
         setFromJson(content);
       },
     );
-  }, [field, followsHistory, nodeKey, parentEditor]);
+  }, [field, nodeKey, parentEditor, syncLab]);
 
   /**
    * Saves text that still waits in the form before Undo or Redo runs, so that
    * it is a step of its own. The slide handles these keys in a form field too.
    */
   useEffect(() => {
-    if (!followsHistory || !rootEditor || !field) return;
+    if (!rootEditor || !field) return;
     const saveBefore = (command: LexicalCommand<void>) =>
       rootEditor.registerCommand(
         command,
@@ -331,7 +352,7 @@ export const ActivityEditor: React.FC<
       removeUndo();
       removeRedo();
     };
-  }, [field, followsHistory, rootEditor]);
+  }, [field, rootEditor]);
 
   /**
    * Save callback for all activities
@@ -344,27 +365,14 @@ export const ActivityEditor: React.FC<
       return;
     }
 
-    //update scenario in redux & course data if im a scenario activity
-    // A new block has no uuid until a scenario is chosen, but the lesson still
-    // has to know about it, so that a second one cannot be inserted.
-    const { uuid, name: scenarioName } = data as ScenarioContent;
-    const scenarioRef = { uuid, name: scenarioName };
     const previousName = directiveNameRef.current;
-    let directiveName: ActivityDirectiveNode['name'] | undefined;
-    if (activity === RC5ActivityTypeEnum.scenario) {
-      directiveName = scenarioDirectiveName;
-      dispatch(updateScenario({ scenario: scenarioRef }));
-      if (previousName === teamDirectiveName) {
-        dispatch(updateTeamScenario({ scenario: undefined }));
-      }
-    } else if (activity === RC5ActivityTypeEnum.consoles) {
-      directiveName = teamDirectiveName;
-      debugLog('updateTeamScenario (save activity)', data);
-      dispatch(updateTeamScenario({ scenario: scenarioRef }));
-      if (previousName === scenarioDirectiveName) {
-        dispatch(updateScenario({ scenario: undefined }));
-      }
-    }
+    const directiveName =
+      activity === RC5ActivityTypeEnum.scenario
+        ? scenarioDirectiveName
+        : activity === RC5ActivityTypeEnum.consoles
+          ? teamDirectiveName
+          : undefined;
+    if (directiveName) syncLab(directiveName, previousName, data);
     if (directiveName && directiveName !== previousName) {
       directiveNameRef.current = directiveName;
       // The form reloads when the name changes, so it needs the content just saved.
