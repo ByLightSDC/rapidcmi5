@@ -15,7 +15,7 @@ import {
   readActivity,
   type StoredActivity,
 } from './storedActivity';
-import { isElement, tableParts, tableProblem } from './tableLoss';
+import { isElement, tableParts, tableProblem, type Element } from './tableLoss';
 
 interface Block {
   attributes: string[];
@@ -75,6 +75,16 @@ const textElements = new Set(
     'tr u ul'
   ).split(' '),
 );
+
+/** Whether an element is a formula, as the editor writes it in a table. */
+const isFormula = ({ name, attributes }: Element) =>
+  name === 'code' &&
+  attributes.some(
+    (attribute) =>
+      attribute.type === 'mdxJsxAttribute' &&
+      attribute.name === 'class' &&
+      String(attribute.value).includes('language-math'),
+  );
 
 /** A line with colons that begins or ends no block. */
 const looseColons = /^[ \t>]*:{3,}/m;
@@ -234,6 +244,8 @@ function foreignParts(
       case 'html':
         if ('name' in node && node.name === 'table')
           return 'a new table is written in Markdown. Of one that is there, only the text in the cells changes';
+        if (isElement(node) && isFormula(node))
+          return 'a new formula is written as $$x$$, without HTML';
         return `HTML such as <${'name' in node ? node.name : ''}> is not possible. Use Markdown, and put text such as <name> in backticks`;
       case 'link':
       case 'definition':
