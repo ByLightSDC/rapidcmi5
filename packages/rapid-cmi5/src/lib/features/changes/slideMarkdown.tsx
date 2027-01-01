@@ -16,6 +16,7 @@ import type { ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import type { Plugin } from 'unified';
 import { activityCard } from './ActivityCard';
+import { quietSpaces } from './quietSpaces';
 import type { SlideComparisonProps, SlideVersion } from './SlideComparison';
 import { SlidePicture } from './SlidePicture';
 
@@ -165,6 +166,8 @@ export function slideMarkdown(
   const quizzes = new Map<number, ReactNode>();
   const cards = new Map<number, ReactNode>();
   const blocks = new Map<number, Block>();
+  let quiet = (start: number, end: number) => slide.text.slice(start, end);
+  let quietText: string | undefined;
   let unsupported = false;
   const directives: Plugin<[], Root> = () => (tree, file) => {
     const source = String(file);
@@ -214,6 +217,8 @@ export function slideMarkdown(
       }
       if ('children' in node) node.children.forEach(walk);
     }
+    quiet = quietSpaces(tree, source);
+    quietText = quiet(0, source.length);
     walk(tree);
     for (const node of references) {
       const src = addresses.get(node.identifier);
@@ -323,7 +328,10 @@ export function slideMarkdown(
         const start = node.position?.start.offset;
         const end = node.position?.end.offset;
         sources.push({
-          source: node.position ? String(file).slice(start, end) : slide.text,
+          source:
+            start !== undefined && end !== undefined
+              ? quiet(start, end)
+              : slide.text,
           start,
           end,
         });
@@ -347,5 +355,13 @@ export function slideMarkdown(
       );
     },
   };
-  return { directives, passiveOnly, components, sources, cards };
+  return {
+    directives,
+    passiveOnly,
+    components,
+    sources,
+    cards,
+    /** The slide without spaces that change nothing, once it has been drawn. */
+    getQuietText: () => (unsupported ? undefined : quietText),
+  };
 }

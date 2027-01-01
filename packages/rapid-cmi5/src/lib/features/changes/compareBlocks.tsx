@@ -1,3 +1,5 @@
+import { Box } from '@mui/material';
+import { reviewLayout } from '@rapid-cmi5/ui';
 import {
   Children,
   Fragment,
@@ -8,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { compareText, sharedLines } from './compareText';
+import { compareText, sharedLines, type TextRun } from './compareText';
 
 export const ComparingChoices = createContext(false);
 
@@ -31,7 +33,36 @@ function Mark({
   );
 }
 
+/** A block inside a container that only one side has. */
+function BlockMark({
+  removed,
+  children,
+}: {
+  removed?: boolean;
+  children: ReactNode;
+}) {
+  const different = useContext(ComparingChoices);
+  return (
+    <Box
+      className="changed-block"
+      sx={
+        different
+          ? undefined
+          : removed
+            ? reviewLayout.removed
+            : reviewLayout.added
+      }
+    >
+      <span className="change-label">
+        {different ? 'Different ' : removed ? 'Removed ' : 'Added '}
+      </span>
+      {children}
+    </Box>
+  );
+}
+
 export interface Block {
+  /** The source without spaces and blank lines that change nothing. */
   source: string;
   /** Where the source stands in the slide text, when the parser knows it. */
   range?: [start: number, end: number];
@@ -42,6 +73,9 @@ interface Pair {
   before?: Block;
   after?: Block;
   changed: boolean;
+  moved?: 'up' | 'down';
+  /** The two blocks have their marks in them already. */
+  hasMarks?: boolean;
 }
 type Edit = { left: string; right: string };
 /** What a comparison of the drawn content found but cannot mark. */
@@ -97,6 +131,23 @@ function words(left: string, right: string, notes: Notes): Drawing | undefined {
       edits.push({ left: removed, right: added });
     else if (removed.replaceAll('\r', '') !== added.replaceAll('\r', ''))
       notes.unseen = true;
+    // A space beside added or removed words is not lost or new itself.
+    const isInsertion = !!removed && !removed.trim() && !!added.trim();
+    const isRemoval = !!added && !added.trim() && !!removed.trim();
+    let spaceAfter = '';
+    if (isInsertion || isRemoval) {
+      const space = isInsertion ? removed : added;
+      let part = isInsertion ? added : removed;
+      if (part.startsWith(space)) {
+        part = part.slice(space.length);
+        for (const side of [before, after, inline]) side.push(space);
+      } else if (part.endsWith(space)) {
+        part = part.slice(0, -space.length);
+        spaceAfter = space;
+      } else (isInsertion ? before : after).push(space);
+      removed = isInsertion ? '' : part;
+      added = isInsertion ? part : '';
+    }
     if (!removed && added.trimStart() !== added) {
       const spaces = added.slice(0, added.length - added.trimStart().length);
       after.push(spaces);
@@ -127,6 +178,8 @@ function words(left: string, right: string, notes: Notes): Drawing | undefined {
       if (removed) inline.push(' ');
       inline.push(mark);
     }
+    if (spaceAfter)
+      for (const side of [before, after, inline]) side.push(spaceAfter);
     if (x < a.length) {
       before.push(a[x]);
       after.push(b[y]);
@@ -144,11 +197,16 @@ interface ChildProps {
   node?: { tagName: string };
 }
 
-function compareList(
+const textBlocks = ['li', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+
+/** Compares the items of a list, or the blocks inside a container. */
+function compareItems(
   a: ReactNode[],
   b: ReactNode[],
   notes: Notes,
 ): Drawing[] | undefined {
+  if ([...a, ...b].some((node) => typeof node === 'string' && node.trim()))
+    return;
   const items = (nodes: ReactNode[]) =>
     nodes.filter(isValidElement).map((content) => ({
       content,
@@ -162,12 +220,17 @@ function compareList(
       drawings.push(item);
     } else {
       const item = (before ?? after)?.content;
-      if (!isValidElement<ChildProps>(item) || item.type !== 'li') return;
-      const marked = cloneElement(
-        item,
-        {},
-        <Mark removed={!!before}>{item.props.children}</Mark>,
-      );
+      if (!isValidElement<ChildProps>(item)) return;
+      const marked =
+        typeof item.type === 'string' && textBlocks.includes(item.type) ? (
+          cloneElement(
+            item,
+            {},
+            <Mark removed={!!before}>{item.props.children}</Mark>,
+          )
+        ) : (
+          <BlockMark removed={!!before}>{item}</BlockMark>
+        );
       drawings.push({
         before: before && marked,
         after: after && marked,
@@ -177,6 +240,24 @@ function compareList(
     }
   }
   return drawings;
+}
+
+function codeWithMarks(runs: readonly TextRun[], side: 'left' | 'right') {
+  return (
+    <pre>
+      <code>
+        {runs.map((run, i) => {
+          const line = run[side];
+          if (!line || !run.lines) return line;
+          return (
+            <Mark key={i} removed={side === 'left'}>
+              {line}
+            </Mark>
+          );
+        })}
+      </code>
+    </pre>
+  );
 }
 
 // Different structures need two intact blocks so that a removed cell cannot move under another heading.
@@ -193,12 +274,9 @@ function compareContent(
     (typeof right === 'string' || typeof right === 'number')
   )
     return words(String(left), String(right), notes);
-  if (
-    !isValidElement<ChildProps>(left) ||
-    !isValidElement<ChildProps>(right) ||
-    left.type === 'pre'
-  )
+  if (!isValidElement<ChildProps>(left) || !isValidElement<ChildProps>(right))
     return;
+  if (left.type === 'pre' && codeText(left) === undefined) return;
   if (isCard(left) && isCard(right)) {
     if (left.props.children === right.props.children)
       return { before: left, after: right, inline: right, edits: [] };
@@ -221,8 +299,12 @@ function compareContent(
       (!quiz && typeof left.type !== 'string' && left.type !== Fragment))
   )
     return;
-  const list = !quiz && (left.type === 'ol' || left.type === 'ul');
-  const drawings: Drawing[] | undefined = list ? compareList(a, b, notes) : [];
+  const list =
+    !quiz &&
+    (left.type === 'ol' ||
+      left.type === 'ul' ||
+      (containers && a.length !== b.length));
+  const drawings: Drawing[] | undefined = list ? compareItems(a, b, notes) : [];
   if (!drawings) return;
   if (!list) {
     if (a.length !== b.length) return;
@@ -372,41 +454,49 @@ function withoutMarkers(before: Block, after: Block): [Block, Block] {
   return [strip(before), strip(after)];
 }
 
+/** Which of the two sides has words that the other one does not have. */
+const sidesOf = (edits: Edit[]) => ({
+  lost: edits.some(({ left }) => left.trim()),
+  gained: edits.some(({ right }) => right.trim()),
+});
+
 function draw(pair: Pair, detailed: boolean) {
-  const { before, after, changed } = pair;
-  if (!changed || !before || !after)
-    return { ...pair, text: undefined, unseen: false };
+  const { before, after, changed, moved } = pair;
+  if (!changed || !before || !after) {
+    const isWhole = changed && !moved;
+    return {
+      ...pair,
+      text: undefined,
+      unseen: false,
+      lost: isWhole && !!before,
+      gained: isWhole && !!after,
+    };
+  }
   const [left, right] = withoutMarkers(before, after);
   const same = hidesTheSame(left, right);
-  const whole = { ...pair, text: undefined, unseen: !same };
+  const whole = {
+    ...pair,
+    text: undefined,
+    unseen: !same,
+    lost: true,
+    gained: true,
+  };
   if (!detailed) return whole;
   const a = codeText(before.content),
     b = codeText(after.content);
   const diff = a && b && compareText(a, b);
   if (diff && diff.lines) {
-    const code = (side: 'left' | 'right') => (
-      <pre>
-        <code>
-          {diff.runs.map((run, i) => {
-            const line = run[side];
-            if (!line || !run.lines) return line;
-            return (
-              <Mark key={i} removed={side === 'left'}>
-                {line}
-              </Mark>
-            );
-          })}
-        </code>
-      </pre>
-    );
     const fence = (block: Block, text: string) =>
       block.source.replaceAll('\r\n', '\n').split(text).join('');
     return {
       ...pair,
       text: undefined,
+      hasMarks: true,
       unseen: fence(before, a) !== fence(after, b),
-      before: { ...before, content: code('left') },
-      after: { ...after, content: code('right') },
+      lost: diff.runs.some((run) => run.lines && run.left),
+      gained: diff.runs.some((run) => run.lines && run.right),
+      before: { ...before, content: codeWithMarks(diff.runs, 'left') },
+      after: { ...after, content: codeWithMarks(diff.runs, 'right') },
     };
   }
   const quiz = !!before.quiz && !!after.quiz;
@@ -421,9 +511,11 @@ function draw(pair: Pair, detailed: boolean) {
   )
     return { ...whole, unseen: whole.unseen || notes.unseen };
   // The same structure and words mean that the change is in something the preview omits.
-  if (!text.edits.length) return { ...whole, unseen: true };
+  if (!text.edits.length)
+    return { ...whole, unseen: true, lost: false, gained: false };
   return {
     ...pair,
+    ...sidesOf(text.edits),
     text,
     unseen: notes.unseen || !(same || marksExplain(left, right, text.edits)),
   };
@@ -455,12 +547,14 @@ function closest(
   candidates: Block[],
   from: number,
   extra: number,
+  moves: Moves,
 ) {
   if (extra > 8 || !isParagraph(item)) return from;
   let best = from,
     score = 0;
-  for (let n = from; n <= from + extra; n++) {
-    if (!isParagraph(candidates[n])) continue;
+  for (let n = from, last = from + extra; n <= last; n++) {
+    if (moves.has(n)) last++;
+    if (moves.has(n) || !isParagraph(candidates[n])) continue;
     // These words come without the spaces between them.
     const match = similarity(item, candidates[n], detailedWords / 4);
     if (match >= 0.5 && match > score) {
@@ -474,24 +568,74 @@ function closest(
 // Bound the total work across a slide, even when each word comparison is small.
 const detailedBlocks = 100;
 
-function pairBlocks(a: Block[], b: Block[]) {
+type Moves = Map<number, Pair['moved']>;
+
+/** The places of the texts that a side has only once. */
+function placesOf(texts: string[]) {
+  const counts = countOf(texts);
+  return new Map(
+    texts.flatMap((text, i) => (counts.get(text) === 1 ? [[text, i]] : [])),
+  );
+}
+
+/** Blocks that both sides have once, but not in the same order as the others. */
+function findMoves(a: string[], b: string[], anchors: [number, number][]) {
+  const left: Moves = new Map(),
+    right: Moves = new Map();
+  const inPlace = new Set(anchors.map(([x]) => x));
+  const places = placesOf(b);
+  for (const [text, x] of placesOf(a)) {
+    const y = places.get(text);
+    if (y === undefined || inPlace.has(x)) continue;
+    const passed = anchors.filter(([i, j]) => i < x && j > y).length;
+    const moved = passed ? 'up' : 'down';
+    left.set(x, moved);
+    right.set(y, moved);
+  }
+  return [left, right];
+}
+
+function pairBlocks(a: Block[], b: Block[], canMove = false) {
   const keys = (blocks: Block[]) =>
     blocks.map((block) => block.source.replaceAll('\r\n', '\n'));
-  const anchors = sharedLines(keys(a), keys(b));
+  const keysA = keys(a),
+    keysB = keys(b);
+  const anchors = sharedLines(keysA, keysB);
+  const [movesA, movesB] =
+    canMove && anchors
+      ? findMoves(keysA, keysB, anchors)
+      : [new Map(), new Map()];
   const detailed =
     Math.max(a.length, b.length) - (anchors?.length ?? 0) <= detailedBlocks;
   const pairs: Pair[] = [];
   let i = 0,
     j = 0;
   for (const [x, y] of [...(anchors ?? []), [a.length, b.length]]) {
+    const takeLeft = () =>
+      pairs.push({ moved: movesA.get(i), before: a[i++], changed: true });
+    const takeRight = () =>
+      pairs.push({ moved: movesB.get(j), after: b[j++], changed: true });
+    const rest = (moves: Moves, from: number, to: number) => {
+      let count = 0;
+      for (let n = from; n < to; n++) if (!moves.has(n)) count++;
+      return count;
+    };
     while (i < x || j < y) {
-      const extra = detailed ? y - j - (x - i) : 0;
+      if (i < x && movesA.has(i)) {
+        takeLeft();
+        continue;
+      }
+      if (j < y && movesB.has(j)) {
+        takeRight();
+        continue;
+      }
+      const extra = detailed ? rest(movesB, j, y) - rest(movesA, i, x) : 0;
       if (i < x && j < y && extra > 0) {
-        const at = closest(a[i], b, j, extra);
-        while (j < at) pairs.push({ after: b[j++], changed: true });
+        const at = closest(a[i], b, j, extra, movesB);
+        while (j < at) takeRight();
       } else if (i < x && j < y && extra < 0) {
-        const at = closest(b[j], a, i, -extra);
-        while (i < at) pairs.push({ before: a[i++], changed: true });
+        const at = closest(b[j], a, i, -extra, movesA);
+        while (i < at) takeLeft();
       }
       pairs.push({
         before: i < x ? a[i++] : undefined,
@@ -507,12 +651,13 @@ function pairBlocks(a: Block[], b: Block[]) {
 
 /** Pairs rendered blocks for display only. This does not participate in deciding what to save. */
 export function compareBlocks(a: Block[], b: Block[]) {
-  const pairs = pairBlocks(a, b);
+  const pairs = pairBlocks(a, b, true);
   const keep = new Set<number>();
   let count = 0;
-  pairs.forEach(({ changed }, index) => {
+  pairs.forEach(({ changed, moved, before }, index) => {
     if (!changed) return;
-    count++;
+    // A moved block has a row at each of its places.
+    if (!moved || before) count++;
     for (let n = index - 2; n <= index + 2; n++) keep.add(n);
   });
   const rows = pairs.map((pair, index) => ({
