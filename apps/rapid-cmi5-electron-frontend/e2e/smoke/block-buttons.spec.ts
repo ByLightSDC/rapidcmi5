@@ -429,6 +429,15 @@ for (const [name, markdown] of [
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect.poll(() => slideText(page)).toContain('textAlign="center"');
     await expect(cell).toHaveCSS('text-align', 'center');
+    for (const shortcut of ['', 'ControlOrMeta+y', 'ControlOrMeta+Shift+z']) {
+      if (shortcut) await page.keyboard.press(shortcut);
+      else
+        await page.getByRole('button', { name: 'Redo', exact: true }).click();
+      await expect(cell).toHaveCSS('text-align', 'right');
+      await expect.poll(() => slideText(page)).toContain('textAlign="right"');
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(cell).toHaveCSS('text-align', 'center');
+    }
     await save(page);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect.poll(() => slideText(page)).toBe(markdown);
