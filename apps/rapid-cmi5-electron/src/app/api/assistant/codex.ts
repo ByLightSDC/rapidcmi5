@@ -74,7 +74,11 @@ const configOf = async (program: Program) => ({
     ),
     [CHAT_SERVER]: {
       enabled_tools: chatTools,
-      tools: { rc5_update_current_slide: { approval_mode: 'approve' } },
+      tools: {
+        rc5_update_current_slide: { approval_mode: 'approve' },
+        rc5_propose_outline: { approval_mode: 'approve' },
+        rc5_write_slide: { approval_mode: 'approve' },
+      },
     },
   },
 });

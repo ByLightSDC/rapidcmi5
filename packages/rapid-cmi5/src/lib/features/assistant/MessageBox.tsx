@@ -19,7 +19,8 @@ interface MessageBoxProps {
   onStop: () => void;
   isWorking: boolean;
   /** What a message is about. */
-  context: 'This slide' | 'Selected text' | 'This course';
+  context: string;
+  placeholder?: string;
   assistants: AssistantInfo[];
   assistant: AssistantInfo | undefined;
   onChoose: (id: AssistantId) => void;
@@ -39,6 +40,7 @@ export const MessageBox = forwardRef<HTMLTextAreaElement, MessageBoxProps>(
       onStop,
       isWorking,
       context,
+      placeholder,
       assistants,
       assistant,
       onChoose,
@@ -55,7 +57,7 @@ export const MessageBox = forwardRef<HTMLTextAreaElement, MessageBoxProps>(
           maxRows={chatLayout.inputRows}
           inputRef={ref}
           inputProps={{ 'aria-label': 'Message' }}
-          placeholder="Ask or describe a change"
+          placeholder={placeholder ?? 'Ask or describe a change'}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {

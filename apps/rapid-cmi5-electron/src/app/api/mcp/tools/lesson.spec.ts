@@ -4,11 +4,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { createLessonDraft as CreateLessonDraft } from '@rapid-cmi5/cmi5-build-common';
 import { build } from 'esbuild';
 import { chatTools } from '../../assistant/chatTools';
-import { instructions } from '../../assistant/instructions';
 
 type Bundle = typeof import('./lesson') & {
   createLessonDraft: typeof CreateLessonDraft;
-  lessonInstructions: string;
+  instructions: string;
 };
 let bundle: Bundle;
 
@@ -19,7 +18,8 @@ beforeAll(async () => {
     stdin: {
       contents: `
         export * from './lesson';
-        export { createLessonDraft, lessonInstructions } from '@rapid-cmi5/cmi5-build-common';
+        export { instructions } from '../../assistant/instructions';
+        export { createLessonDraft } from '@rapid-cmi5/cmi5-build-common';
       `,
       resolveDir: __dirname,
     },
@@ -105,11 +105,13 @@ describe('the lesson tools', () => {
 
   test('leave the instructions of the chat short', () => {
     // A token of these texts is about four letters.
-    const tokens = (instructions + bundle.lessonInstructions).length / 4;
+    const tokens = bundle.instructions.length / 4;
     expect(tokens).toBeLessThanOrEqual(1000);
   });
 
-  test('are not offered in the chat yet', () => {
-    expect(chatTools).not.toContain('rc5_write_slide');
+  test('are offered in the chat', () => {
+    expect(chatTools).toEqual(
+      expect.arrayContaining(['rc5_propose_outline', 'rc5_write_slide']),
+    );
   });
 });

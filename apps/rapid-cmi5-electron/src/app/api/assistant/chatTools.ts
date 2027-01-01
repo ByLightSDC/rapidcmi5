@@ -10,6 +10,8 @@ export const chatTools: readonly ToolName[] = [
   'rc5_read_current_slide',
   'rc5_update_current_slide',
   'rc5_get_directive_format',
+  'rc5_propose_outline',
+  'rc5_write_slide',
 ];
 
 /** What the author reads while the assistant uses a tool. A suggestion has an event of its own. */

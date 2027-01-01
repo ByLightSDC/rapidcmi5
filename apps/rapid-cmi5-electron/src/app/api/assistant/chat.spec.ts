@@ -410,8 +410,14 @@ onLinux('the chat', () => {
             'rc5_read_current_slide',
             'rc5_update_current_slide',
             'rc5_get_directive_format',
+            'rc5_propose_outline',
+            'rc5_write_slide',
           ],
-          tools: { rc5_update_current_slide: { approval_mode: 'approve' } },
+          tools: {
+            rc5_update_current_slide: { approval_mode: 'approve' },
+            rc5_propose_outline: { approval_mode: 'approve' },
+            rc5_write_slide: { approval_mode: 'approve' },
+          },
         },
       },
     });
@@ -438,9 +444,11 @@ onLinux('the chat', () => {
     expect(after('--allowedTools').split(',').sort()).toEqual([
       'mcp__rapidcmi5__rc5_get_directive_format',
       'mcp__rapidcmi5__rc5_get_outline',
+      'mcp__rapidcmi5__rc5_propose_outline',
       'mcp__rapidcmi5__rc5_read_current_slide',
       'mcp__rapidcmi5__rc5_read_slide',
       'mcp__rapidcmi5__rc5_update_current_slide',
+      'mcp__rapidcmi5__rc5_write_slide',
     ]);
     // The password is only in the environment of Claude, which no other user can read.
     expect(shown.hasKept).toEqual(['RAPIDCMI5_TOOLS_TOKEN']);

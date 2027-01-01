@@ -3,7 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   LessonOutlineSchema,
   type DraftAnswer,
-  type LessonDraftSession,
+  type LessonOutline,
 } from '@rapid-cmi5/cmi5-build-common';
 import { z } from 'zod/v4';
 
@@ -15,7 +15,11 @@ const resultOf = ({ text, isError }: DraftAnswer): CallToolResult => ({
 /** The tools with which an assistant writes a lesson. They fill the draft and change nothing in the course. */
 export function registerLessonTools(
   server: McpServer,
-  draft: LessonDraftSession,
+  draft: {
+    propose: (outline: LessonOutline) => DraftAnswer | Promise<DraftAnswer>;
+    write: (number: number, text: string) => Promise<DraftAnswer>;
+    findLabs?: (words: string) => Promise<DraftAnswer>;
+  },
 ): void {
   const { findLabs } = draft;
   server.registerTool(
@@ -29,7 +33,7 @@ export function registerLessonTools(
         : LessonOutlineSchema.omit({ lab: true }).shape,
       annotations: { destructiveHint: false },
     },
-    async (outline) => resultOf(draft.propose(outline)),
+    async (outline) => resultOf(await draft.propose(outline)),
   );
   server.registerTool(
     'rc5_write_slide',
