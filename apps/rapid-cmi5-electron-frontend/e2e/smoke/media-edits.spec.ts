@@ -1,4 +1,4 @@
-import { chooseInsert, chooseMoreTool } from '../screens';
+import { lessonPreview, chooseInsert, chooseMoreTool } from '../screens';
 import { expect, Page, test } from './support/test';
 import { createFirstCourse } from './support/project';
 
@@ -174,4 +174,39 @@ test('an inline picture keeps the text column and uses the gutter once', async (
   const bay = await page.getByAltText('Bay').boundingBox();
   const shore = await page.getByAltText('Shore').boundingBox();
   expect(bay?.width).toBe(shore?.width);
+});
+test('a label on a linked picture opens independently by mouse and keyboard', async ({
+  page,
+}) => {
+  await openSlide(
+    page,
+    '<a href="https://example.com/">' +
+      photo +
+      '</a>\n\n:::imageLabel{imageId="photo" x="120" y="100" title="Lake"}\nWater\n:::',
+  );
+  await button(page, 'Preview').click();
+  await button(page, 'Keep reviewing').click();
+  const preview = lessonPreview(page);
+  const link = preview
+    .getByRole('link')
+    .filter({ has: page.getByAltText('Lake') });
+  await expect(link).toBeVisible();
+  await page.context().route('https://example.com/**', (route) =>
+    route.fulfill({ body: 'Lake' }),
+  );
+  const popped: Page[] = [];
+  page.on('popup', (p) => popped.push(p));
+  const label = preview.getByRole('button', { name: 'Show label content' });
+  await label.click();
+  await expect(preview.getByText('Water', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await label.press('Enter');
+  await expect(preview.getByText('Water', { exact: true })).toBeVisible();
+  expect(popped).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await Promise.all([page.waitForEvent('popup'), link.press('Enter')]);
+  await Promise.all([
+    page.waitForEvent('popup'),
+    link.click({ position: { x: 30, y: 90 } }),
+  ]);
 });

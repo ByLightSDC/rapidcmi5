@@ -67,7 +67,6 @@ export * from './plugins/image-label/methods';
 export * from './plugins/image-label/vars';
 export * from './plugins/image-text/constants';
 export * from './plugins/image-text/ImageTextDirectiveDescriptor';
-export * from './plugins/image-text/vars';
 export * from './plugins/math';
 export * from './plugins/math/LexicalMathVisitor';
 export * from './plugins/math/MathDescriptor';

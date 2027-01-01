@@ -280,6 +280,7 @@ export const ImageLabelEditor: React.FC<
                 ? 'Hide label content'
                 : 'Show label content',
               onClick: (event) => {
+                event.preventDefault();
                 event.stopPropagation();
                 handleToggle(event);
               },
