@@ -40,11 +40,11 @@ describe('DiffSourceWrapper', () => {
     const content = screen.getByText('Slide content');
     expect(content).toBeVisible();
 
-    mockError = { error: 'Invalid Markdown', source: '<' };
+    mockError = { error: 'Error parsing markdown: Odd sign', source: '<' };
     rerender(<DiffSourceWrapper>{editor}</DiffSourceWrapper>);
     const details = screen.getByText('Details').closest('details');
     expect(details).not.toHaveAttribute('open');
-    expect(details).toHaveTextContent('Invalid Markdown');
+    expect(details).toHaveTextContent('Error parsing markdown: Odd sign.');
     expect(content).toBeInTheDocument();
     expect(content).not.toBeVisible();
 
@@ -62,6 +62,7 @@ describe('DiffSourceWrapper', () => {
       'The slide "Tides" cannot be edited in rich text.',
     );
     expect(notice).toHaveTextContent('Use Edit Markdown');
+    expect(screen.getByText('Unknown content.')).toBeVisible();
   });
 
   it('names the slide whose last changes cannot be saved, and keeps it in view', () => {

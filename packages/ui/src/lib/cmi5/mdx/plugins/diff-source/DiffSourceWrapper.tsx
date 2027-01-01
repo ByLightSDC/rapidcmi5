@@ -11,6 +11,10 @@ import { editError$, openedSlides$, slideTitle$ } from '../write-check/vars';
 import { DiffViewer } from './DiffViewer';
 import { SourceEditor } from './SourceEditor';
 
+/** The parser explains a fault in its own terms. The other reasons are written for authors. */
+const parserReason =
+  /^(?:Error parsing markdown|Parsing of the following markdown structure failed):/;
+
 export const DiffSourceWrapper: React.FC<{
   children: React.ReactNode;
 }> = ({ children }) => {
@@ -43,10 +47,14 @@ export const DiffSourceWrapper: React.FC<{
             kept as it is.
           </p>
           <p>Use Edit Markdown to fix the text, then choose Back to editor.</p>
-          <details>
-            <summary>Details</summary>
-            {error.error}
-          </details>
+          {parserReason.test(error.error) ? (
+            <details>
+              <summary>Details</summary>
+              <p>{error.error}.</p>
+            </details>
+          ) : (
+            <p>{error.error}.</p>
+          )}
         </Alert>
       ) : null}
       {editError !== null && !isEditReplaced ? (
