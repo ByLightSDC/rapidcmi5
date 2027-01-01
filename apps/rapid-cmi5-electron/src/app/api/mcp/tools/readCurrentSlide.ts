@@ -27,6 +27,9 @@ const readResult = z.object({
       course: z.string(),
       lesson: z.string(),
       slide: z.string(),
+      place: z
+        .string()
+        .describe('The place of the slide, as in the outline of the course.'),
     })
     .describe('Where the slide is, by the names that the author sees.'),
   lastSuggestion: z
@@ -39,11 +42,8 @@ const readResult = z.object({
 
 type ReadCurrentSlideReply = RendererReply & z.infer<typeof readResult>;
 
-export function registerReadCurrentSlide(
-  server: McpServer,
-  ctx: McpContext,
-): void {
-  server.registerTool(
+export function registerReadCurrentSlide(server: McpServer, ctx: McpContext) {
+  return server.registerTool(
     'rc5_read_current_slide',
     {
       title: 'Read current slide',

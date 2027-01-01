@@ -51,6 +51,8 @@ import {
   watchStart,
   type StartOptions,
 } from './app/api/claude/cli';
+import { createChat } from './app/api/assistant/chat';
+import { endAssistants } from './app/api/assistant/programs';
 import { startCodexSession } from './app/api/codex/cli';
 import { createProjectsFolder } from './app/api/codex/projectsFolder';
 import { createToolService, type ToolAccess } from './app/api/mcp/toolService';
@@ -138,24 +140,15 @@ detail; don't surface them to the user.
     - **Create:** design, construct, plan, produce, compose
   Avoid vague verbs like "know", "understand" (the level, fine; the
   verb, no), or "learn" — they aren't observable behaviors.
-- Slide content is markdown. Available custom directives:
-    - **Activities** (need JSON-fenced bodies): \`quiz\`, \`ctf\`,
-      \`scenario\`, \`codeRunner\`, \`download\`, \`consoles\`.
-    - **Call-outs** (markdown bodies): \`admonition\` (12 types — tip,
-      warning, danger, note, info, example, question, quote, success,
-      failure, abstract, bug).
-    - **Layouts** (markdown bodies): \`gridContainer\` (side-by-side),
-      \`accordion\` (collapsible), \`steps\` (sequential), \`tabs\`
-      (alternative views), \`statements\` (visual statement list),
-      \`quotes\` (attributed quotes), \`layout\` (flex container).
-  **Activity directive bodies (quiz / ctf / scenario / codeRunner /
-  download / consoles) MUST be a fenced JSON code block matching the
-  directive's content schema — never bare YAML or plain text.**
-  Before composing any directive, call
-  \`rc5_get_directive_format(name)\` to fetch the exact schema and a
-  worked example. Reach for layouts to break up long text slides:
-  \`accordion\` for FAQ / optional depth, \`steps\` for procedures,
-  \`tabs\` for alternatives, \`gridContainer\` for compare/contrast.
+- Slide content is markdown with a few blocks: quizzes, labs, boxes,
+  steps, tabs, accordions and grids. Call \`rc5_get_directive_format\`
+  once before you add one. It says on one page how to write each.
+  Nothing else can be added to a slide, such as HTML or a picture. What
+  the author already has there in another form stays in that form, or
+  goes. Only the text inside it can change.
+  Reach for a block to break up a long text: \`accordion\` for optional
+  depth, \`steps\` for procedures, \`tabs\` for alternatives,
+  \`gridContainer\` for compare/contrast.
 - Keep slides focused. One concept per slide; varied formats
   (explanation, example, check-for-understanding) across a lesson.
 - For courses targeting compliance-driven training (military, gov,
@@ -1027,6 +1020,29 @@ handleOwned('codex:stop', (e, sessionId: string) => {
   else cancelStarts(e.sender);
 });
 
+// AI chat Handlers
+const chat = createChat(() => ({
+  tools: {
+    rootDir: getLocalFsBase(),
+    getMainWindow: () => App.mainWindow ?? null,
+  },
+  folder: path.join(app.getPath('userData'), 'assistant'),
+  adapters: __dirname,
+}));
+handleOwned('assistant:list', () => chat.list());
+handleOwned('assistant:start', (e, assistant: unknown) =>
+  chat.start(e.sender, assistant),
+);
+handleOwned('assistant:send', (_e, conversation: unknown, message: unknown) =>
+  chat.send(conversation, message),
+);
+handleOwned('assistant:stop', (_e, conversation: unknown) =>
+  chat.stop(conversation),
+);
+handleOwned('assistant:end', (_e, conversation: unknown) =>
+  chat.end(conversation),
+);
+
 // Terminal Handlers (direct OS shell)
 handleOwned('terminal:start', (e, { cols, rows }: PanelSize = {}) => {
   return startPtySession(e.sender, 'terminal', {
@@ -1058,8 +1074,12 @@ const closeProject = () => fsHandler?.closeProject();
 app.on('window-all-closed', closeProject);
 app.on('will-quit', closeProject);
 app.on('will-quit', endPrograms);
+app.on('will-quit', endAssistants);
 
-app.on('web-contents-created', (_e, wc) => endSessionsWithPage(wc));
+app.on('web-contents-created', (_e, wc) => {
+  endSessionsWithPage(wc);
+  chat.endWithPage(wc);
+});
 
 export default class Main {
   /**

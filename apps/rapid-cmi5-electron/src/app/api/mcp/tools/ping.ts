@@ -3,8 +3,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpContext } from '../context';
 import { SERVER_VERSION } from '../main';
 
-export function registerPing(server: McpServer, ctx: McpContext): void {
-  server.registerTool(
+export function registerPing(server: McpServer, ctx: McpContext) {
+  return server.registerTool(
     'rc5_ping',
     {
       title: 'Ping',

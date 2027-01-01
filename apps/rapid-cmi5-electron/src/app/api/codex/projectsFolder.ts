@@ -13,6 +13,7 @@ const WAIT_MS = 15_000;
  */
 const EARLIER_NOTES = [
   '6d0356cc9ed30c5c1466fccdb10e90cfb71f4396531a168dd1f55ce00d95194b',
+  '22c1636c0949f9f6c813bfea6c6973aed7a175f4c28f3016edbad3ebc7a19f24',
 ];
 
 async function writeNotes(folder: string, notes: string): Promise<void> {

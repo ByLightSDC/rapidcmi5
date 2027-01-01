@@ -10,6 +10,7 @@ jest.mock('./environments/environment', () => ({ environment: {} }));
 jest.mock('@rapid-cmi5/cmi5-build-common', () => ({}));
 jest.mock('isomorphic-git/http/web', () => ({}));
 jest.mock('./app/api/cmi5Builder/build', () => ({ cmi5Builder: jest.fn() }));
+jest.mock('./app/api/assistant/chat', () => ({ createChat: jest.fn() }));
 jest.mock('./app/api/mcp/toolService', () => ({}));
 jest.mock('./app/api/userSettings/sso', () => ({}));
 jest.mock('./app/api/userSettings/recentProjects', () => ({}));

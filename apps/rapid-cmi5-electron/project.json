@@ -13,6 +13,7 @@
         "outputPath": "dist/apps/rapid-cmi5-electron",
         "main": "apps/rapid-cmi5-electron/src/startup.ts",
         "tsConfig": "apps/rapid-cmi5-electron/tsconfig.app.json",
+        "webpackConfig": "apps/rapid-cmi5-electron/webpack.config.js",
         "assets": [
           "apps/rapid-cmi5-electron/src/assets",
           {

@@ -135,7 +135,7 @@ function existingChildBinDirs(parentDir: string): string[] {
  * The environment that a panel starts a program with. It holds a password only
  * when the app gives an assistant its tools, and always the one of this run.
  */
-function buildPtyEnv(
+export function buildPtyEnv(
   assistantEnv: Record<string, string> = {},
 ): NodeJS.ProcessEnv {
   const home = os.homedir();
@@ -182,7 +182,7 @@ function buildPtyEnv(
   return { ...env, ...assistantEnv };
 }
 
-function defaultShell(): string {
+export function defaultShell(): string {
   if (process.platform === 'win32') {
     return process.env.COMSPEC ?? 'cmd.exe';
   }
@@ -191,7 +191,7 @@ function defaultShell(): string {
   );
 }
 
-function quoteForPosixShell(value: string): string {
+export function quoteForPosixShell(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 

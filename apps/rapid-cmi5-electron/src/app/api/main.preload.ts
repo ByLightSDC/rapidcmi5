@@ -1,4 +1,6 @@
 import type {
+  AssistantApi,
+  AssistantEvent,
   GitAccount,
   GitUserConfig,
   SSOConfig,
@@ -388,6 +390,22 @@ export const codexApi = {
 };
 
 contextBridge.exposeInMainWorld('codexApi', codexApi);
+
+export const assistantApi: AssistantApi = {
+  list: () => invokeOwned('assistant:list'),
+  start: (assistant) => invokeOwned('assistant:start', assistant),
+  send: (conversation, message) =>
+    invokeOwned('assistant:send', conversation, message),
+  stop: (conversation) => invokeOwned('assistant:stop', conversation),
+  end: (conversation) => invokeOwned('assistant:end', conversation),
+  onEvent: (handler) => {
+    const listener = (_e: unknown, event: AssistantEvent) => handler(event);
+    ipcRenderer.on('assistant:event', listener);
+    return () => ipcRenderer.removeListener('assistant:event', listener);
+  },
+};
+
+contextBridge.exposeInMainWorld('assistantApi', assistantApi);
 
 export const terminalApi = {
   start: (opts: PanelSize = {}): Promise<{ sessionId: string }> =>

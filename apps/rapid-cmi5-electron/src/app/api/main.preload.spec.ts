@@ -27,7 +27,12 @@ interface Events {
   send(channel: string, data: unknown): void;
 }
 const events = () => mockPage['electronEvents'] as Events;
-const tasks = ['slide:readCurrent', 'slide:suggest'];
+const tasks = [
+  'slide:readCurrent',
+  'slide:suggest',
+  'slide:read',
+  'course:outline',
+];
 
 beforeAll(async () => {
   await import('./main.preload');

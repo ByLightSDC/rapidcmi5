@@ -10,8 +10,8 @@ import {
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpContext } from '../context';
 
-export function registerGetCourse(server: McpServer, ctx: McpContext): void {
-  server.registerTool(
+export function registerGetCourse(server: McpServer, ctx: McpContext) {
+  return server.registerTool(
     'rc5_get_course',
     {
       title: 'Get course',

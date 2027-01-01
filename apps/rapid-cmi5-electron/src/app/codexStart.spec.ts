@@ -46,6 +46,7 @@ jest.mock('timers/promises', () => ({
 jest.mock('../environments/environment', () => ({
   environment: { production: false, version: '0.0.0' },
 }));
+jest.mock('./api/assistant/chat', () => ({ createChat: jest.fn() }));
 jest.mock('./api/mcp/toolService', () => ({
   createToolService: () => ({
     access: async () => ({ tools: 'unavailable', problem: 'No tools.' }),
