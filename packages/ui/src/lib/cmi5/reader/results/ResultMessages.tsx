@@ -58,6 +58,29 @@ function ActivityMessage({ message }: { message: string }) {
   );
 }
 
+function showsQuizResult(key: string) {
+  return Array.from(document.querySelectorAll('[data-result-actions]')).some(
+    (actions) => {
+      const card = actions.parentElement;
+      if (
+        !card ||
+        card.closest('[data-result-key]')?.getAttribute('data-result-key') !==
+          key
+      )
+        return false;
+      const box = card.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        box.top < window.innerHeight &&
+        box.bottom > 0 &&
+        box.left < window.innerWidth &&
+        box.right > 0
+      );
+    },
+  );
+}
+
 /** Shows the grade of each attempt until the learner goes on. */
 export function ResultMessages({ activeTab }: { activeTab: number }) {
   const nextToast = useSelector(nextProgressToastSel);
@@ -103,6 +126,11 @@ export function ResultMessages({ activeTab }: { activeTab: number }) {
       severity,
       autoHideDuration = 5000,
     } = nextToast.toast;
+    if (showsQuizResult(activityKey)) {
+      result.current = undefined;
+      dispatch(removeProgressToast(nextToast.id));
+      return;
+    }
     result.current = {
       key: `activity-result-${nextToast.id}`,
       activityKey,

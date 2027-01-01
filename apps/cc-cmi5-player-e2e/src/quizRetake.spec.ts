@@ -235,9 +235,7 @@ test('the latest quiz result replaces an earlier warning', async ({
 }) => {
   await openLesson(lesson);
   await submit(page, 'Garda');
-  await expect(
-    page.getByRole('alert').filter({ hasText: /Not passed yet/ }),
-  ).toBeVisible();
+  await expect(page.getByText('Not passed yet', { exact: true })).toBeVisible();
   await button(page, 'Try again').click();
   await expect(
     page.getByRole('alert').filter({ hasText: /Not passed yet/ }),
@@ -245,7 +243,8 @@ test('the latest quiz result replaces an earlier warning', async ({
   await submit(page, 'Como');
   await expect(
     page.getByRole('alert').filter({ hasText: /Quiz passed/i }),
-  ).toBeVisible({ timeout: 2000 });
+  ).toHaveCount(0);
+  await expect(page.getByText('Passed', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('alert').filter({ hasText: /Not passed yet/ }),
   ).toHaveCount(0);
@@ -263,22 +262,9 @@ test('the quiz result leaves its buttons uncovered on a short screen', async ({
   await openLesson(lesson);
   await submit(page, 'Garda');
   const notice = page.getByRole('alert').filter({ hasText: /Not passed yet/ });
-  await expect(notice).toBeVisible();
-  const retry = button(page, 'Try again');
-  await retry.scrollIntoViewIfNeeded();
-  await expect
-    .poll(
-      async () => {
-        const message = await notice.boundingBox();
-        const row = await retry.boundingBox();
-        if (!message || !row) return false;
-        return (
-          message.y + message.height <= row.y || message.y >= row.y + row.height
-        );
-      },
-      { timeout: 1000 },
-    )
-    .toBe(true);
+  await expect(page.getByText('Your score: 0%')).toBeInViewport();
+  await expect(notice).toHaveCount(0);
+  await button(page, 'Try again').click({ trial: true });
   await button(page, 'Review Answers').click();
   await expect(notice).toHaveCount(0, { timeout: 1000 });
 });
@@ -290,11 +276,25 @@ test('starting a second activity keeps the first quiz result visible', async ({
   const other = lesson.text
     .replace('"lakes"', '"second"')
     .replace('"Lakes"', '"Rivers"');
-  await openLesson({ ...lesson, text: [lesson.text, other].join('\n\n') });
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/lrs/activities/state*', async (route) => {
+    if (route.request().postData()?.includes('Garda')) await pending;
+    await route.fallback();
+  });
+  await openLesson({
+    ...lesson,
+    text: [lesson.text, 'More.\n\n'.repeat(40), other].join('\n\n'),
+  });
   const quizzes = page.getByTestId('activity-quiz');
   const first = quizzes.first();
   await first.getByPlaceholder('Your Answer...').fill('Garda');
   await first.getByRole('button', { name: 'Submit' }).click();
+  await expect(first.getByText('Your score: 0%')).toBeVisible();
+  await quizzes.last().scrollIntoViewIfNeeded();
+  release();
   const notice = page.getByRole('alert').filter({ hasText: /Not passed yet/ });
   await expect(notice).toBeVisible();
   await quizzes

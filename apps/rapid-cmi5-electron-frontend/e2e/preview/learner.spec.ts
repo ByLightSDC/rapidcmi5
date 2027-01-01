@@ -59,14 +59,15 @@ test('Preview shows the grades and the lesson result and keeps nothing', async (
   };
 
   await answer('False');
-  await expectAtBottomRight(page, /Not passed yet\s*Lakes - you scored 0%/);
+  await expect(main.getByText('Your score: 0%')).toBeVisible();
+  await expect(message(page, 'Not passed yet')).toBeHidden();
   await main.getByRole('button', { name: /try again/i }).click();
   await expect(message(page, 'Not passed yet')).toBeHidden();
 
   await answer('True');
   const result = page.getByRole('dialog', { name: 'Lesson passed' });
   await expect(result.getByTestId('unit-result-grade')).toHaveText('100%');
-  await expect(message(page, 'Quiz passed')).toBeVisible();
+  await expect(message(page, 'Quiz passed')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(result).toBeHidden();
   await expect(preview).toBeVisible();
@@ -75,7 +76,8 @@ test('Preview shows the grades and the lesson result and keeps nothing', async (
   await previewButton(page).click();
   await answer('True');
   // A new visit starts empty, so the first slide has to be read again.
-  await expect(message(page, 'Quiz passed')).toBeVisible();
+  await expect(main.getByText('Your score: 100%')).toBeVisible();
+  await expect(message(page, 'Quiz passed')).toBeHidden();
   await expect(result).toBeHidden();
   await preview.getByRole('button', { name: 'Previous Slide' }).click();
   await expect(message(page, 'Quiz passed')).toBeHidden();
