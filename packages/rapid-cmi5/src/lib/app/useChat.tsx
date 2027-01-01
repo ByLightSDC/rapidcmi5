@@ -150,7 +150,7 @@ export function useChat({
   );
   const frame: Pick<WorkspaceFrameProps, 'chat' | 'suggestionBar'> = {
     suggestionBar: reviewing ? (
-      <LessonBar lesson={writing} />
+      <LessonBar lesson={writing} working={isWorking} />
     ) : (
       isSlideShown &&
       !ai.open && (

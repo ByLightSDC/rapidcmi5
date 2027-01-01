@@ -344,6 +344,24 @@ export function AssistantChat({
             })}
           />
         ))}
+        {lesson?.problem && (
+          <Box role="alert" sx={chatLayout.notice}>
+            {lesson.problem}
+          </Box>
+        )}
+        {lesson?.applied && !plan && (
+          <Box data-settled sx={chatLayout.suggestion}>
+            <span>{lesson.applied.auName}</span>
+            <span>Applied</span>
+            <Button
+              size="small"
+              disabled={lesson.busy || isWorking}
+              onClick={lesson.undo}
+            >
+              Undo
+            </Button>
+          </Box>
+        )}
         {lesson?.draft && plan && (
           <>
             <Box component="details" sx={chatLayout.hint}>
@@ -360,15 +378,26 @@ export function AssistantChat({
               </Box>
             )}
             {count > 0 && (
-              <ButtonBase sx={chatLayout.suggestion} onClick={onShowLesson}>
+              <Box sx={chatLayout.suggestion}>
                 <span>
                   {plan.title}
                   {isWorking
                     ? ', ' + count + (count === 1 ? ' slide' : ' slides')
                     : ''}
                 </span>
-                <span>Show</span>
-              </ButtonBase>
+                {!isWorking && (
+                  <Button
+                    size="small"
+                    disabled={lesson.busy}
+                    onClick={lesson.close}
+                  >
+                    Decline
+                  </Button>
+                )}
+                <Button size="small" onClick={onShowLesson}>
+                  Show
+                </Button>
+              </Box>
             )}
             {lesson.omitted.map(
               (index) =>

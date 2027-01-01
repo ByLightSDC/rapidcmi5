@@ -451,6 +451,20 @@ export const courseBuilderSlice = createSlice({
     endFileChange: (state, action: PayloadAction<string[]>) => {
       state.endedFileChanges.push(...action.payload);
     },
+    appendLesson: (
+      state,
+      { payload }: PayloadAction<{ blockIndex: number; lesson: CourseAU }>,
+    ) => {
+      const { blockIndex, lesson } = payload;
+      const aus = state.courseData.blocks[blockIndex].aus;
+      aus.push(lesson);
+      for (const slide of lesson.slides)
+        addSlideOperation(slide.filepath, state);
+      state.newLessons = [...(state.newLessons ?? []), lesson.dirPath];
+      state.lessonOrderMark = (state.lessonOrderMark ?? 0) + 1;
+      state.dirtyReason = 'created lesson';
+      state.dirtyDisplay += 1;
+    },
     addNewLesson: (state, action: PayloadAction<string>) => {
       state.newLessons = [...(state.newLessons ?? []), action.payload];
     },
@@ -769,6 +783,7 @@ export const courseBuilderSlice = createSlice({
     removeCourseAu: (
       state,
       action: PayloadAction<{
+        undoAddition?: boolean;
         blockIndex: number;
         lessonIndex: number;
       }>,
@@ -780,6 +795,12 @@ export const courseBuilderSlice = createSlice({
         1,
       );
       if (!removedAu) return;
+      if (action.payload.undoAddition) {
+        if (!state.newLessons?.includes(removedAu.dirPath))
+          state.courseOperations[removedAu.dirPath] = Operation.Delete;
+        state.dirtyDisplay += 1;
+        state.dirtyReason = 'undid lesson';
+      }
       state.lessonOrderMark = (state.lessonOrderMark ?? 0) + 1;
       dropFolderOperations(state, removedAu.dirPath);
       // A save can move another lesson into this folder.
@@ -1143,6 +1164,7 @@ export function getReindexedPosition(
 // Export actions to dispatch from components
 export const {
   openCourse,
+  appendLesson,
   addNewLesson,
   clearNewLessons,
   closeCourse,

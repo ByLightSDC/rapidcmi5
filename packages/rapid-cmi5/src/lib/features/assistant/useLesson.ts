@@ -1,3 +1,4 @@
+import { useApplyLesson } from './useApplyLesson';
 import { useContext, useRef, useState } from 'react';
 import {
   createLessonDraft,
@@ -68,7 +69,38 @@ export function useLesson() {
   );
   const [plan, setPlan] = useState<LessonOutline>();
   const [draft, setDraft] = useState<LessonDraft>();
+  const actions = useApplyLesson();
   const writing = useRef(false);
+  const previous = useRef<{ draft: LessonDraft; omitted: number[] }>();
+  const close = () => {
+    session.close();
+    writing.current = false;
+    setDraft(undefined);
+    setPlan(undefined);
+    show(undefined);
+    omit([]);
+    actions.setProblem('');
+  };
+  const apply = () =>
+    draft &&
+    actions.apply(draft, kept, () => {
+      previous.current = { draft, omitted };
+      close();
+    });
+  const undo = () =>
+    actions.undo(() => {
+      const last = previous.current;
+      if (!last) return;
+      const { draft, omitted } = last;
+      session.propose(draft.outline);
+      const restored = session.current();
+      if (restored) restored.slides = draft.slides.slice();
+      writing.current = true;
+      setPlan(draft.outline);
+      setDraft(draft);
+      omit(omitted);
+      previous.current = undefined;
+    });
   const [omitted, omit] = useState<number[]>([]);
   const [selected, show] = useState<number>();
   const finished =
@@ -123,6 +155,10 @@ export function useLesson() {
     return result;
   };
   return {
+    ...actions,
+    apply,
+    undo,
+    close,
     plan,
     setPlan,
     approve,

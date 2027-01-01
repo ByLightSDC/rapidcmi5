@@ -77,7 +77,13 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
   );
 }
 
-export function LessonBar({ lesson }: { lesson: Lesson }) {
+export function LessonBar({
+  lesson,
+  working,
+}: {
+  lesson: Lesson;
+  working: boolean;
+}) {
   const { selected, show, finished, omitted, toggle } = lesson;
   if (selected === undefined) return null;
   const position = finished.indexOf(selected);
@@ -112,6 +118,20 @@ export function LessonBar({ lesson }: { lesson: Lesson }) {
         <Button size="small" onClick={() => toggle(selected)}>
           {omitted.includes(selected) ? 'Keep' : 'Leave out'}
         </Button>
+        {!working && (
+          <Button
+            variant="contained"
+            size="small"
+            disabled={lesson.busy || !lesson.kept.length}
+            onClick={lesson.apply}
+          >
+            {omitted.length
+              ? 'Apply ' +
+                lesson.kept.length +
+                (lesson.kept.length === 1 ? ' slide' : ' slides')
+              : 'Apply all'}
+          </Button>
+        )}
         <ToolButton
           compact
           Icon={X}
