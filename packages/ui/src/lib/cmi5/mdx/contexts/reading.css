@@ -93,7 +93,17 @@
   > div
   > [data-lexical-editor]
   > h1:first-of-type
-  + p:not(:has(img, video, audio, [data-lexical-decorator])) {
+  + p:not(:has(img, video, audio, [data-lexical-decorator])),
+.mdxeditor-root-contenteditable
+  > div
+  > [data-lexical-editor]
+  > h1:first-of-type
+  + [data-lexical-decorator]
+  > .anim-directive-wrapper
+  > div
+  > div
+  > [data-rc-block-field]
+  > p:first-child:not(:has(img, video, audio, [data-lexical-decorator])) {
   color: var(--rc-lead-ink);
   font-size: var(--rc-lead-size);
   line-height: var(--rc-lead-leading);
