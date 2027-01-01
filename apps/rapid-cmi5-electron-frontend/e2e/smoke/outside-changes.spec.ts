@@ -4,7 +4,7 @@ import {
   openProject,
   readProjectFile,
 } from './support/project';
-import { saveCourse, showTool } from '../screens';
+import { expandFileFolder, saveCourse, showTool } from '../screens';
 
 const slide = 'first/introduction/slide-1.md';
 
@@ -80,4 +80,33 @@ test('a save asks before it replaces text from another program', async ({
   expect(await readProjectFile(page, slide)).toBe(
     'From elsewhere and here again',
   );
+});
+
+test('a slide keeps its file in Project Files, and says when the file is missing', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await showTool(page, 'files');
+  const tree = page.getByRole('tree');
+  for (const folder of ['first', 'introduction'])
+    await expandFileFolder(tree.getByText(folder, { exact: true }));
+  await tree
+    .getByText('slide-1.md', { exact: true })
+    .click({ button: 'right' });
+  await page.getByRole('menu').getByTestId('DeleteIcon').click();
+  await page.getByRole('menu').getByTestId('CheckIcon').click();
+  await expect(
+    page.getByText('"slide-1.md" belongs to a course', { exact: false }),
+  ).toBeVisible();
+  expect(await readProjectFile(page, slide)).not.toBeNull();
+
+  await changeOutside(page, slide, null);
+  await openProject(page);
+  await expect(
+    page.getByText(`The file "${slide}" of this slide is missing.`),
+  ).toBeVisible();
+  await expect(editor(page)).toBeHidden();
+  await changeOutside(page, slide, 'Back again');
+  await openProject(page);
+  await expect(editor(page)).toHaveText('Back again');
 });

@@ -17,6 +17,7 @@ import courseBuilder, {
   addASlide,
   changeViewMode,
   isDisplayDirty,
+  missingSlidePath,
   lastSaveFailed,
   saveSlideContent,
   updateAuAndSlideIndex,
@@ -27,7 +28,10 @@ import repoManager, {
   setCurrentRepo,
 } from '../store/repoManagerReducer';
 import type { RootState } from '../store/store';
-import { SaveCanceledError } from '../../services/course/authorError';
+import {
+  AuthorError,
+  SaveCanceledError,
+} from '../../services/course/authorError';
 import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { GitOperations } from '../../services/git/gitOperations';
 import { GitFS } from '../../services/storage/fileSystem';
@@ -226,28 +230,33 @@ it('asks nothing when only the line endings changed', async () => {
   expect(file(first)).toBe('one\nthree');
 });
 
-it('knows its own text after a slide and its lesson got new names', async () => {
-  const node = {
-    id: 0,
-    name: '',
-    block: 0,
-    lesson: 0,
-    slide: 0,
-    children: [],
-    parent: null,
-  };
+const lessonNode = {
+  id: 0,
+  name: '',
+  block: 0,
+  lesson: 0,
+  slide: 0,
+  children: [],
+  parent: null,
+};
+const renameLesson = (name: string) =>
   act(() => {
-    actions.changeLessonName('Start', {
-      ...node,
+    actions.changeLessonName(name, {
+      ...lessonNode,
       type: LessonTreeNodeType.Lesson,
     });
   });
+const renameSlide = (name: string) =>
   act(() => {
-    actions.changeSlideName('Hello', {
-      ...node,
+    actions.changeSlideName(name, {
+      ...lessonNode,
       type: LessonTreeNodeType.Slide,
     });
   });
+
+it('knows its own text after a slide and its lesson got new names', async () => {
+  renameLesson('Start');
+  renameSlide('Hello');
   await save();
   const moved = 'course/start/hello.md';
   expect(slides()[0].filepath).toBe(moved);
@@ -285,4 +294,123 @@ it('asks before the rename of a course writes the slides', async () => {
   expect(await end()).toBeInstanceOf(SaveCanceledError);
   expect(file(first)).toBe('theirs');
   expect(slides()[0].content).toBe('mine');
+});
+
+describe('a slide whose file is missing', () => {
+  beforeEach(async () => {
+    volume.unlinkSync(disk + first);
+    await act(() => project.handleLoadCourse('course'));
+    act(() => {
+      store.dispatch(updateAuAndSlideIndex([0, 0]));
+    });
+  });
+
+  it('is told from an empty slide', async () => {
+    expect(missingSlidePath(state())).toBe(first);
+    type('', 1);
+    await save();
+    await act(() => project.handleLoadCourse('course'));
+    act(() => {
+      store.dispatch(updateAuAndSlideIndex([0, 1]));
+    });
+    expect(slides()[1].content).toBe('');
+    expect(missingSlidePath(state())).toBeUndefined();
+  });
+
+  it('gets no empty file from a save, also with a new title and lesson name', async () => {
+    renameSlide('Hello');
+    renameLesson('Start');
+    type('two more', 1);
+    expect(await save()).not.toBeInstanceOf(Error);
+
+    expect(volume.readdirSync(`${disk}course/start`)).toEqual(['second.md']);
+    expect(file('course/start/second.md')).toBe('two more');
+    expect(slides()[0]).toMatchObject({
+      slideTitle: 'Hello',
+      filepath: 'course/start/slide-1.md',
+    });
+    act(() => {
+      store.dispatch(updateAuAndSlideIndex([0, 0]));
+    });
+    expect(missingSlidePath(state())).toBe('course/start/slide-1.md');
+  });
+
+  it('shows its text once the file is back', async () => {
+    renameSlide('Hello');
+    changeOutside(first, 'back');
+    await save();
+    expect(file(first)).toBe('back');
+    await act(() => project.handleLoadCourse('course'));
+    expect(slides()[0].content).toBe('back');
+  });
+});
+
+describe('Project Files', () => {
+  const files = () =>
+    Object.keys(volume.toJSON(disk)).filter((path) => !path.includes('/.'));
+  const attempt = (work: () => Promise<unknown>) => start(work)();
+
+  beforeEach(async () => {
+    await createNewCourseInFs({
+      r: repo,
+      fsInstance: fs,
+      courseTitle: 'Other',
+      coursePath: 'other',
+      courseAu: 'intro',
+      courseDescription: 'Other',
+      courseId: 'https://example.com/other',
+    });
+    await fs.createFile(repo, 'course/intro/Assets/logo.svg', '<svg/>');
+    await fs.createFile(repo, 'course/intro/notes.md', 'notes');
+  });
+
+  it.each([
+    ['a slide', first, false],
+    ['a lesson', 'course/intro', true],
+    ['a slide of a closed course', 'other/intro/slide-1.md', false],
+  ])('keeps %s that the course names', async (_name, path, isFolder) => {
+    const before = files();
+    const message = `"${path.split('/').pop()}" belongs to a course, so rename or delete it in the Course outline.`;
+    for (const work of [
+      () => project.handleRenameFile(path, 'new', isFolder),
+      () => project.handleDeleteFile(path, isFolder),
+    ])
+      expect(await attempt(work)).toEqual(new AuthorError(message));
+    expect(files()).toEqual(before);
+  });
+
+  it('keeps the slide when its course file cannot be read', async () => {
+    const read = fs.fs.promises.readFile;
+    jest
+      .spyOn(fs.fs.promises, 'readFile')
+      .mockImplementation(async (...args: unknown[]) => {
+        if (args[0] === disk + 'course/RC5.yaml')
+          throw new Error('Disk unavailable');
+        return Reflect.apply(read, fs.fs.promises, args);
+      });
+    expect(await attempt(() => project.handleDeleteFile(first, false))).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('RC5.yaml') }),
+    );
+    expect(files()).toContain(disk + first);
+  });
+
+  it('protects slide names that differ only in case', async () => {
+    const path = 'course/RC5.yaml';
+    changeOutside(path, file(path).replace('slide-1.md', 'Slide-1.md'));
+    expect(
+      await attempt(() => project.handleDeleteFile(first, false)),
+    ).toBeInstanceOf(AuthorError);
+    expect(files()).toContain(disk + first);
+  });
+
+  it('renames and deletes other files of a lesson', async () => {
+    await attempt(() =>
+      project.handleRenameFile('course/intro/Assets', 'Media', true),
+    );
+    await attempt(() =>
+      project.handleDeleteFile('course/intro/notes.md', false),
+    );
+    expect(files()).toContain(`${disk}course/intro/Media/logo.svg`);
+    expect(files()).not.toContain(`${disk}course/intro/notes.md`);
+  });
 });

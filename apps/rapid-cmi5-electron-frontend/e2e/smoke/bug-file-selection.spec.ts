@@ -84,8 +84,36 @@ async function openFile(page: Page, withSecondCourse = false) {
   return { slide, tree };
 }
 
-async function editFile(page: Page, withSecondCourse = false) {
-  const { slide, tree } = await openFile(page, withSecondCourse);
+/** Opens a file that no course names, which Project Files may move. */
+async function openNotes(page: Page) {
+  await createProject(page, 'Maps');
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle('workshop');
+    const course = await project.getDirectoryHandle('maps');
+    const folder = await course.getDirectoryHandle('extra', { create: true });
+    const file = await folder.getFileHandle('notes.md', { create: true });
+    const writer = await file.createWritable();
+    await writer.write('# Slide notes');
+    await writer.close();
+  });
+  await page.reload();
+  await openRecent(page, 'workshop');
+  await showTool(page, 'files');
+  const tree = page.getByRole('tree');
+  await expandFileFolder(tree.getByText('maps', { exact: true }));
+  await expandFileFolder(tree.getByText('extra', { exact: true }));
+  const slide = tree.getByText('notes.md', { exact: true });
+  await slide.click();
+  return { slide, tree };
+}
+
+async function editFile(
+  page: Page,
+  withSecondCourse = false,
+  open = () => openFile(page, withSecondCourse),
+) {
+  const { slide, tree } = await open();
   const line = page.locator('.monaco-editor .view-lines .view-line').first();
   await expect(line).toContainText('Slide');
   const save = page.getByRole('button', { name: 'Save', exact: true });
@@ -492,6 +520,7 @@ const button = (page: Page, name: string) =>
 const question = (page: Page) =>
   page.getByRole('dialog').filter({ hasText: 'Save your changes?' });
 const slidePath = 'maps/introduction/slide-1.md';
+const notesPath = 'maps/extra/notes.md';
 
 async function readFile(page: Page, path: string) {
   return page.evaluate(async (path) => {
@@ -510,19 +539,19 @@ async function readFile(page: Page, path: string) {
   }, path);
 }
 
-async function refuseWrite(page: Page) {
-  await page.evaluate(() => {
+async function refuseWrite(page: Page, path = slidePath) {
+  await page.evaluate((name) => {
     const proto = FileSystemFileHandle.prototype;
     const create = proto.createWritable;
     proto.createWritable = async function (options) {
-      if (this.name === 'slide-1.md') {
+      if (this.name === name) {
         proto.createWritable = create;
         document.documentElement.dataset.refused = 'true';
         throw new DOMException('Cannot write file', 'NotAllowedError');
       }
       return create.call(this, options);
     };
-  });
+  }, path.split('/').pop());
 }
 
 const exits = [
@@ -581,7 +610,7 @@ async function leave(page: Page, exit: (typeof exits)[number]) {
   }
   if (exit.startsWith('rename') || exit.startsWith('delete')) {
     const file = exit.endsWith('file');
-    await (file ? slide : folder).click({ button: 'right' });
+    await item(file ? 'notes.md' : 'extra').click({ button: 'right' });
     if (exit.startsWith('delete')) {
       await menu.getByTestId('DeleteIcon').click();
       return menu.getByTestId('CheckIcon').click();
@@ -599,8 +628,14 @@ for (const exit of exits) {
     test(`${exit} continues after choosing ${choice} for the open file`, async ({
       page,
     }) => {
-      const { line, save } = await editFile(page);
-      const original = await readFile(page, slidePath);
+      const moves = exit.startsWith('rename') || exit.startsWith('delete');
+      const openPath = moves ? notesPath : slidePath;
+      const { line, save } = await editFile(
+        page,
+        false,
+        moves ? () => openNotes(page) : undefined,
+      );
+      const original = await readFile(page, openPath);
       const dialog = question(page);
       const choose = (name: string) =>
         dialog.getByRole('button', { name, exact: true }).click();
@@ -610,13 +645,13 @@ for (const exit of exits) {
         await choose('Cancel');
         await expect(line).toHaveText(draft);
         await expect(save).toBeEnabled();
-        await refuseWrite(page);
+        await refuseWrite(page, openPath);
         await leave(page, exit);
         await choose('Save');
         await expect(dialog.getByRole('alert')).toContainText(
           /write|denied|folder|access|permission/i,
         );
-        expect(await readFile(page, slidePath)).toBe(original);
+        expect(await readFile(page, openPath)).toBe(original);
         await expect(page.locator('.view-lines')).toHaveText(draft);
       }
       await choose(choice);
@@ -624,10 +659,10 @@ for (const exit of exits) {
       const text = choice === 'Save' ? draft : original;
       const path =
         exit === 'rename file'
-          ? 'maps/introduction/moved.md'
+          ? 'maps/extra/moved.md'
           : exit === 'rename folder'
-            ? 'maps/moved/slide-1.md'
-            : slidePath;
+            ? 'maps/moved/notes.md'
+            : openPath;
       await expect
         .poll(() => readFile(page, path))
         .toBe(exit.startsWith('delete') ? null : text);

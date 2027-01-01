@@ -111,6 +111,7 @@ import {
   computeCourseFromJsonFs,
   createCourseInFs,
   findAllCourses,
+  findLostSlides,
   findPathOutsideCourse,
   flattenSlides,
   pathsInUse,
@@ -156,7 +157,7 @@ let fileSaveCount = 0;
 
 /** What a read of a course found, with its data or why it cannot be shown. */
 type CourseRead =
-  | { status: 'read'; courseData: CourseData }
+  | { status: 'read'; courseData: CourseData; missingSlides: string[] }
   | ClosedCourse
   | { status: 'removed'; unsafeMessage: string };
 
@@ -280,7 +281,13 @@ export const useCourseOperations = (
         return { status: 'unreadSlide', message, unsafeMessage };
       }
       // A course without a block or a slide can be read, and has nothing to edit.
-      if (courseData?.blocks) return { status: 'read', courseData };
+      if (courseData?.blocks) {
+        const missingSlides = await findLostSlides(courseData, {
+          r,
+          fsInstance,
+        });
+        return { status: 'read', courseData, missingSlides };
+      }
       const isThere = await statIfExists(
         fsInstance.fs,
         join(getRepoPath(r), metaPath),
@@ -515,7 +522,7 @@ export const useCourseOperations = (
               return course;
             }
 
-            const { courseData } = course;
+            const { courseData, missingSlides } = course;
             const current = store.getState().courseBuilder.courseData;
             if (isDiscard && !hasNoNewEdit(before, current)) {
               return { status: 'refused', reason: editsBeforeDiscardMessage };
@@ -552,6 +559,7 @@ export const useCourseOperations = (
                 openCourse({
                   courseData,
                   source: { repoPath: getRepoPath(r), basePath: coursePath },
+                  missingSlides,
                 }),
               );
               dispatch(setIsLessonMounted(false));
@@ -990,6 +998,10 @@ export const useCourseOperations = (
       courseId,
       courseAu: firstAuName,
     });
+    // An imported course can name a slide that the package does not have.
+    const missingSlides =
+      course.courseData &&
+      (await findLostSlides(course.courseData, { r, fsInstance }));
 
     chooseCourse();
     // The files are the ones that were just written, so nothing has to read them
@@ -1011,6 +1023,7 @@ export const useCourseOperations = (
         openCourse({
           courseData: course.courseData,
           source: { repoPath: getRepoPath(r), basePath: course.basePath },
+          missingSlides: missingSlides ?? [],
         }),
       );
       dispatch(setIsLessonMounted(false));
@@ -1134,7 +1147,8 @@ export const useCourseOperations = (
         const opened = { basePath, courseData: course.courseData };
         openedCourse.current = opened;
         dispatch(selectCourse(opened));
-        dispatch(reopenCourse({ courseData: course.courseData, source }));
+        const { courseData, missingSlides } = course;
+        dispatch(reopenCourse({ courseData, source, missingSlides }));
         return isInEditor && openSlidePath(store.getState()) !== slide
           ? slideGoneMessage
           : null;

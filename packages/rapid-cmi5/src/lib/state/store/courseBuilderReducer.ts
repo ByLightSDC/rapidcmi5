@@ -25,6 +25,7 @@ import {
   PendingMove,
   SaveProgress,
   SaveStep,
+  SlideFiles,
   slideText,
 } from '../../services/course/saveProgress';
 
@@ -94,7 +95,7 @@ export type CourseBuilderState = {
   savedSlides?: Record<string, string>;
   // The text of each slide file as the app last read or wrote it. A save compares
   // it with the file, so that it never writes over text from another program.
-  slideFiles?: Record<string, string>;
+  slideFiles?: SlideFiles;
   // A move by a failed save that may or may not have happened
   pendingMove?: PendingMove;
   // Whether the last save was refused as a whole, so the text is only in this tab
@@ -316,9 +317,12 @@ export const courseBuilderSlice = createSlice({
       action: PayloadAction<{
         courseData: CourseData;
         source: CourseSource | null;
+        /** The slides that are empty because they have no file. */
+        missingSlides?: string[];
       }>,
     ) => {
-      replaceCourse(state, action.payload.courseData, action.payload.source);
+      const { courseData, source, missingSlides } = action.payload;
+      replaceCourse(state, courseData, source, missingSlides);
     },
     /**
      * Empties the editor while the files of the selected course cannot be shown.
@@ -340,9 +344,13 @@ export const courseBuilderSlice = createSlice({
      */
     reopenCourse: (
       state,
-      action: PayloadAction<{ courseData: CourseData; source: CourseSource }>,
+      action: PayloadAction<{
+        courseData: CourseData;
+        source: CourseSource;
+        missingSlides?: string[];
+      }>,
     ) => {
-      const { courseData, source } = action.payload;
+      const { courseData, source, missingSlides } = action.payload;
       const isOpen =
         state.courseSource?.repoPath === source.repoPath &&
         state.courseSource.basePath === source.basePath;
@@ -370,7 +378,7 @@ export const courseBuilderSlice = createSlice({
         0,
       );
       const [auIndex, slideIndex] = places[blockIndex] ?? [0, 0];
-      replaceCourse(state, courseData, source);
+      replaceCourse(state, courseData, source, missingSlides);
       state.currentBlockIndex = blockIndex;
       state.currentAuIndex = Math.max(auIndex, 0);
       state.currentSlideIndex = slideIndex;
@@ -956,6 +964,7 @@ function replaceCourse(
   state: CourseBuilderState,
   courseData: CourseData,
   source: CourseSource | null,
+  missingSlides: string[] = [],
 ) {
   state.courseData = courseData;
   state.courseSource = source;
@@ -974,7 +983,10 @@ function replaceCourse(
   state.slideFiles = Object.fromEntries(
     courseData.blocks.flatMap(({ aus }) =>
       aus.flatMap(({ slides }) =>
-        slides.map((slide) => [slide.filepath, slideText(slide)]),
+        slides.map((slide) => [
+          slide.filepath,
+          missingSlides.includes(slide.filepath) ? null : slideText(slide),
+        ]),
       ),
     ),
   );
@@ -1255,6 +1267,15 @@ export const openSlide = ({
     courseBuilder;
   return courseData?.blocks?.[currentBlockIndex]?.aus?.[currentAuIndex]
     ?.slides?.[currentSlideIndex];
+};
+/** The path of the open slide when it is empty because its file is missing. */
+export const missingSlidePath = (state: RootState) => {
+  const slide = openSlide(state);
+  return slide &&
+    !slideText(slide) &&
+    state.courseBuilder.slideFiles?.[slide.filepath] === null
+    ? slide.filepath
+    : undefined;
 };
 export const openSlideMark = (state: RootState) =>
   state.courseBuilder.openSlideMark;

@@ -25,6 +25,7 @@ import {
   courseNameInUseMessage,
   courseNameMissingMessage,
   courseTitleMissingMessage,
+  namedByCourseMessage,
   nameInProjectMessage,
   outsideCourseMessage,
   projectNotListedMessage,
@@ -56,6 +57,7 @@ import {
   PendingMove,
   SaveProgress,
   SaveStep,
+  SlideFiles,
   slideText,
 } from './saveProgress';
 import {
@@ -639,6 +641,8 @@ interface SaveRun {
   saveNames?: SaveNames;
   /** A move that is made, and that left something of the old files. */
   leftover?: Leftover;
+  /** What the app knew of the slide files when this save began. */
+  slideFiles?: SlideFiles;
   /** What the course file holds when the folder of the course is moved back. */
   oldCourseText?: string;
 }
@@ -816,8 +820,9 @@ async function settlePendingMove(run: SaveRun) {
 async function moveAndRecord(run: SaveRun, move: Move) {
   const { editor, repo, fsInstance, progress } = run;
   const { from, to } = move;
-  const slides = flattenSlides(editor.courseData).filter((slide) =>
-    isInside(from, slide.filepath),
+  const known = knownFiles(run);
+  const slides = flattenSlides(editor.courseData).filter(
+    (slide) => isInside(from, slide.filepath) && !isWithoutFile(slide, known),
   );
   // The next save writes these slides again from the text in the editor.
   const rewrite = (lostSlides: SlideType[]) =>
@@ -919,9 +924,11 @@ export async function updateSlidePaths(
 
     const currentPath = slide.filepath;
 
-    // An unchanged shared file in an older course has no single title.
+    // An unchanged shared file in an older course has no single title. A file
+    // that is missing may come back under the name that it had.
     if (
       currentPath !== expectedPath &&
+      !isWithoutFile(slide, knownFiles(run)) &&
       !flattenSlides(run.editor.courseData).some(
         (other) => other !== slide && other.filepath === currentPath,
       )
@@ -1064,8 +1071,7 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
   earlierMatchedSlides?: Record<string, string>;
   /** A move by an earlier failed attempt, which may or may not have happened. */
   pendingMove?: PendingMove;
-  /** The text of each slide file as the app last read or wrote it. */
-  slideFiles?: Record<string, string>;
+  slideFiles?: SlideFiles;
 }
 
 /**
@@ -1121,14 +1127,14 @@ export const computeCourseFromJsonFs = async (
   }
 };
 
-/** Finds the slides that have no file, which a save must write in any case. */
-const missingSlides = async (
-  { courseData }: Course,
+/** Finds which of these slides have no file. */
+const pathsWithoutFile = async (
+  slides: SlideType[],
   repoPath: string,
   fsInstance: GitFS,
-): Promise<SaveStep[]> => {
-  const steps: SaveStep[] = [];
-  for (const { filepath } of courseData ? flattenSlides(courseData) : []) {
+): Promise<string[]> => {
+  const paths: string[] = [];
+  for (const { filepath } of slides) {
     // A file that cannot be checked could hold the work of the author.
     const isMissing = await statIfExists(
       fsInstance.fs,
@@ -1137,9 +1143,76 @@ const missingSlides = async (
       (stat) => !stat,
       () => false,
     );
-    if (isMissing) steps.push({ type: 'write', path: filepath });
+    if (isMissing) paths.push(filepath);
   }
-  return steps;
+  return paths;
+};
+
+/** Finds the slides that have no file, which a save must write in any case. */
+const missingSlides = async (
+  { courseData }: Course,
+  repoPath: string,
+  fsInstance: GitFS,
+): Promise<SaveStep[]> =>
+  (
+    await pathsWithoutFile(
+      courseData ? flattenSlides(courseData) : [],
+      repoPath,
+      fsInstance,
+    )
+  ).map((path) => ({ type: 'write', path }));
+
+/**
+ * Finds the slides that look empty only because their file is missing. An old
+ * course file can still hold the text of such a slide, which is shown then.
+ */
+export const findLostSlides = (
+  courseData: CourseData,
+  { r, fsInstance }: FsContextOptions,
+) =>
+  pathsWithoutFile(
+    flattenSlides(courseData).filter(
+      (slide) => typeof slide.filepath === 'string' && !slideText(slide),
+    ),
+    getRepoPath(r),
+    fsInstance,
+  );
+
+/** Whether a slide is empty because its file is missing. No save writes it. */
+const isWithoutFile = (slide: SlideType, files: SlideFiles) =>
+  files[slide.filepath] === null && !slideText(slide);
+
+/**
+ * Refuses a change of a file or folder in Project Files when the file of a
+ * course names it, or something in it. The slide would look empty after that.
+ */
+export const assertNoCourseNames = async (
+  options: FsContextOptions,
+  path: string,
+) => {
+  const target = foldName(normalize(path));
+  const courses = await readCourseFiles({
+    ...options,
+    mustBeComplete: true,
+  }).catch(() => {
+    throw new AuthorError(
+      'Could not check the course files. Check access to the project and try again.',
+    );
+  });
+  for (const { basePath, rc5Meta } of courses) {
+    const folder = foldName(basePath);
+    if (target === folder || !isInside(folder, target)) continue;
+    if (!rc5Meta)
+      throw new AuthorError(
+        `Could not read "${join(basePath, RC5_FILENAME)}". Check the course file and try again.`,
+      );
+    if (
+      [...pathsInUse(rc5Meta)].some((named) =>
+        isInside(target, foldName(named)),
+      )
+    )
+      throw new AuthorError(namedByCourseMessage(basename(path)));
+  }
 };
 
 interface SavedCourse {
@@ -1246,6 +1319,10 @@ const matchSlides = async (
   return { files, matched };
 };
 
+/** What the app knows of the slide files at this point of a save. */
+const knownFiles = ({ slideFiles = {}, progress }: SaveRun) =>
+  followSaveSteps(slideFiles, progress.steps);
+
 /** The text without its line endings and without the mark before it. */
 const plainText = (text: string) =>
   text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -1255,22 +1332,23 @@ const plainText = (text: string) =>
  * read. A file that is gone has no text to lose, and a new slide gets a free
  * name.
  */
-const findOutsideChanges = async (
-  { editor, fsInstance, progress, repo }: SaveRun,
-  slideFiles: Record<string, string>,
-) => {
-  const known = followSaveSteps(slideFiles, progress.steps);
+const findOutsideChanges = async (run: SaveRun) => {
+  const { editor, fsInstance, repo } = run;
+  const known = knownFiles(run);
   const changes = new Map<string, OutsideChange>();
   for (const slide of flattenSlides(editor.courseData)) {
     const path = slide.filepath;
     const operation = editor.courseOperations[path];
     if (!operation || operation === Operation.Add || known[path] === undefined)
       continue;
+    if (isWithoutFile(slide, known)) continue;
     const file = join('/', repo, path);
     if (!(await statIfExists(fsInstance.fs, file))) continue;
     const text = decodeText(await fsInstance.fs.promises.readFile(file));
     if (
-      ![known[path], slideText(slide)].map(plainText).includes(plainText(text))
+      ![known[path] ?? '', slideText(slide)]
+        .map(plainText)
+        .includes(plainText(text))
     )
       changes.set(path, { path, title: slide.slideTitle, text });
   }
@@ -1287,7 +1365,7 @@ const writeCourseFiles = async (
     earlierChangedFiles = [],
     earlierMatchedSlides = {},
     pendingMove,
-    slideFiles = {},
+    slideFiles,
   }: ComputeCourseJsonOptions,
   origin: CourseOrigin,
 ): Promise<SavedCourse> => {
@@ -1328,6 +1406,7 @@ const writeCourseFiles = async (
     repo: repoPath,
     fsInstance,
     progress,
+    slideFiles,
     saveNames: { folders: new Map(), active: pathsBeingSaved(repoPath) },
   };
   await assertStaysInCourse(course.basePath, run);
@@ -1335,7 +1414,7 @@ const writeCourseFiles = async (
   // If there are no course operations, then we are not updating any files, only things such as ordering
   try {
     await settlePendingMove(run);
-    const outsideChanges = await findOutsideChanges(run, slideFiles);
+    const outsideChanges = await findOutsideChanges(run);
     if (outsideChanges.length)
       throw new OutsideChangesError(outsideChanges, progress);
     const keptSlides = Object.values(run.editor.courseOperations).includes(
@@ -1405,6 +1484,8 @@ const writeCourseFiles = async (
             debugLogError(`No matching slide found for path: ${filepath}`);
             break;
           }
+          // An empty file in its place would hide that the text is lost.
+          if (isWithoutFile(slide, knownFiles(run))) break;
 
           // An outside file can appear after the slide was added. On retry a
           // partial write is an edit, so it keeps its assigned path.
