@@ -155,3 +155,18 @@ test('a local flag grade makes no claim about a refused write', async ({
   await expect(page.getByText(/Progress not confirmed/).first()).toBeVisible();
   expect(await page.getByText('Your score was submitted.').count()).toBe(0);
 });
+
+test('a refused program save warns the learner and keeps the draft', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  await openLesson(lesson('codeRunner', exercise));
+  const editor = page.getByRole('textbox', { name: /Double a number editor/ });
+  await editor.focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  lms.refusesWrites = true;
+  await page.keyboard.insertText('const twice = 2');
+  await expect(page.getByText(/Your changes could not be saved/)).toBeVisible();
+  await expect(editor).toHaveValue(/const twice = 2/);
+});

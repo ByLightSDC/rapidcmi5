@@ -36,7 +36,7 @@ import MenuLayout from '../components/Menu/MenuLayout';
 import LabSettingsNotice from '../components/LabSettingsNotice';
 import { LaunchScreen } from '../components/LaunchScreen';
 
-import { ButtonInfoField, modal, setModal } from '@rapid-cmi5/ui';
+import { ButtonInfoField, modal, setModal, useToaster } from '@rapid-cmi5/ui';
 import CourseModals, {
   classChangeModalId,
   classPromptModalId,
@@ -110,6 +110,7 @@ function AuManager() {
     isInitSessionCmi5Complete,
   } = useCMI5Session({ ownsScenarios: true });
 
+  const notify = useToaster();
   const {
     handleGetCTFProgress,
     handleSetCTFProgress,
@@ -117,7 +118,13 @@ function AuManager() {
     handleSetQuizProgress,
     handleGetAutoGraderProgress,
     handleSetSetAuoGraderProgress,
-  } = useActivitySession(Boolean(isTestMode));
+  } = useActivitySession(Boolean(isTestMode), () =>
+    notify({
+      message:
+        'Your changes could not be saved. Copy your work before leaving.',
+      severity: 'warning',
+    }),
+  );
 
   const { isOverridesLoaded, loadOverrides, usingDefaults } =
     useOverrideConfigs();

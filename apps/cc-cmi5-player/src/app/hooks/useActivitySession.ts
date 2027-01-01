@@ -29,7 +29,10 @@ import {
  * A frontend layer for caching current state and a network layer for hydrating inital values
  */
 
-export const useActivitySession = (isTestMode: boolean) => {
+export const useActivitySession = (
+  isTestMode: boolean,
+  onAnswersNotSaved?: () => void,
+) => {
   const dispatch = useDispatch();
 
   const handleGetCTFProgress = async (state: CTFStateKey) => {
@@ -125,6 +128,8 @@ export const useActivitySession = (isTestMode: boolean) => {
     // update the LRS
     try {
       await setQuizProgress(quizState);
+      if (!isTestMode && hasUnsavedQuizAnswers(quizState))
+        onAnswersNotSaved?.();
     } catch (e) {
       debugLogError('Could not set quiz content', { status: httpStatus(e) });
     }
