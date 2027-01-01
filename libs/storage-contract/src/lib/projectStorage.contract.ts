@@ -37,6 +37,7 @@ export const fixturePaths = {
   revisedSlide: `${lesson}/revised.md`,
   pastedImage: `${images}/photo.png`,
   newSlide: `${course}/second/slide-1.md`,
+  notes: `${course}/notes.md`,
 };
 
 function fromHex(hex: string) {
@@ -148,7 +149,8 @@ export type ScenarioId =
   | 'image-paste'
   | 'case-rename'
   | 'slide-delete'
-  | 'commit';
+  | 'commit'
+  | 'commit-unstaged';
 
 export interface Scenario {
   id: ScenarioId;
@@ -162,6 +164,11 @@ export interface Scenario {
   stages: boolean;
   /** Whether the save records the commit, which changes HEAD's branch. */
   commits: boolean;
+  /**
+   * Whether another program has made the changes before the run begins, so that
+   * the files are on the disk already and the run changes only the Git data.
+   */
+  isOnDisk?: boolean;
 }
 
 const editedSlide = encoder.encode('# Contract edit\n');
@@ -253,6 +260,18 @@ export const scenarios: Record<ScenarioId, Scenario> = {
     removed: [],
     stages: true,
     commits: true,
+  },
+  'commit-unstaged': {
+    id: 'commit-unstaged',
+    title: 'committing files that no save has staged',
+    written: {
+      [fixturePaths.firstSlide]: editedSlide,
+      [fixturePaths.notes]: encoder.encode('# Notes\n'),
+    },
+    removed: [fixturePaths.image],
+    stages: true,
+    commits: true,
+    isOnDisk: true,
   },
 };
 
@@ -614,16 +633,45 @@ export function stateOf(entry: string | null | undefined) {
   return `is at ${gitBlobId(bytes).slice(0, 7)}`;
 }
 
+/** Whether a note names the commit of the save and the index that it still has to replace. */
+function namesIndexBehind(
+  note: string,
+  { indexBytes }: ProjectSnapshot,
+  after: ProjectSnapshot,
+) {
+  try {
+    const { made } = JSON.parse(atob(note));
+    return (
+      indexBytes !== null &&
+      made.commit === after.git.head &&
+      made.index ===
+        gitBlobId(
+          Uint8Array.from(atob(indexBytes), (char) => char.charCodeAt(0)),
+        )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What is at a path, where the copy that a commit keeps beside the index is
- * named by its files. Its bytes hold file times, which differ from run to run.
- * Any copy that is damaged or holds other files keeps the id of its bytes.
+ * named by its files, and the note of a commit by the index it names. Their
+ * bytes come from file times, which differ from run to run. Any of them that
+ * is damaged or holds something else keeps the id of its bytes.
  */
 function stateAt(
   path: string,
-  entry: string | null | undefined,
+  snapshot: ProjectSnapshot,
   after: ProjectSnapshot,
 ) {
+  const entry = snapshot.entries[path];
+  if (
+    entry &&
+    path.endsWith('/rapid-commit.json') &&
+    namesIndexBehind(entry, snapshot, after)
+  )
+    return 'names the index that is behind';
   if (!entry || !path.endsWith('/index.next')) return stateOf(entry);
   const { entries, damage } = readGitIndex(
     Uint8Array.from(atob(entry), (char) => char.charCodeAt(0)),
@@ -654,7 +702,7 @@ function entryDifference(
   expected: ProjectSnapshot,
 ): Problem {
   return {
-    subject: `${path} ${stateAt(path, actual.entries[path], expected)}`,
+    subject: `${path} ${stateAt(path, actual, expected)}`,
     text: `${path} is ${describeEntry(actual.entries[path])} instead of ${describeEntry(expected.entries[path])}`,
   };
 }
@@ -1082,7 +1130,7 @@ export function untouchedProblems(
           snapshot.entries[path] !== before.entries[path],
       )
       .map((path) => ({
-        subject: `${path} ${stateAt(path, snapshot.entries[path], after)}`,
+        subject: `${path} ${stateAt(path, snapshot, after)}`,
         text: `reopen ${i + 1} finds ${path} as ${describeEntry(snapshot.entries[path])} instead of ${describeEntry(before.entries[path])}`,
       })),
   );

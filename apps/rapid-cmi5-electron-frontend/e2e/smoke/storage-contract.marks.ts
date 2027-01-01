@@ -108,6 +108,12 @@ export const browserMatrix: Record<ScenarioId, Record<string, Marks>> = {
     'refusing listing .rapid-git #1': {},
     'killing after listing .rapid-git #1': {},
   },
+  'commit-unstaged': {
+    'refusing write .rapid-git/config #1': {},
+    'killing after write .rapid-git/config #1': {},
+    'refusing listing .rapid-git #1': {},
+    'killing after listing .rapid-git #1': {},
+  },
 };
 
 export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
@@ -826,5 +832,133 @@ export const pickedMatrix: Record<ScenarioId, Record<string, Marks>> = {
         '.rapid-git/rapid-staged.json is at ce4feb6': committedStillNoted,
       },
     },
+  },
+  'commit-unstaged': {
+    'refusing open .rapid-git/config #1': {},
+    'refusing write .rapid-git/config #1': {},
+    'refusing commit .rapid-git/config #1': {},
+    'killing after commit .rapid-git/config #1': {},
+    'refusing write .rapid-git/config #2': {},
+    'refusing commit .rapid-git/config #2': {},
+    'killing after commit .rapid-git/config #2': {},
+    'refusing listing .rapid-git/objects/1d #1': {},
+    'killing after listing .rapid-git/objects/1d #1': {},
+    'refusing listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'killing after listing .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'refusing listing .rapid-git/objects/17 #1': {},
+    'killing after listing .rapid-git/objects/17 #1': {},
+    'refusing write .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'refusing commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'killing after commit .rapid-git/objects/1d/86fba4bcc292f60de21df4bd90148fa137def5 #1':
+      {},
+    'refusing listing .rapid-git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'killing after listing .rapid-git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'refusing write .rapid-git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'refusing commit .rapid-git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'killing after commit .rapid-git/objects/17/e0f0dedfdc83c924c6399a21434fc8240f488c #1':
+      {},
+    'refusing listing .rapid-git/objects/f5 #1': {},
+    'killing after listing .rapid-git/objects/f5 #1': {},
+    'refusing listing .rapid-git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'killing after listing .rapid-git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'refusing write .rapid-git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'refusing commit .rapid-git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'killing after commit .rapid-git/objects/f5/918e79c733327281f055e2cb0fda93bf9723a6 #1':
+      {},
+    'refusing listing .rapid-git/objects/38 #1': {},
+    'killing after listing .rapid-git/objects/38 #1': {},
+    'refusing listing .rapid-git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'killing after listing .rapid-git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'refusing write .rapid-git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'refusing commit .rapid-git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'killing after commit .rapid-git/objects/38/1a1af5bb297113993bf0678a6330bebd3be2ec #1':
+      {},
+    'refusing listing .rapid-git/objects/0b #1': {},
+    'killing after listing .rapid-git/objects/0b #1': {},
+    'refusing listing .rapid-git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'killing after listing .rapid-git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'refusing write .rapid-git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'refusing commit .rapid-git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'killing after commit .rapid-git/objects/0b/a4e1cdfda47e7c8efe7c437c6f27868f442756 #1':
+      {},
+    'refusing listing .rapid-git/objects/1e #1': {},
+    'killing after listing .rapid-git/objects/1e #1': {},
+    'refusing listing .rapid-git/objects/1e/588bfedda967a43c97c51c90660b14dfe075d5 #1':
+      {},
+    'killing after listing .rapid-git/objects/1e/588bfedda967a43c97c51c90660b14dfe075d5 #1':
+      {},
+    'refusing write .rapid-git/objects/1e/588bfedda967a43c97c51c90660b14dfe075d5 #1':
+      {},
+    'refusing commit .rapid-git/objects/1e/588bfedda967a43c97c51c90660b14dfe075d5 #1':
+      {},
+    'killing after commit .rapid-git/objects/1e/588bfedda967a43c97c51c90660b14dfe075d5 #1':
+      {},
+    'refusing listing .rapid-git/index.next #1': {},
+    'killing after listing .rapid-git/index.next #1': {
+      untouched: { '.rapid-git/index.next is empty': emptyIndexCopyLeft },
+    },
+    'refusing write .rapid-git/index.next #1': {},
+    'refusing commit .rapid-git/index.next #1': {},
+    'killing after commit .rapid-git/index.next #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'refusing listing .rapid-git/rapid-commit.json #1': {},
+    'killing after listing .rapid-git/rapid-commit.json #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'refusing write .rapid-git/rapid-commit.json #1': {},
+    'refusing commit .rapid-git/rapid-commit.json #1': {},
+    'killing after commit .rapid-git/rapid-commit.json #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'refusing open .rapid-git/refs/heads/main #1': {},
+    'refusing write .rapid-git/refs/heads/main #1': {},
+    'refusing commit .rapid-git/refs/heads/main #1': {},
+    'killing after commit .rapid-git/refs/heads/main #1': {},
+    'refusing open .rapid-git/index #1': {},
+    'refusing write .rapid-git/index #1': {},
+    'refusing commit .rapid-git/index #1': {},
+    'killing after commit .rapid-git/index #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'refusing delete .rapid-git/index.next #1': {
+      untouched: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+      receipt: {
+        '.rapid-git/index.next holds the index of the save': indexCopyLeft,
+      },
+    },
+    'killing after delete .rapid-git/index.next #1': {},
+    'refusing delete .rapid-git/rapid-commit.json #1': {},
+    'killing after delete .rapid-git/rapid-commit.json #1': {},
   },
 };

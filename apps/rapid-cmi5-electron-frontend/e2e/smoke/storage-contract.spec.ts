@@ -962,6 +962,18 @@ function savedWith(
   };
 }
 
+/** What the Changes screen says once a commit has settled. */
+async function commitReceipt(page: Page): Promise<SaveReceipt> {
+  const done = page.getByText('Changes committed.', { exact: true });
+  const failed = page
+    .getByRole('form', { name: 'Commit changes' })
+    .getByRole('alert');
+  await expect(done.or(failed).first()).toBeVisible();
+  return (await done.isVisible())
+    ? { state: 'saved', message: await done.innerText() }
+    : { state: 'failed', message: await failed.innerText() };
+}
+
 const editFirstSlide = (page: Page, scenario: Scenario) =>
   editOpenSlide(page, scenario.written[fixturePaths.firstSlide]);
 
@@ -996,6 +1008,16 @@ const drivers: Record<ScenarioId, Driver> = {
     await expect(slideItem(page, 'Closing')).toBeHidden();
   }, false),
   commit: savedWith(editFirstSlide, true),
+  'commit-unstaged': {
+    async prepare(page) {
+      await expect(slideItem(page, 'Opening')).toBeVisible();
+      await showTool(page, 'changes');
+    },
+    async start(page) {
+      await submitVersion(page, 'Take the changes of another program');
+    },
+    receipt: commitReceipt,
+  },
   'image-paste': {
     async prepare(page) {
       await expect(slideItem(page, 'Opening')).toBeVisible();
@@ -1131,7 +1153,12 @@ async function runScenario(
   const profile = fs.mkdtempSync(join(tmpdir(), 'rc5-contract-profile-'));
   const point = injection ? pointName(injection) : 'the control';
   try {
-    const files = encodeFiles(await fixtureRepository(backend.gitDirectory));
+    const repository = await fixtureRepository(backend.gitDirectory);
+    if (scenario.isOnDisk) {
+      for (const path of scenario.removed) delete repository[path];
+      Object.assign(repository, scenario.written);
+    }
+    const files = encodeFiles(repository);
     const saved = await withProfile(profile, baseURL, async (context) => {
       await backend.seed(context, files);
       const page = await context.newPage();
