@@ -6,8 +6,8 @@ import { RC5_FILENAME, CourseData } from '@rapid-cmi5/cmi5-build-common';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpContext } from '../context';
 
-export function registerListCourses(server: McpServer, ctx: McpContext): void {
-  server.registerTool(
+export function registerListCourses(server: McpServer, ctx: McpContext) {
+  return server.registerTool(
     'rc5_list_courses',
     {
       title: 'List courses',

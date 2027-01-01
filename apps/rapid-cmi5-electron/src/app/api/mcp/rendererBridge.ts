@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import type { BrowserWindow } from 'electron';
 import type { PageAnswer, PageTask } from '../../constants';
 import { onOwned } from '../../rendererOwner';
+import type { McpContext } from './context';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -58,4 +59,22 @@ export function requestFromRenderer<T extends RendererReply>(
       reject(err instanceof Error ? err : new Error(String(err)));
     }
   });
+}
+
+/** Asks the editor of the app's window. This fails with a sentence for the assistant when it cannot answer. */
+export async function askEditor(
+  ctx: McpContext,
+  task: PageTask,
+  payload?: Record<string, unknown>,
+): Promise<RendererReply> {
+  const win = ctx.getMainWindow();
+  if (!win || win.isDestroyed())
+    throw new Error('No editor window is currently available.');
+  const reply = await requestFromRenderer(win, {
+    sendChannel: task,
+    replyChannel: `${task}:done`,
+    payload,
+  });
+  if (!reply.ok) throw new Error(reply.error ?? 'The editor did not answer.');
+  return reply;
 }

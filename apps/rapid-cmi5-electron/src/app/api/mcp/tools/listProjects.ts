@@ -3,8 +3,8 @@ import { z } from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpContext } from '../context';
 
-export function registerListProjects(server: McpServer, ctx: McpContext): void {
-  server.registerTool(
+export function registerListProjects(server: McpServer, ctx: McpContext) {
+  return server.registerTool(
     'rc5_list_projects',
     {
       title: 'List projects',

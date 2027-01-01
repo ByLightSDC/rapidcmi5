@@ -23,7 +23,8 @@ jest.mock('electron', () => ({
 
 type Bundle = typeof import('./toolService') &
   typeof import('./transport') &
-  Pick<typeof import('../../rendererOwner'), 'setOwnWindow'>;
+  Pick<typeof import('../../rendererOwner'), 'setOwnWindow'> &
+  Pick<typeof import('@rapid-cmi5/cmi5-build-common'), 'blockGuide'>;
 type Ready = Extract<ToolAccess, { tools: 'ready' }>;
 
 let editorWindow: BrowserWindow | null = null;
@@ -32,6 +33,7 @@ const { listen } = net.Server.prototype;
 const servers = new Set<net.Server>();
 let createToolService: Bundle['createToolService'];
 let setOwnWindow: Bundle['setOwnWindow'];
+let blockGuide: string;
 let limit: number;
 let ready: Ready;
 let password: string;
@@ -51,6 +53,7 @@ beforeAll(async () => {
         export * from './toolService';
         export * from './transport';
         export { setOwnWindow } from '../../rendererOwner';
+        export { blockGuide } from '@rapid-cmi5/cmi5-build-common';
       `,
       resolveDir: __dirname,
     },
@@ -68,6 +71,7 @@ beforeAll(async () => {
   );
   createToolService = bundle.exports.createToolService;
   setOwnWindow = bundle.exports.setOwnWindow;
+  blockGuide = bundle.exports.blockGuide;
   limit = bundle.exports.MAX_BODY_BYTES;
 
   net.Server.prototype.listen = function (
@@ -172,10 +176,12 @@ async function connect(access: Ready, given = access.env[PASSWORD_VARIABLE]) {
 const toolNames = [
   'rc5_get_course',
   'rc5_get_directive_format',
+  'rc5_get_outline',
   'rc5_list_courses',
   'rc5_list_projects',
   'rc5_ping',
   'rc5_read_current_slide',
+  'rc5_read_slide',
   'rc5_update_current_slide',
 ];
 
@@ -219,7 +225,7 @@ function answerAs(
   mockMessages.emit(ownerChannel, event);
 }
 
-describe('a suggested edit with a lab', () => {
+describe('a suggested edit', () => {
   const suggested: unknown[] = [];
 
   beforeEach(() => {
@@ -246,38 +252,27 @@ describe('a suggested edit with a lab', () => {
   const suggest = (markdown: string) =>
     call('rc5_update_current_slide', { markdown, expectedRevision: 'one' });
 
-  for (const kind of ['scenario', 'consoles']) {
-    test(`takes the example of the ${kind} format, and never says that it is saved`, async () => {
-      const format = await call('rc5_get_directive_format', { name: kind });
-      const example = format.text
-        .slice(format.text.indexOf(`:::${kind}\n`))
-        .split('\n:::\n')[0]
-        .replaceAll('\\`', '`');
-      const slide = `${example}\n:::\n`;
-      const [required, optional = ''] = format.text
-        .split('## Required JSON fields')[1]
-        .split('## Optional fields');
+  test('leaves the check of the text to the editor, which knows what the slide had', async () => {
+    const quiz = ':::quiz\n### Deep?\nNumber: 5\n:::';
 
-      expect(required).toContain('`name` (string, not blank)');
-      expect(optional).not.toContain('`name`');
-      expect(await suggest(slide)).toEqual({
-        isError: undefined,
-        text: 'The suggested edit is waiting for the author. The slide has not changed.',
-      });
-      expect(suggested).toEqual([slide]);
+    expect(await suggest(quiz)).toEqual({
+      isError: undefined,
+      text: 'The suggested edit is waiting for the author. The slide has not changed.',
     });
+    expect(suggested).toEqual([quiz]);
+  });
 
-    test(`says that a ${kind} block without a name is the cause, also beside new text`, async () => {
-      const lab = `:::${kind}\n\`\`\`json\n{ "uuid": "lab-1" }\n\`\`\`\n:::\n`;
-      const answer = await suggest(`New text\n\n${lab}`);
+  // The notes of an earlier version ask for the format of one block.
+  test.each([{}, { name: 'quiz' }])(
+    'tells on one page how to write every block, asked with %j',
+    async (asked) => {
+      const { text, isError } = await call('rc5_get_directive_format', asked);
 
-      expect(answer.isError).toBe(true);
-      expect(answer.text).toContain(
-        'If it was already on the slide, that lab is the cause and not your new text',
-      );
-      expect(suggested).toEqual([]);
-    });
-  }
+      expect(isError).toBeUndefined();
+      expect(text).toContain(blockGuide);
+      expect(text).not.toContain('begin with the text');
+    },
+  );
 });
 
 describe('a read of the open slide', () => {
@@ -286,6 +281,7 @@ describe('a read of the open slide', () => {
     course: 'Coast',
     lesson: 'Introduction',
     slide: 'Slide 1',
+    place: '1.1.1',
   };
   const crashed = {
     markdown: 'Port',

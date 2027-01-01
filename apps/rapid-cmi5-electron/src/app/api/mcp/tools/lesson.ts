@@ -1,0 +1,67 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import {
+  LessonOutlineSchema,
+  type DraftAnswer,
+  type LessonDraftSession,
+} from '@rapid-cmi5/cmi5-build-common';
+import { z } from 'zod/v4';
+
+const resultOf = ({ text, isError }: DraftAnswer): CallToolResult => ({
+  content: [{ type: 'text', text }],
+  isError,
+});
+
+/** The tools with which an assistant writes a lesson. They fill the draft and change nothing in the course. */
+export function registerLessonTools(
+  server: McpServer,
+  draft: LessonDraftSession,
+): void {
+  const { findLabs } = draft;
+  server.registerTool(
+    'rc5_propose_outline',
+    {
+      title: 'Propose the outline of a lesson',
+      description:
+        'Show the author the outline of a new lesson, before any slide is written. Count two minutes for a slide and one for a question, and give about half of the time to practice. If that is too long, leave out special cases and second methods. Use it again when the author wants another outline. The answer says how slides are written.',
+      inputSchema: findLabs
+        ? LessonOutlineSchema.shape
+        : LessonOutlineSchema.omit({ lab: true }).shape,
+      annotations: { destructiveHint: false },
+    },
+    async (outline) => resultOf(draft.propose(outline)),
+  );
+  server.registerTool(
+    'rc5_write_slide',
+    {
+      title: 'Write a slide of the lesson',
+      description:
+        'Write one slide of the outline that the author agreed to. Call it for every slide in the same answer. A slide with a fault is not taken, and the answer says why. A slide that is written again replaces the earlier one.',
+      // The text stands alone here. In a list of slides, assistants sometimes
+      // forget to escape it, and the whole lesson is lost.
+      inputSchema: {
+        number: z.number().int().describe('Its number in the outline.'),
+        markdown: z
+          .string()
+          .describe(
+            'The text below the title, in the form that rc5_propose_outline gave: Markdown, a quiz in :::quiz with a ### line for each question, the lab as :::lab.',
+          ),
+      },
+      annotations: { destructiveHint: false },
+    },
+    async ({ number, markdown }) =>
+      resultOf(await draft.write(number, markdown)),
+  );
+  if (!findLabs) return;
+  server.registerTool(
+    'rc5_find_lab',
+    {
+      title: 'Find a lab',
+      description:
+        'Search the labs that the author can use by words of their name. Gives ID, name and description. Use it only when the author wants a lab and has not picked one.',
+      inputSchema: { words: z.string() },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ words }) => resultOf(await findLabs(words)),
+  );
+}

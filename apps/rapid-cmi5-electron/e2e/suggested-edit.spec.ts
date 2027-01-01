@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
   courseButton,
+  enableDeveloperTools,
   openFileFolders,
   makeProject,
   recentProject,
@@ -97,6 +98,7 @@ async function start({ folder, projects, launch }: Profile, text?: string) {
     await recentProject(window, 'first').click();
     await expect(slideOf(window).or(window.getByText(refused))).toBeVisible();
   }
+  await enableDeveloperTools(window);
   await buttonOf(window, 'AI Tools').click();
 
   let number = 0;
@@ -129,6 +131,10 @@ const refused = 'cannot be edited in rich text';
 const sourceOf = (window: Page) => window.locator('.cm-content').first();
 const cardOf = (window: Page) =>
   window.getByRole('region', { name: 'Suggested edit' });
+
+/** The slide with the marks of an edit, which lies over the editor. */
+const shownEdit = (window: Page) =>
+  window.getByRole('region', { name: 'Suggested slide' });
 
 const buttonOf = (window: Page, name: string) =>
   window.getByRole('button', { name, exact: true });
@@ -208,7 +214,11 @@ test('the author applies an edit of the assistant, saves it and can take it back
     const { markdown, revision } = await read();
     expect(markdown).toBe(stored);
     const answer = await suggest('Harbor and bay', revision);
-    expect(answer.structuredContent).toEqual({ ok: true, status: 'waiting' });
+    expect(answer.structuredContent).toEqual({
+      ok: true,
+      status: 'waiting',
+      slide: 'Slide 1',
+    });
     await expect(card).toContainText('Your slide has not changed.');
     await expect(slide).not.toContainText('Harbor and bay');
     await expect(saveButton).toBeDisabled();
@@ -433,7 +443,8 @@ test('Take back in Edit Markdown gives the bytes of the file, also when another 
   });
 });
 
-// A click into each of these can leave the Undo button without an effect.
+// A click into each of these can leave the Undo button without an effect. Most
+// of them cannot be new on a slide, so the slide has them before the edit.
 const fields: Record<string, string> = {
   tip: ':::tip{title="Tides"}\nInside\n:::',
   title: ':::tip{title="Inside"}\nLow water\n:::',
@@ -456,7 +467,9 @@ async function applyAndClick(
 }
 
 test('Take back works after a click in any field', async ({ profile }) => {
-  const stored = '__Port__\r\n\r\n- one\r\n- two\r\n';
+  const stored = ['__Port__', '- one\n- two', ...Object.values(fields), '']
+    .join('\n\n')
+    .replaceAll('\n', '\r\n');
   const app = await start(profile, stored);
   const card = cardOf(app.window);
 
@@ -467,7 +480,7 @@ test('Take back works after a click in any field', async ({ profile }) => {
       await app.window.waitForTimeout(700);
       await card.getByRole('button', { name: 'Take back' }).click();
       await expect(card).toBeHidden();
-      await expect(slideOf(app.window)).toHaveText('Portonetwo');
+      await expect(slideOf(app.window)).toContainText('Portonetwo');
       expect((await app.read()).markdown).toBe(stored);
     });
   }
@@ -880,7 +893,7 @@ test('an edit waits for a field, for typing and for a save that worked', async (
   });
 });
 
-test('an edit that comes while the panel is hidden waits, and the author is told', async ({
+test('an edit that comes while the panel is hidden waits on the slide', async ({
   profile,
 }) => {
   const { window, read, suggest } = await start(profile);
@@ -893,17 +906,121 @@ test('an edit that comes while the panel is hidden waits, and the author is told
 
   await suggest(`${markdown}\nA quiet bay.\n`, revision);
 
-  const notice = window
-    .getByRole('alert')
-    .filter({ hasText: 'The assistant suggested an edit.' });
-  // The notices of the new project and course come first, one after the other.
-  await expect(notice).toBeVisible({ timeout: 20_000 });
+  const bar = window.getByRole('group', { name: 'Suggested change' });
+  await expect(bar).toBeVisible();
   await expect(cardOf(window)).toBeHidden();
-  await expect(slideOf(window)).not.toContainText('A quiet bay.');
+  await expect(bar).toContainText('1 suggested change');
+  await expect(shownEdit(window)).toContainText('A quiet bay.');
 
   await pointAway();
   await buttonOf(window, 'AI Tools, 1 suggested edit').click();
   await expect(cardOf(window)).toContainText('A quiet bay.');
-  await expect(notice).toBeHidden();
+  await expect(bar).toBeHidden();
+  await expect(shownEdit(window)).toBeHidden();
   await expect(slideOf(window)).not.toContainText('A quiet bay.');
+
+  await pointAway();
+  await buttonOf(window, 'Hide AI Tools').click();
+  await buttonOf(bar, 'Apply').click();
+  await expect(slideOf(window)).toContainText('A quiet bay.');
+  await expect(bar).toBeHidden();
+});
+
+test('a slide shows what an edit would change, and Decline leaves it as it was', async ({
+  profile,
+}) => {
+  // The editor writes the title, the picture and the table in another way.
+  const stored = `Harbor
+======
+
+![Map](./map.png)
+
+| Tide | Time |
+| --- | --- |
+| low | six |
+
+${'A boat comes in.\n\n'.repeat(20)}The last boat leaves at nine.
+`;
+  const { window, read, suggest } = await start(profile, stored);
+  const slide = slideOf(window);
+  await window.mouse.move(0, 0);
+  await buttonOf(window, 'Hide AI Tools').click();
+  await slide.getByText('The last boat').click();
+  await window.keyboard.press('End');
+  await window.keyboard.type(' Or');
+  const { markdown, revision } = await read();
+
+  // The editor stores the table as HTML, and only the text of a cell changes.
+  await suggest(markdown.replace('low', 'high\u202e'), revision);
+  const bar = window.getByRole('group', { name: 'Suggested change' });
+  const edit = shownEdit(window);
+  await expect(bar).toContainText('1 suggested change');
+  // A character that nobody sees is written out.
+  await expect(
+    edit.getByRole('cell', { name: 'Removed low Added high[U+202E]' }),
+  ).toBeVisible();
+  await expect(edit.getByText("isn't visible on the slide")).toBeHidden();
+  await window.keyboard.type('lost');
+  await edit.getByText('Time', { exact: true }).dblclick();
+
+  await buttonOf(bar, 'Decline').click();
+  await expect(edit).toBeHidden();
+  // The author goes on at the same place.
+  await expect(slide.getByText('The last boat')).toBeInViewport();
+  await window.keyboard.type(' later.');
+  await expect(
+    slide.getByText('The last boat leaves at nine. Or later.', { exact: true }),
+  ).toBeVisible();
+  await expect(slide).not.toContainText('high');
+});
+
+test('Apply waits until every new diagram of an edit is drawn', async ({
+  profile,
+}) => {
+  const { window, read, suggest } = await start(
+    profile,
+    `Harbor\n\n${'A boat comes in.\n\n'.repeat(40)}`,
+  );
+  await buttonOf(window, 'Hide AI Tools').click();
+  const { markdown, revision } = await read();
+  const apply = buttonOf(
+    window.getByRole('group', { name: 'Suggested change' }),
+    'Apply',
+  );
+  // Counts the diagrams without a picture at the moment that Apply goes on.
+  const early = window.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        new MutationObserver((_, observer) => {
+          const slide = document.querySelector(
+            '[aria-label="Suggested slide"]',
+          );
+          const button = Array.from(document.querySelectorAll('button')).find(
+            ({ textContent }) => textContent === 'Apply',
+          );
+          if (!slide || !button || button.disabled) return;
+          observer.disconnect();
+          const places = slide.querySelectorAll('[role="img"]');
+          done(
+            Array.from(places).filter((place) => !place.querySelector('svg'))
+              .length,
+          );
+        }).observe(document.body, {
+          attributes: true,
+          childList: true,
+          subtree: true,
+        });
+      }),
+  );
+  const diagram = (text: string) => `\n\n\`\`\`mermaid\n${text}\n\`\`\`\n`;
+  await suggest(
+    `High tide${diagram('graph TD\n  A --> B')}${markdown.trim()}${diagram('graph TD\n  C --> D')}${diagram('graph TD\n  E -->')}`,
+    revision,
+  );
+  await expect(apply).toBeEnabled();
+  expect(await early).toBe(0);
+  // One that cannot be drawn shows its text.
+  await expect(
+    shownEdit(window).getByRole('code').filter({ hasText: 'E -->' }),
+  ).toBeVisible();
 });

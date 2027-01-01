@@ -87,6 +87,7 @@ test('a slow task goes on while its panel is hidden, in another view and behind 
     started: started(name),
     running: running(name),
   });
+  await enableDeveloperTools(window);
   await openCodex(window, running);
   const codex = now('codex');
 
@@ -96,7 +97,6 @@ test('a slow task goes on while its panel is hidden, in another view and behind 
   // A new project gets its first course, which takes a while on a busy computer.
   await expect(courseButton(window)).toBeVisible({ timeout: 20_000 });
 
-  await enableDeveloperTools(window);
   await press(window, 'Terminal');
   const terminal = window.locator('.xterm:visible textarea');
   await expect(terminal).toBeFocused();
@@ -128,6 +128,7 @@ test('End, a reload and closing the app each leave no process', async ({
   profile,
 }) => {
   const { app, window, running } = await start(profile);
+  await enableDeveloperTools(window);
   await openCodex(window, running);
 
   await press(window, 'End');
@@ -160,6 +161,7 @@ test('AI Tools wraps long output and keeps the width the author chooses', async 
   };
   await resize(1440);
   await makeProject(window, 'network');
+  await enableDeveloperTools(window);
   await openCodex(window, running);
   const heading = window.getByRole('heading', {
     name: 'AI Tools',
@@ -178,21 +180,24 @@ test('AI Tools wraps long output and keeps the width the author chooses', async 
   expect(lines).toHaveLength(2);
   expect(lines.join('')).toBe(longLine);
 
-  const { x, y } = await panel.evaluate((node) => {
-    const rect = node.getBoundingClientRect();
-    return { x: rect.left - 1, y: rect.top + rect.height / 2 };
-  });
-  await window.mouse.move(x, y);
-  await window.mouse.down();
-  await window.mouse.move(x + 60, y, { steps: 5 });
-  // The panel follows the pointer a frame later, and letting go ends the drag.
-  // A busy computer can leave out a move, and a hand goes on moving.
+  // The screen has a pointer of its own. A window that opens or closes above
+  // this one makes it report a move without a pressed button, which ends the
+  // drag. A drag that ended too early begins again at the edge.
   await expect(async () => {
-    await window.mouse.move(x + 59, y);
-    await window.mouse.move(x + 60, y);
-    expect(await width()).toBeLessThan(400);
+    const { x, y } = await panel.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.left - 1, y: rect.top + rect.height / 2 };
+    });
+    await window.mouse.move(x, y);
+    await window.mouse.down();
+    try {
+      await window.mouse.move(x + 60, y, { steps: 5 });
+      // The panel follows the pointer a frame later, and letting go ends the drag.
+      await expect.poll(width, { timeout: 2_000 }).toBeLessThan(400);
+    } finally {
+      await window.mouse.up();
+    }
   }).toPass();
-  await window.mouse.up();
   const chosen = await width();
   await press(window, 'Hide AI Tools');
   await press(window, aiTools);

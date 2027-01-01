@@ -3,7 +3,12 @@ import { expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runInTerminal, test, type Profile } from './app-profile';
+import {
+  enableDeveloperTools,
+  runInTerminal,
+  test,
+  type Profile,
+} from './app-profile';
 
 // A program with the name of Codex stands in for it. It takes the address and
 // the name of the variable from its start options, as Codex does, asks the tool
@@ -55,6 +60,7 @@ test('Codex in AI Tools uses the tools, and the same program elsewhere does not'
   const app = await profile.launch(env);
   const window = await firstEditor(app);
 
+  await enableDeveloperTools(window);
   await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
 
   await expect
@@ -147,6 +153,7 @@ promises.writeFile = async (file, ...rest) => {
   const app = await profile.launch(env, slowDisk);
   const window = await firstEditor(app);
 
+  await enableDeveloperTools(window);
   await window.getByRole('button', { name: 'AI Tools', exact: true }).click();
 
   // The same program, started later in the same way, has the time to report twice.
