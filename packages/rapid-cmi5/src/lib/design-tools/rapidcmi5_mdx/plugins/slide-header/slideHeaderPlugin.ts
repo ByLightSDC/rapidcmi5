@@ -1,6 +1,21 @@
+import type { Yaml } from 'mdast';
+import {
+  frontmatterFromMarkdown,
+  frontmatterToMarkdown,
+} from 'mdast-util-frontmatter';
+import { frontmatter } from 'micromark-extension-frontmatter';
 import {
   $createFrontmatterNode,
   $isFrontmatterNode,
+  addExportVisitor$,
+  addImportVisitor$,
+  addLexicalNode$,
+  addMdastExtension$,
+  addSyntaxExtension$,
+  addToMarkdownExtension$,
+  FrontmatterNode,
+  type LexicalExportVisitor,
+  type MdastImportVisitor,
   createRootEditorSubscription$,
   muteChange$,
   realmPlugin,
@@ -16,6 +31,8 @@ import {
   $isRootNode,
   $normalizeSelection__EXPERIMENTAL as $normalizeSelection,
   $setSelection,
+  COMMAND_PRIORITY_CRITICAL,
+  KEY_BACKSPACE_COMMAND,
   HISTORIC_TAG,
   HISTORY_MERGE_TAG,
   LexicalEditor,
@@ -113,6 +130,24 @@ export function keepHeaderFirst(
   isLoading: () => boolean,
 ) {
   const removePageListener = leaveHeaderOnPage(editor);
+  const removeBackspace = editor.registerCommand(
+    KEY_BACKSPACE_COMMAND,
+    (event) => {
+      const selection = $getSelection();
+      if (
+        !$isRangeSelection(selection) ||
+        !selection.isCollapsed() ||
+        selection.anchor.offset !== 0
+      )
+        return false;
+      const node = selection.anchor.getNode();
+      const block = selection.anchor.type === 'text' ? node.getParent() : node;
+      if (!$isFrontmatterNode(block?.getPreviousSibling())) return false;
+      event.preventDefault();
+      return true;
+    },
+    COMMAND_PRIORITY_CRITICAL,
+  );
   // Undo and a command select in the editor and not on the page.
   const removeListener = editor.registerUpdateListener(({ editorState }) => {
     if (editorState.read($getPointsAtHeader).length > 0) {
@@ -140,13 +175,38 @@ export function keepHeaderFirst(
   });
   return () => {
     removePageListener();
+    removeBackspace();
     removeListener();
     removeTransform();
   };
 }
 
+// The default frontmatter plugin calls editor.read on every keydown. That
+// commits an empty update between letters and ends each typing step.
+const readHeader: MdastImportVisitor<Yaml> = {
+  testNode: 'yaml',
+  visitNode({ mdastNode, actions }) {
+    actions.addAndStepInto($createFrontmatterNode(mdastNode.value));
+  },
+};
+
+const writeHeader: LexicalExportVisitor<FrontmatterNode, Yaml> = {
+  testLexicalNode: $isFrontmatterNode,
+  visitLexicalNode({ lexicalNode, actions }) {
+    actions.addAndStepInto('yaml', { value: lexicalNode.getYaml() });
+  },
+};
+
 export const slideHeaderPlugin = realmPlugin({
   init(realm) {
+    realm.pubIn({
+      [addMdastExtension$]: frontmatterFromMarkdown('yaml'),
+      [addSyntaxExtension$]: frontmatter(),
+      [addLexicalNode$]: FrontmatterNode,
+      [addImportVisitor$]: readHeader,
+      [addExportVisitor$]: writeHeader,
+      [addToMarkdownExtension$]: frontmatterToMarkdown('yaml'),
+    });
     realm.pub(createRootEditorSubscription$, (editor) =>
       keepHeaderFirst(editor, () => realm.getValue(muteChange$)),
     );

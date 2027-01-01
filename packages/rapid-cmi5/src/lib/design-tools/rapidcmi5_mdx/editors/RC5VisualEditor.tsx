@@ -12,7 +12,6 @@ import {
   thematicBreakPlugin,
   codeBlockPlugin,
   directivesPlugin,
-  frontmatterPlugin,
   quotePlugin,
   RealmPlugin,
 } from '@mdxeditor/editor';
@@ -513,7 +512,6 @@ function SlideEditor() {
 
   const thePlugins = useMemo(() => {
     const initialList: RealmPlugin[] = [
-      frontmatterPlugin(), // ✅ Parse and hide YAML frontmatter
       frontmatterCheckPlugin(),
       slideHeaderPlugin(),
       mathPlugin({ mathEditorDescriptors: [MathDescriptor] }),

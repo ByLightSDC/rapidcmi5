@@ -670,7 +670,9 @@ for (const [name, block] of Object.entries(fieldBlocks)) {
         `New intro\n\n${block('South')}\n\n| Bay |\n| --- |\n| Low |\n\nOutro`,
       );
       await breakTableWriter(page, 'Outro!');
-      await typeAfter(page, 'Outro', '!a');
+      await typeAfter(page, 'Outro', '!');
+      await page.waitForTimeout(newStep);
+      await page.keyboard.type('a');
       await page.waitForTimeout(newStep);
       await page.keyboard.type('b');
       expect((await settleFields(page)).status).toBe('refused');
