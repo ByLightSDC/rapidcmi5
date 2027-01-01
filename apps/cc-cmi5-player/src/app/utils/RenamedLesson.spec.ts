@@ -9,21 +9,14 @@ import {
   SlideActivityType,
   getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
-import Cmi5 from '@xapi/cmi5';
 
-import { refreshLoggingConfig } from '../debug';
-import { installFakeClock } from '../delivery/testSupport/fakeClock';
-import {
-  createFakeStore,
-  createStoreClient,
-} from '../delivery/testSupport/fakeStore';
 import v0280Early from '../delivery/testSupport/releasedRecords/v0280-early.json';
 import v0280Passed from '../delivery/testSupport/releasedRecords/v0280-passed.json';
 import v0280Withheld from '../delivery/testSupport/releasedRecords/v0280-withheld.json';
+import { activityId, startLearner } from '../delivery/testSupport/startLearner';
 import { setCourseAUProgress } from '../redux/auReducer';
 import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
-import { cmi5Instance } from '../session/cmi5';
 import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
 import {
   beginCourseAUProgress,
@@ -46,7 +39,6 @@ interface Lesson {
   moveOn?: CourseAU['moveOn'];
 }
 
-const activityId = 'https://example.com/course';
 const longTimeMs = 60_000;
 
 /** The slides with these file names hold a quiz with this id, in every folder. */
@@ -120,16 +112,9 @@ const quizContent = (cmi5QuizId: string): QuizContent => ({
 });
 
 /** One learner and one LMS. Each launch loads the lesson as it is at that time. */
-function startLearner() {
-  localStorage.setItem(
-    'cmi5-player-logging-config',
-    JSON.stringify({ enabled: false }),
-  );
-  refreshLoggingConfig();
-  const clock = installFakeClock();
-  const lms = createFakeStore();
-  const realFetch = globalThis.fetch;
+function visitLesson() {
   const sent: string[] = [];
+  const { clock, lms, end } = startLearner({});
   globalThis.fetch = (url, init) => {
     const { object, verb } = JSON.parse(String(init?.body ?? '{}'));
     const name = String(verb?.id).split('/').pop() ?? '';
@@ -137,30 +122,7 @@ function startLearner() {
     if (isResult && object?.id === activityId) sent.push(name);
     return lms.fetch(url, init);
   };
-  const xapi = createStoreClient();
-  const launchData = {
-    launchMode: 'Normal',
-    contextTemplate: { extensions: {}, contextActivities: {} },
-  };
-  const launchParameters = {
-    fetch: 'https://lms.example.com/launch',
-    actor: { objectType: 'Agent', mbox: 'mailto:learner@example.com' },
-    activityId,
-    registration: '11111111-2222-4333-8444-555555555555',
-  };
-  Object.assign(cmi5Instance, {
-    xapi,
-    launchData,
-    launchParameters,
-    initializedDate: new Date(),
-    getLaunchData: () => launchData,
-    getLaunchParameters: () => launchParameters,
-    progress: async () => undefined,
-    complete: Cmi5.prototype.complete,
-    pass: Cmi5.prototype.pass,
-    sendXapiStatement: (statement: Parameters<Cmi5['sendXapiStatement']>[0]) =>
-      xapi.sendStatement({ statement }),
-  });
+
   let lesson: Lesson;
 
   return {
@@ -220,12 +182,7 @@ function startLearner() {
         clock.advance(longTimeMs),
       ]);
     },
-    end: async () => {
-      lms.disconnectAll();
-      await clock.settle();
-      globalThis.fetch = realFetch;
-      clock.restore();
-    },
+    end,
   };
 }
 
@@ -249,9 +206,9 @@ const quizResults = () =>
   );
 const storedText = () => JSON.stringify(learner.lms.storedProgress());
 
-let learner: ReturnType<typeof startLearner>;
+let learner: ReturnType<typeof visitLesson>;
 beforeEach(() => {
-  learner = startLearner();
+  learner = visitLesson();
 });
 afterEach(() => learner.end());
 
@@ -743,7 +700,7 @@ describe('two open windows', () => {
     const own: [string[], string[]] = [[], ['more.md']];
     const asBefore = await countWrites([before, { ...before, files }], own);
     await learner.end();
-    learner = startLearner();
+    learner = visitLesson();
     expect(await countWrites([before, { ...renamed, files }], own)).toBe(
       asBefore,
     );

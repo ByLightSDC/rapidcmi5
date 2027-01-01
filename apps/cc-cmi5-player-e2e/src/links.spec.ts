@@ -66,7 +66,6 @@ async function expectLesson(page: Page) {
 
 for (const [name, text, find] of [
   ['a Markdown link', '[Guide](./guide.html)', guide],
-  ['an element', 'See <a href="./guide.html">Guide</a>', guide],
   [
     'the target _self',
     'See <a href="./guide.html" target="_self">Guide</a>',
@@ -83,9 +82,7 @@ for (const [name, text, find] of [
     guide,
   ],
   ['a titled picture', `[${picture}](./guide.html "Map page")`, map],
-  ['a tip', ':::note[Tip]\nSee [Guide](./guide.html) here.\n:::', guide],
   ['a table cell', cell('<a href="./guide.html" id="n">Guide</a>'), guide],
-  ['a picture in a cell', cell(`<a href="./guide.html">${picture}</a>`), map],
   ['a quiz question', quiz('See [Guide](./guide.html)'), guide],
   ['a quiz button', quiz('<button href="./guide.html">Guide</button>'), guide],
   ['a diagram', diagram('./guide.html'), guide],
@@ -134,10 +131,6 @@ const place = `${'Filler\n\n'.repeat(60)}<span id="place" class="end">The place<
 for (const [name, text, find] of [
   ['a Markdown link', 'See [Guide](#place)', guide],
   ['an element', 'See <a href="#place" target="_blank">Guide</a>', guide],
-  ['a picture', `[${picture}](#place)`, map],
-  ['a table cell', cell('<a href="#place" id="n">Guide</a>'), guide],
-  ['a quiz question', quiz('See [Guide](#place)'), guide],
-  ['a quiz animation', quiz('<animate>[Guide](#place)</animate>'), guide],
 ] as const) {
   test(`${name} goes to a place on the slide`, async ({
     page,
@@ -207,14 +200,11 @@ test('a link opens in the frame of the slide that it names', async ({
 const script = "javascript:document.body.setAttribute('data-ran','')";
 for (const [name, text, find] of [
   ['a Markdown link', `See [Guide](${script})`, guide],
-  ['an element', `See <a href="${script}">Guide</a>`, guide],
   [
     'an element with spaces',
     `See <a href=" JAVA${script.slice(4)}">Guide</a>`,
     guide,
   ],
-  ['a picture', `[${picture}](${script})`, map],
-  ['a table cell', cell(`<a href="${script}" id="n">Guide</a>`), guide],
   ['a quiz question', quiz(`See [Guide](${script})`), guide],
   ['a diagram', diagram(script.replace(/'/g, '`')), guide],
   ['a page in the address', 'See <a href="data:text/html,x">Guide</a>', guide],

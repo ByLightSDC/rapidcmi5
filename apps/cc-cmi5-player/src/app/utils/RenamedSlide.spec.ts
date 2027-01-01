@@ -9,18 +9,11 @@ import {
   SlideActivityType,
   getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
-import Cmi5 from '@xapi/cmi5';
 
-import { refreshLoggingConfig } from '../debug';
-import { installFakeClock } from '../delivery/testSupport/fakeClock';
-import {
-  createFakeStore,
-  createStoreClient,
-} from '../delivery/testSupport/fakeStore';
+import { activityId, startLearner } from '../delivery/testSupport/startLearner';
 import { setCourseAUProgress } from '../redux/auReducer';
 import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
-import { cmi5Instance } from '../session/cmi5';
 import { progressAU, recordSlideEngagement, resumeAU } from './AuUtils';
 import { beginCourseAUProgress } from './CourseAUProgressHelpers';
 import { handleActivityScoring } from './LmsStatementManager';
@@ -52,7 +45,6 @@ interface Lesson {
   slides: Slide[];
 }
 
-const activityId = 'https://example.com/course';
 const longTimeMs = 60_000;
 
 const auJson = ({ folder, slides }: Lesson): CourseAU => ({
@@ -168,16 +160,9 @@ function attempt(
 }
 
 /** One learner and one LMS. Each launch loads the lesson as it is at that time. */
-function startLearner() {
-  localStorage.setItem(
-    'cmi5-player-logging-config',
-    JSON.stringify({ enabled: false }),
-  );
-  refreshLoggingConfig();
-  const clock = installFakeClock();
-  const lms = createFakeStore();
-  const realFetch = globalThis.fetch;
+function visitLesson() {
   const sent: string[] = [];
+  const { clock, lms, end } = startLearner({});
   globalThis.fetch = (url, init) => {
     const { object, verb } = JSON.parse(String(init?.body ?? '{}'));
     const name = String(verb?.id).split('/').pop() ?? '';
@@ -185,30 +170,7 @@ function startLearner() {
     if (isResult && object?.id === activityId) sent.push(name);
     return lms.fetch(url, init);
   };
-  const xapi = createStoreClient();
-  const launchData = {
-    launchMode: 'Normal',
-    contextTemplate: { extensions: {}, contextActivities: {} },
-  };
-  const launchParameters = {
-    fetch: 'https://lms.example.com/launch',
-    actor: { objectType: 'Agent', mbox: 'mailto:learner@example.com' },
-    activityId,
-    registration: '11111111-2222-4333-8444-555555555555',
-  };
-  Object.assign(cmi5Instance, {
-    xapi,
-    launchData,
-    launchParameters,
-    initializedDate: new Date(),
-    getLaunchData: () => launchData,
-    getLaunchParameters: () => launchParameters,
-    progress: async () => undefined,
-    complete: Cmi5.prototype.complete,
-    pass: Cmi5.prototype.pass,
-    sendXapiStatement: (statement: Parameters<Cmi5['sendXapiStatement']>[0]) =>
-      xapi.sendStatement({ statement }),
-  });
+
   let lesson: Lesson;
   let unreadableSlides: number[] | undefined;
 
@@ -275,12 +237,7 @@ function startLearner() {
     },
     /** Loads the lesson once more, as it was the last time. */
     reopen: () => learner.open(lesson, { unreadable: unreadableSlides }),
-    end: async () => {
-      lms.disconnectAll();
-      await clock.settle();
-      globalThis.fetch = realFetch;
-      clock.restore();
-    },
+    end,
   };
 }
 
@@ -317,7 +274,7 @@ async function withOldPlayer(lesson: Lesson, work: () => Promise<void>) {
   if (mergesEveryLevel) editStored((results) => ({ ...hidden, ...results }));
 }
 
-let learner: ReturnType<typeof startLearner>;
+let learner: ReturnType<typeof visitLesson>;
 let mergesEveryLevel = false;
 
 const lessonOf = (...slides: Slide[]): Lesson => ({
@@ -407,6 +364,8 @@ interface Case {
   steps: () => Promise<unknown>;
   shows: Shown;
   /** Where a store that merges every level leads to something else. */
+  /** Runs in both stores, because its credit depends on how they merge. */
+  editedRecord?: boolean;
   showsWhenEveryLevelMerges?: Shown;
 }
 
@@ -447,6 +406,7 @@ const renames = Object.fromEntries(
       [
         `a slide with the activity ${kind} is renamed twice`,
         {
+          editedRecord: true,
           steps: async () => {
             await passQuiz(withQuiz('q.md', changes));
             await open('r.md');
@@ -579,6 +539,7 @@ const cases: Record<string, Case> = {
     shows: kept('q.md'),
   },
   'an older player stored a failure under the new path': {
+    editedRecord: true,
     steps: async () => {
       await passQuiz();
       await withOldPlayer(renamed, () => learner.answer(1, false));
@@ -588,6 +549,7 @@ const cases: Record<string, Case> = {
   },
   // A reset is stored as an activity without a result.
   'an older player stored no result or a reset under the new path': {
+    editedRecord: true,
     steps: async () => {
       await passQuiz();
       await withOldPlayer(renamed, () => learner.read(0));
@@ -596,6 +558,7 @@ const cases: Record<string, Case> = {
     shows: notTaken('r.md'),
   },
   'the second rename follows a failure with an older player': {
+    editedRecord: true,
     steps: async () => {
       await passQuiz();
       await withOldPlayer(renamed, () => learner.answer(1, false));
@@ -605,6 +568,7 @@ const cases: Record<string, Case> = {
     showsWhenEveryLevelMerges: notTaken('s.md'),
   },
   'the second rename follows a visit without a result in an older player': {
+    editedRecord: true,
     steps: async () => {
       await passQuiz();
       await withOldPlayer(renamed, () => learner.read(0));
@@ -613,6 +577,7 @@ const cases: Record<string, Case> = {
     shows: notTaken('s.md'),
   },
   'a failure under the new path has an earlier time than the pass': {
+    editedRecord: true,
     steps: async () => {
       await passQuiz();
       await learner.open(renamed);
@@ -641,6 +606,7 @@ const cases: Record<string, Case> = {
     shows: kept('r.md'),
   },
   'a retake between two renames fails': {
+    editedRecord: true,
     steps: async () => {
       await passQuiz();
       await learner.open(renamed);
@@ -685,6 +651,7 @@ const cases: Record<string, Case> = {
     shows: { ...failed('r.md'), percent: 75, slides: [0, 1] },
   },
   'a failed attempt was enough for the activity before two renames': {
+    editedRecord: true,
     steps: async () => {
       await learner.open(withQuiz('q.md', anyAttempt));
       await learner.read(0);
@@ -861,6 +828,7 @@ const cases: Record<string, Case> = {
   // in the record tells of it any more.
   'a window with the old lesson replaces a later failure, and passed is sent because that window finished the unit':
     {
+      editedRecord: true,
       steps: async () => {
         await learner.open(before);
         await learner.read(0);
@@ -984,10 +952,12 @@ const cases: Record<string, Case> = {
     shows: kept('r.md'),
   },
   'the record does not tell the kind of the activity': {
+    editedRecord: true,
     steps: () => passWithRecord(renamed, () => ({ type: undefined })),
     shows: kept('r.md'),
   },
   'the record holds no times': {
+    editedRecord: true,
     steps: () =>
       passWithRecord(renamed, () => ({
         completedAt: undefined,
@@ -996,19 +966,23 @@ const cases: Record<string, Case> = {
     shows: kept('r.md'),
   },
   'the time of the result is not a text': {
+    editedRecord: true,
     steps: () =>
       passWithRecord(renamed, () => ({ completedAt: unreadableText })),
     shows: notTaken('r.md'),
   },
   'the time of the pass is not a text': {
+    editedRecord: true,
     steps: () => passWithRecord(renamed, () => ({ passedAt: unreadableText })),
     shows: notTaken('r.md'),
   },
   'the path of the result is not a text': {
+    editedRecord: true,
     steps: () => passWithRecord(renamed, () => ({ slideGuid: unreadableText })),
     shows: notTaken('r.md'),
   },
   'the record holds neither the kind nor a time that is a text': {
+    editedRecord: true,
     steps: () =>
       passWithRecord(renamed, () => ({
         type: undefined,
@@ -1019,6 +993,7 @@ const cases: Record<string, Case> = {
   // The next five have no rename. They show what a rename has to keep.
   // The player starts anew when it cannot restore a record.
   'the time of the result is not a text and no slide is renamed': {
+    editedRecord: true,
     steps: () =>
       passWithRecord(before, () => ({ completedAt: unreadableText })),
     shows: { percent: 0, slides: [], results: { 'q.md': 'none' } },
@@ -1091,23 +1066,25 @@ describe.each([
 ])('a pass in a store that merges %s, when', (_name, everyLevel) => {
   beforeEach(() => {
     mergesEveryLevel = everyLevel;
-    learner = startLearner();
+    learner = visitLesson();
     if (everyLevel) learner.lms.mergeEveryLevel();
   });
   afterEach(() => learner.end());
 
-  it.each(Object.entries(cases))(
-    '%s',
-    async (_case, { steps, shows, showsWhenEveryLevelMerges }) => {
-      const expected = (everyLevel && showsWhenEveryLevelMerges) || shows;
-      await steps();
-      expect(shown()).toEqual({ sent: [], ...expected });
+  it.each(
+    Object.entries(cases).filter(
+      ([, entry]) =>
+        !everyLevel || entry.editedRecord || entry.showsWhenEveryLevelMerges,
+    ),
+  )('%s', async (_case, { steps, shows, showsWhenEveryLevelMerges }) => {
+    const expected = (everyLevel && showsWhenEveryLevelMerges) || shows;
+    await steps();
+    expect(shown()).toEqual({ sent: [], ...expected });
 
-      // The next opening finds the same credit and sends nothing again.
-      const stored = copy(record().progress.activityStatus);
-      await learner.reopen();
-      expect(record().progress.activityStatus).toMatchObject(stored);
-      expect(learner.results()).toEqual([]);
-    },
-  );
+    // The next opening finds the same credit and sends nothing again.
+    const stored = copy(record().progress.activityStatus);
+    await learner.reopen();
+    expect(record().progress.activityStatus).toMatchObject(stored);
+    expect(learner.results()).toEqual([]);
+  });
 });

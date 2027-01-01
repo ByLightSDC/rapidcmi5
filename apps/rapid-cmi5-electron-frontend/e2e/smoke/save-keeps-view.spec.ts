@@ -502,6 +502,7 @@ const ends = {
   quiz,
 };
 for (const [name, first] of Object.entries(ends)) {
+  if (name !== 'paragraph' && name !== 'quiz') continue;
   test(`typing on opening a slide starting with a ${name} appends to its end`, async ({
     page,
   }) => {

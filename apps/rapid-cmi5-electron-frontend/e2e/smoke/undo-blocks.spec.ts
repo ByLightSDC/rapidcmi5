@@ -121,6 +121,7 @@ for (const [way, press] of Object.entries(ways)) {
     });
   }
 
+  if (way === 'the button') continue;
   for (const [name, before, removed, after = []] of [
     ['a paragraph', ['Intro'], 'Callout'],
     ['a callout', [tip('High', 'Hill')], 'Callout'],

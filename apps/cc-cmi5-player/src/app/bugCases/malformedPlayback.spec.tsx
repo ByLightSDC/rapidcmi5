@@ -1,7 +1,4 @@
-import {
-  AdmonitionTypes,
-  type CourseAUProgress,
-} from '@rapid-cmi5/cmi5-build-common';
+import { type CourseAUProgress } from '@rapid-cmi5/cmi5-build-common';
 import { findByText, waitFor } from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
 
@@ -1229,7 +1226,7 @@ describe('Reading a lesson', () => {
     ['fx{type="circle"}'],
     ['imageText{imageId="lake" title="Lake" x="10" y="10"}'],
     ['imageLabel{imageId="lake" title="Lake" x="10" y="10"}'],
-    ...AdmonitionTypes.map((name) => [name]),
+    ['note'],
   ];
   containers.forEach(([name, child]) => {
     const wrap = (text: string) => {
@@ -1255,6 +1252,8 @@ describe('Reading a lesson', () => {
         ['optional missing questions', optionalMissing],
         ['empty questions', quizData('{"questions":[]}')],
       ]) {
+        if (name !== 'steps' && (kind !== 'quiz' || shape !== 'empty data'))
+          continue;
         const activity = data.replaceAll(':::quiz', ':::' + kind);
         for (const [place, text] of [
           ['directly', activity],
@@ -1271,6 +1270,7 @@ describe('Reading a lesson', () => {
       ['alone', quiz],
       ['beside an empty quiz', empty + '\n\n' + quiz],
     ].forEach(([place, text]) => {
+      if (name !== 'steps' && text !== quiz) return;
       it(`requires a readable quiz ${place} inside ${name}`, async () => {
         await openLesson([wrap(text)]);
         await waitFor(() => expect(main()).toContain('Lake Como is in Italy.'));

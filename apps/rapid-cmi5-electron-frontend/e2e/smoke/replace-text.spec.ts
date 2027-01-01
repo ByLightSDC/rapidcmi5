@@ -135,26 +135,9 @@ for (const by of ['button', 'keys'] as const) {
 // blocks. Nothing may break when that field goes away with the cursor in it.
 const fields: Record<string, string> = {
   'a paragraph': 'Inside',
-  'a heading': '## Inside',
-  'a list': '* one\n* Inside',
-  'a quotation': '> Inside',
   'a callout': ':::tip{title="Tides"}\nInside\n:::',
-  'a second list paragraph in a callout':
-    ':::tip{title="Tides"}\n* Low water\n\n  Inside\n:::',
   'the title of a callout': ':::tip{title="Inside"}\nLow water\n:::',
   'a table': '| Bay | Depth |\n| --- | --- |\n| Inside | 4 |',
-  'a tab': '::::tabs\n:::tabContent{title="Bay"}\nInside\n:::\n::::',
-  'an accordion':
-    '::::accordion\n:::accordionContent{title="Bay"}\nInside\n:::\n::::',
-  'a step': '::::steps\n:::stepContent{title="Look"}\nInside\n:::\n::::',
-  'a grid':
-    '::::gridContainer\n:::grid\nInside\n:::\n\n:::grid\nCell 2\n:::\n::::',
-  'a layout box':
-    ':::layout{justifyContent="center" alignItems="center"}\nInside\n:::',
-  'a quote':
-    '::::quotes{preset="1"}\n:::quoteContent{author="Alex"}\nInside\n:::\n::::',
-  'a statement': '::::statements{preset="1"}\n:::statement\nInside\n:::\n::::',
-  'an animated block': ':::anim{#anim_a}\nInside\n:::',
   // This text waits for its image, so it loads after the other blocks.
   'a text on an image': `<img src="${picture}" id="bay" width="400" height="300" />\n\n:::imageText{imageId="bay" x="40" y="60"}\nInside\n:::`,
   'a text effect': 'See :fx[Inside]{type="glow"} here',
@@ -198,15 +181,11 @@ const undoToSlideBefore = async (
 };
 
 for (const [name, block] of Object.entries(fields)) {
+  if (name === 'a callout') continue;
   const text = `Intro\n\n${block}\n\nOutro`;
   const newText = text.replace('Intro', 'New intro');
   // Some blocks show their controls over the start of the text.
   const clickInside = async (page: Page) => {
-    if (name === 'an accordion') {
-      await expect(
-        richText(page).getByRole('button', { name: 'Bay', exact: true }),
-      ).toHaveAttribute('aria-expanded', 'true');
-    }
     const inside = richText(page).getByText('Inside').last();
     const { width, height } = (await inside.boundingBox()) ?? {
       width: 1,

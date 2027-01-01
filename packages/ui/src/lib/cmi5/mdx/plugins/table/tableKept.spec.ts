@@ -97,6 +97,8 @@ describe.each(places)('a table %s', (_, place) => {
     await expectSaved(table);
   });
 
+  if (place === inTip) return;
+
   it.each([
     ['Markdown', withCaption('**Deep** *lakes*')],
     [

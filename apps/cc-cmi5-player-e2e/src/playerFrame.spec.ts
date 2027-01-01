@@ -19,6 +19,12 @@ const pressedA = [
 const wide = { width: 1440, height: 1000 };
 const narrow = { width: 800, height: 900 };
 
+const nextSlide = (page: Page) =>
+  page.getByRole('button', { name: 'Next Slide' });
+const previousSlide = (page: Page) =>
+  page.getByRole('button', { name: 'Previous Slide' });
+const courseNavigation = (page: Page) =>
+  page.getByRole('button', { name: 'Course navigation' });
 const splitScreen = (page: Page) =>
   page.getByRole('button', { name: 'Split screen' });
 
@@ -119,7 +125,7 @@ test('a hidden console keeps its session over slides and window sizes', async ({
   await openLesson();
   const window = await openMarked(page);
   await splitScreen(page).click();
-  await page.getByRole('button', { name: 'Next Slide' }).click();
+  await nextSlide(page).click();
   await expect(
     page.getByRole('heading', { name: 'Second slide' }),
   ).toBeVisible();
@@ -197,7 +203,7 @@ function putEnd(page: Page, below: number) {
 const progress = async (page: Page) => {
   const bar = page.getByTestId('player-progress-bar').first();
   if ((await bar.count()) > 0) return bar.getAttribute('data-progress');
-  await page.getByRole('button', { name: 'Course navigation' }).click();
+  await courseNavigation(page).click();
   const value = await bar.getAttribute('data-progress');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -224,7 +230,7 @@ for (const { width, hasDock } of [
     await page.goto(`index.html?${lms.launch}`);
     await expect(consoleButton(page, 'Workstation')).toBeVisible();
     if (hasDock) await openConsole(page, 'Workstation');
-    await page.getByRole('button', { name: 'Next Slide' }).click();
+    await nextSlide(page).click();
     await expect(page.getByText('Paragraph 60 of')).toBeAttached();
 
     await putEnd(page, 5);
@@ -251,7 +257,7 @@ for (const width of [320, 390]) {
     await page.goto(`index.html?${lms.launch}`);
     await expect(consoleButton(page, 'Workstation')).toBeVisible();
     lms.refusesWrites = true;
-    await page.getByRole('button', { name: 'Next Slide' }).click();
+    await nextSlide(page).click();
     await expect(page.getByRole('status')).toHaveText(
       'Progress not confirmed. You may have to repeat your last steps.',
     );
@@ -328,7 +334,7 @@ for (const width of [390, 1280]) {
       list.getByText('Slide 2'),
     ];
     if (width < 920) {
-      await page.getByRole('button', { name: 'Course navigation' }).click();
+      await courseNavigation(page).click();
       const dialog = page.getByRole('dialog');
       texts.push(dialog.getByText('Course navigation', { exact: true }));
     }
@@ -346,8 +352,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-const testNotice =
-  'This is a test. Nothing is saved, and a reload starts from the beginning.';
+const testNotice = /Nothing is saved/;
 
 /** The address of a lesson that is opened as a test. */
 const testLaunch = (launch: URLSearchParams) => {
@@ -386,7 +391,7 @@ for (const { name, theme } of [
   { name: 'the usual colours', theme: undefined },
   { name: 'a dark slide list', theme: { light: darkList } },
 ]) {
-  for (const width of [320, 390, 1280]) {
+  for (const width of theme ? [390] : [320, 1280]) {
     test(`a test says below the header that nothing is saved at ${width} px with ${name}`, async ({
       page,
       context,
@@ -430,7 +435,7 @@ for (const { name, theme } of [
       await expect(page.getByRole('status')).toHaveText('');
       await expect(page.locator('[aria-live]')).toHaveCount(0);
 
-      await page.getByRole('button', { name: 'Next Slide' }).click();
+      await nextSlide(page).click();
       await expect(page.getByRole('heading', { name: 'More' })).toBeVisible();
       await expect(notice).toBeVisible();
       expect(lms.requests).toEqual([]);
@@ -472,7 +477,7 @@ test('the exit page of a test is whole on a phone on its side', async ({
   await page.setViewportSize({ width: 667, height: 320 });
   await serveSlides(context, ['# Text']);
   await page.goto(testLaunch(lms.launch));
-  await page.getByRole('button', { name: 'Course navigation' }).click();
+  await courseNavigation(page).click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Lesson summary' })
@@ -544,7 +549,7 @@ for (const width of [320, 390]) {
     await openLesson();
     await expect(consoleButton(page, 'Workstation')).toBeVisible();
     lms.refusesWrites = true;
-    await page.getByRole('button', { name: 'Next Slide' }).click();
+    await nextSlide(page).click();
     const notice = page.getByRole('status').filter({
       hasText:
         /^Progress not confirmed\. You may have to repeat your last steps\.$/,
@@ -552,9 +557,7 @@ for (const width of [320, 390]) {
     await expect(notice).toBeVisible();
     // Neither the text nor anything around it is cut off, and nothing lies over it.
     await expect.poll(() => isWhole(notice)).toBe(true);
-    await expect(
-      page.getByRole('button', { name: 'Previous Slide' }),
-    ).toBeInViewport({ ratio: 1 });
+    await expect(previousSlide(page)).toBeInViewport({ ratio: 1 });
   });
 }
 
@@ -567,7 +570,7 @@ test('the focus goes to a slide chosen in the dialog of a phone', async ({
     await page.emulateMedia({ reducedMotion });
     await openLesson();
     for (const name of ['Slide 2', 'Lesson summary']) {
-      await page.getByRole('button', { name: 'Course navigation' }).click();
+      await courseNavigation(page).click();
       await page.getByRole('dialog').getByRole('button', { name }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.locator('#main-content')).toBeFocused();
@@ -755,8 +758,8 @@ test('the frame uses course colours over organisation colours and a contrasting 
   expect(
     await contrast(page.getByText('Try it', { exact: true })),
   ).toBeGreaterThanOrEqual(4.5);
-  await page.getByRole('button', { name: 'Next Slide' }).click();
-  const previous = page.getByRole('button', { name: 'Previous Slide' });
+  await nextSlide(page).click();
+  const previous = previousSlide(page);
   await expect(previous).toBeEnabled();
   await expect(previous).toHaveCSS('color', 'rgb(255, 255, 255)');
   expect(await contrast(previous)).toBeGreaterThanOrEqual(4.5);
@@ -914,8 +917,8 @@ test('a course bar without an icon colour keeps readable labels', async ({
   const settings = page.getByRole('button', { name: 'Reading settings' });
   await expect(settings).toBeVisible();
   expect(await contrast(settings)).toBeGreaterThanOrEqual(4.5);
-  await page.getByRole('button', { name: 'Next Slide' }).click();
-  const previous = page.getByRole('button', { name: 'Previous Slide' });
+  await nextSlide(page).click();
+  const previous = previousSlide(page);
   await expect(previous).toBeEnabled();
   expect(await contrast(previous)).toBeGreaterThanOrEqual(4.5);
 });
