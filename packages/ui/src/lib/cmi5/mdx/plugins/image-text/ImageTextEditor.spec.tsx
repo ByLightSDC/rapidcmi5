@@ -63,6 +63,16 @@ describe('ImageTextEditor', () => {
   });
   afterEach(() => jest.useRealTimers());
 
+  it('follows a replacement image layer', async () => {
+    renderOverlay(makeNode('A'));
+    const layer = screen.getByTestId('layer');
+    const next = layer.cloneNode(false);
+    await act(async () => {
+      layer.replaceWith(next);
+    });
+    expect(next.childNodes).toHaveLength(1);
+  });
+
   it('draws the text in its own slide', () => {
     renderOverlay(makeNode('A'));
     expect(screen.getByTestId('layer').childElementCount).toBe(1);

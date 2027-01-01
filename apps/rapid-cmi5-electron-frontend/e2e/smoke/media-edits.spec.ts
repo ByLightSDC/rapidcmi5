@@ -158,3 +158,20 @@ for (const style of [
     },
   );
 }
+
+test('an inline picture keeps the text column and uses the gutter once', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const image = (name: string) =>
+    `<img src="${picture}" alt="${name}" contentWidth="small" width="400" height="300" />`;
+  await openSlide(page, `Lake view ${image('Bay')}\n\n${image('Shore')}`);
+  const above = await page.getByText('Above', { exact: true }).boundingBox();
+  const caption = await page
+    .getByText('Lake view', { exact: true })
+    .boundingBox();
+  expect(caption?.x).toBe(above?.x);
+  const bay = await page.getByAltText('Bay').boundingBox();
+  const shore = await page.getByAltText('Shore').boundingBox();
+  expect(bay?.width).toBe(shore?.width);
+});
