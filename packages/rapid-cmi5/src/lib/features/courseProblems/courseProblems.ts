@@ -1,4 +1,8 @@
-import { CourseData, getStoredActivities } from '@rapid-cmi5/cmi5-build-common';
+import {
+  countPicturesWithoutText,
+  CourseData,
+  getStoredActivities,
+} from '@rapid-cmi5/cmi5-build-common';
 import {
   classId,
   labUuid,
@@ -19,6 +23,17 @@ import {
   LESSON_BLOCKED_ERROR,
 } from '../scenarios/labProblems';
 
+/** One point of the export list, with the place that it is about. */
+export type CourseProblem = {
+  message: string;
+  /** The name of the lesson. Only a missing file has none, and names itself. */
+  lesson?: string;
+  /** The slide, with its file if the editor can open it. */
+  slide?: { title: string; filepath?: string };
+  /** What on the slide needs attention, such as one question. */
+  part?: string;
+};
+
 /** The page answers the author again after this many milliseconds. */
 const MAX_BUSY_TIME = 12;
 
@@ -36,11 +51,13 @@ const isStoredQuestion = (value: unknown): value is StoredQuestion =>
   typeof value.type === 'string' &&
   isRecord(value.typeAttributes);
 
-const checkSlide = (content: string, place: string) => {
+const checkSlide = (
+  content: string,
+  report: (message: string, part?: string) => void,
+) => {
   let questions = 0;
-  const problems: string[] = [];
   const unreadable = (name: keyof typeof activityNames) => {
-    problems.push(`${place}: Could not read the ${activityNames[name]}.`);
+    report(`Could not read the ${activityNames[name]}.`);
   };
   const activities = getStoredActivities(content, unreadable);
   for (const { name, data } of activities) {
@@ -58,8 +75,7 @@ const checkSlide = (content: string, place: string) => {
         return;
       }
       const message = storedFieldError(schema, value);
-      if (message)
-        problems.push(`${place}, ${activityNames[name]}: ${label}${message}.`);
+      if (message) report(`${label}${message}.`, activityNames[name]);
     };
     if (name === 'scenario' || name === 'consoles') {
       if (
@@ -82,22 +98,20 @@ const checkSlide = (content: string, place: string) => {
       unreadable(name);
       continue;
     }
-    if (!data.questions.length)
-      problems.push(`${place}, ${activityNames[name]}: ${NO_QUESTIONS}.`);
+    if (!data.questions.length) report(`${NO_QUESTIONS}.`, activityNames[name]);
     questions += data.questions.length;
     data.questions.forEach((question: unknown, index: number) => {
       const label = `${name === 'ctf' ? 'CTF ' : ''}question ${index + 1}`;
       if (!isStoredQuestion(question)) {
-        problems.push(`${place}: Could not read ${label}.`);
+        report(`Could not read ${label}.`);
         return;
       }
       for (const message of getAnswerProblems(question, name === 'ctf')) {
-        problems.push(`${place}, ${label}: ${message}.`);
+        report(`${message}.`, label);
       }
     });
   }
   return {
-    problems,
     questions,
     labs: countLabNames(activities.map(({ name }) => name)),
   };
@@ -106,7 +120,8 @@ const checkSlide = (content: string, place: string) => {
 /**
  * Reports missing files, unreadable slides and activities, and problems with
  * answers or labs before export. A long course is read in parts so that the
- * page stays usable.
+ * page stays usable. Pictures without text come apart, because only the author
+ * knows whether that is right.
  */
 export async function inspectCourse(
   { blocks }: CourseData,
@@ -116,36 +131,52 @@ export async function inspectCourse(
   let questions = 0;
   let labLessons = 0;
   // A lesson that cannot be completed must not be lost at the end of the list.
-  const lessonProblems: string[] = [];
-  const problems: string[] = [...missingFiles];
+  const lessonProblems: CourseProblem[] = [];
+  const problems = missingFiles.map((message): CourseProblem => ({ message }));
+  const pictures: CourseProblem[] = [];
   let pause = performance.now() + MAX_BUSY_TIME;
   for (const lesson of blocks.flatMap(({ aus }) => aus)) {
     const labs: LabCount[] = [];
-    for (const { slideTitle, content } of lesson.slides) {
-      const place = `Lesson "${lesson.auName}", slide "${slideTitle}"`;
+    for (const { slideTitle, content, filepath } of lesson.slides) {
+      const place = {
+        lesson: lesson.auName,
+        slide: { title: slideTitle, filepath },
+      };
       if (content === undefined) {
         // The reader already names every missing file, including slides with fallback text.
         if (!missingFiles.length)
-          problems.push(`${place}: The slide file is missing.`);
+          problems.push({
+            lesson: lesson.auName,
+            slide: { title: slideTitle },
+            message: 'The slide file is missing.',
+          });
         continue;
       }
       if (typeof content !== 'string') {
-        problems.push(`${place}: Could not read this slide.`);
+        problems.push({ ...place, message: 'Could not read this slide.' });
         continue;
       }
-      if (!content.includes(':::')) continue;
       if (performance.now() > pause) {
         await new Promise((resolve) => setTimeout(resolve));
         if (signal?.aborted) return;
         pause = performance.now() + MAX_BUSY_TIME;
       }
+      const missingText = countPicturesWithoutText(content);
+      if (missingText)
+        pictures.push({
+          ...place,
+          message:
+            missingText === 1 ? '1 picture.' : `${missingText} pictures.`,
+        });
+      if (!content.includes(':::')) continue;
       try {
-        const slide = checkSlide(content, place);
+        const slide = checkSlide(content, (message, part) =>
+          problems.push({ ...place, part, message }),
+        );
         questions += slide.questions;
         labs.push(slide.labs);
-        problems.push(...slide.problems);
       } catch {
-        problems.push(`${place}: Could not read this slide.`);
+        problems.push({ ...place, message: 'Could not read this slide.' });
       }
     }
     const counts = addLabs(labs);
@@ -169,7 +200,12 @@ export async function inspectCourse(
       }
     }
     if (labProblem)
-      lessonProblems.push(`Lesson "${lesson.auName}": ${labProblem}`);
+      lessonProblems.push({ lesson: lesson.auName, message: labProblem });
   }
-  return { problems: [...lessonProblems, ...problems], questions, labLessons };
+  return {
+    problems: [...lessonProblems, ...problems],
+    pictures,
+    questions,
+    labLessons,
+  };
 }

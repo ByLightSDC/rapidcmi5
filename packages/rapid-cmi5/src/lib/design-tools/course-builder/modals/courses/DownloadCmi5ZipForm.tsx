@@ -43,7 +43,11 @@ import {
   useState,
 } from 'react';
 import { GitContext } from '../../../../state/session/GitContext';
-import { CourseProblems, useCourseChecks } from './CourseProblems';
+import {
+  CourseProblems,
+  type SlideStep,
+  useCourseChecks,
+} from './CourseProblems';
 import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
 
 /** A longer list would not fit in the notification. */
@@ -97,6 +101,7 @@ export function DownloadCmi5ZipForm({
   saveCourseFile,
   defaultData,
   modalObj,
+  slideStep,
   handleCloseModal,
   handleModalAction,
 }: {
@@ -106,6 +111,7 @@ export function DownloadCmi5ZipForm({
   saveCourseFile: () => Promise<string[]>;
   defaultData: DownloadCmi5Type;
   modalObj: CommonAppModalState;
+  slideStep: SlideStep;
   handleCloseModal: () => void;
   handleModalAction: (
     modalId: string,
@@ -276,7 +282,18 @@ export function DownloadCmi5ZipForm({
                   )}
                 />
               </Stack>
-              <CourseProblems checks={checks} failed={failed} />
+              <CourseProblems
+                checks={checks}
+                failed={failed}
+                slideStep={(filepath) => {
+                  const step = slideStep(filepath);
+                  if (!step) return undefined;
+                  return () => {
+                    handleCloseModal();
+                    step();
+                  };
+                }}
+              />
             </Stack>
             {settings && (
               <Stack spacing={1}>

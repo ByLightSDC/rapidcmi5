@@ -7,8 +7,16 @@ const { inspectCourse } = loadEditor<typeof import('./courseProblems')>(`
   export { inspectCourse } from '../features/courseProblems/courseProblems';
 `);
 
+/** The place and text of each problem, in one line as the list shows them. */
 const findCourseProblems = async (course: CourseData, signal?: AbortSignal) =>
-  (await inspectCourse(course, signal))?.problems ?? [];
+  ((await inspectCourse(course, signal))?.problems ?? []).map(
+    ({ lesson, slide, part, message }) =>
+      [
+        `Lesson "${lesson}"`,
+        ...(slide ? [`slide "${slide.title}"`] : []),
+        ...(part ? [part] : []),
+      ].join(', ') + `: ${message}`,
+  );
 
 const block = (name: string, data: unknown) =>
   `:::${name}\n\`\`\`json\n${JSON.stringify(data)}\n\`\`\`\n:::`;
@@ -191,6 +199,27 @@ describe('inspectCourse', () => {
       questions: 3,
       problems: [],
     });
+  });
+
+  it('names the slides with a picture that has no text, apart from the problems', async () => {
+    const course = courseOf([
+      '![](a.png)\n\n![A lake](b.png) and ![ ](c.png)',
+      '<img alt="" src="a.png" width="20" />\n\n<img alt="A lake" src="b.png" />',
+      ':::quotes\n<img src="a.png" />\n:::',
+      '```md\n![](a.png)\n<img src="a.png" />\n```',
+    ]);
+    course.blocks[0].aus[0].slides[1].filepath = 'course/two.md';
+    const report = await inspectCourse(course);
+    expect(report?.problems).toEqual([]);
+    expect(report?.pictures).toEqual([
+      expect.objectContaining({ message: '2 pictures.' }),
+      {
+        lesson: 'Basics',
+        slide: { title: 'Slide 2', filepath: 'course/two.md' },
+        message: '1 picture.',
+      },
+      expect.objectContaining({ message: '1 picture.' }),
+    ]);
   });
 
   describe('in a course that takes long to read', () => {

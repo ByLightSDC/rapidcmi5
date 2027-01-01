@@ -13,6 +13,7 @@ import {
   DownloadCmi5Outcome,
   DownloadCmi5Type,
 } from '../../../../state/dialogs/CourseBuilderApiTypes';
+import type { CourseProblem } from '../../../../features/courseProblems/courseProblems';
 import { downloadCmi5ZipModalId } from '../../../../state/dialogs/constants';
 import { DownloadCmi5ZipForm } from './DownloadCmi5ZipForm';
 
@@ -31,7 +32,11 @@ jest.mock('../../../../state/session/RapidCmi5OptsContext', () => ({
 
 const mockClearExport = jest.fn();
 const mockReadCourse = jest.fn<Promise<object | undefined>, []>();
-const mockFindProblems = jest.fn<Promise<string[]>, [object, AbortSignal]>();
+const mockFindProblems = jest.fn<
+  Promise<CourseProblem[]>,
+  [object, AbortSignal]
+>();
+const mockPictures = jest.fn<CourseProblem[], []>();
 
 // The real context module loads the whole editor, and the form only needs the export action.
 jest.mock('../../../../state/session/GitContext', () => ({
@@ -50,6 +55,7 @@ jest.mock('../../../../state/session/GitContext', () => ({
 jest.mock('../../../../features/courseProblems/courseProblems', () => ({
   inspectCourse: async (course: object, signal: AbortSignal) => ({
     problems: await mockFindProblems(course, signal),
+    pictures: mockPictures(),
     questions: 5,
     labLessons: 1,
   }),
@@ -62,6 +68,7 @@ jest.mock('../../../../app/HostOptionsContext', () => ({
 
 const onAnswer = jest.fn();
 const onClose = jest.fn();
+const onOpenSlide = jest.fn();
 const answer = [downloadCmi5ZipModalId, 1, { zipName: 'course.zip' }];
 
 const form = (courseTheme?: Rc5Theme, courseDirty = false) => (
@@ -73,6 +80,9 @@ const form = (courseTheme?: Rc5Theme, courseDirty = false) => (
         saveCourseFile={async () => []}
         defaultData={{ zipName: 'course.zip' }}
         modalObj={{ type: downloadCmi5ZipModalId, id: null, name: null }}
+        slideStep={(filepath) =>
+          filepath === 'course/one.md' ? onOpenSlide : undefined
+        }
         handleCloseModal={onClose}
         handleModalAction={onAnswer}
       />
@@ -94,6 +104,7 @@ describe('the export form', () => {
     jest.resetAllMocks();
     mockReadCourse.mockResolvedValue({ courseTitle: 'Course' });
     mockFindProblems.mockResolvedValue([]);
+    mockPictures.mockReturnValue([]);
   });
 
   it('offers to save only until the new appearance is written, even if the download is canceled', async () => {
@@ -115,7 +126,9 @@ describe('the export form', () => {
 
   it('opens the full list of problems and still exports', async () => {
     mockFindProblems.mockResolvedValue(
-      [1, 2, 3, 4, 5, 6, 7, 8].map((slide) => `Problem ${slide}`),
+      [1, 2, 3, 4, 5, 6, 7, 8].map((slide) => ({
+        message: `Problem ${slide}`,
+      })),
     );
     mockExport.mockResolvedValue('started');
     renderForm();
@@ -129,6 +142,32 @@ describe('the export form', () => {
     );
     await submit();
     expect(await screen.findAllByText('Download started')).toHaveLength(1);
+  });
+
+  it('closes for the slide of a hint, and links no slide that is gone', async () => {
+    const hint = (title: string, filepath: string) => ({
+      lesson: 'Basics',
+      slide: { title, filepath },
+      message: '1 picture.',
+    });
+    mockPictures.mockReturnValue([
+      hint('One', 'course/one.md'),
+      hint('Two', 'course/two.md'),
+    ]);
+    renderForm();
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /^All course checks passed · 2 hints/,
+      }),
+    );
+    expect(screen.getByText(/slide "Two": 1 picture/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /"Two"/ })).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Lesson "Basics", slide "One":' }),
+    );
+    expect(onClose).toHaveBeenCalled();
+    expect(onOpenSlide).toHaveBeenCalled();
   });
 
   it.each([
