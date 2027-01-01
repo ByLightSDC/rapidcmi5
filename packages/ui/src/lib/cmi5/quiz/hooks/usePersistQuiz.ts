@@ -18,7 +18,7 @@ type UsePersistQuizOptions = {
   /** The slide on which the learner has answered the quiz. */
   answeredOn: MutableRefObject<number | undefined>;
   setActivityCache?: SetActivityCacheHandler | null;
-  currentQuestion: number;
+  currentQuestion?: number;
   allAnswers: AnswerType[];
   quizId: string;
   activeTab?: number;

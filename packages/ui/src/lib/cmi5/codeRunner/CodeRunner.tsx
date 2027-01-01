@@ -13,7 +13,8 @@ import { isDefaultActivityTitle } from '../../forms/activityTitle';
 import { ActivityBody, ActivityCard } from '../ActivityCard';
 import { activityLayout } from '../../styles/theme/activities';
 import { controlSizes, productTokens } from '../../styles/theme';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePersistQuizProgress } from '../quiz/hooks/usePersistQuiz';
 
 import { MonacoEditor, resolveMonacoLanguage } from '../../forms/MonacoEditor';
 
@@ -78,13 +79,34 @@ function buildActivityContent(content: CodeRunnerContent): CodeRunnerContent {
   };
 }
 
-export function CodeRunner({
+export function CodeRunner(props: CodeRunnerProps) {
+  const { activeTab, getActivityCache, isAuthenticated, isTestMode } =
+    props.auProps;
+  const { rc5id } = props.content;
+  const quizId = rc5id
+    ? 'codeRunner/block/' + encodeURIComponent(rc5id)
+    : 'codeRunner/' + encodeURIComponent(buildCodeRunnerQuizId(props.content));
+  const readSlide =
+    getActivityCache && (isAuthenticated || isTestMode) ? activeTab : undefined;
+  return (
+    <Program
+      key={JSON.stringify([quizId, activeTab, readSlide])}
+      {...props}
+      quizId={quizId}
+      readSlide={readSlide}
+    />
+  );
+}
+
+function Program({
+  quizId,
+  readSlide,
   auProps,
   content,
   innerSx,
   outerSx,
   outerStyle,
-}: CodeRunnerProps) {
+}: CodeRunnerProps & { quizId: string; readSlide?: number }) {
   const { description = defaultCodeDescription } = content;
   const { setProgress, submitScore, isAuthenticated, isTestMode } = auProps;
 
@@ -94,7 +116,47 @@ export function CodeRunner({
     content.programmingLanguage ?? 'javascript',
   );
 
-  const [submissionStr, setSubmissionStr] = useState('');
+  const { activeTab, getActivityCache, setActivityCache } = auProps;
+  const [loading, setLoading] = useState(readSlide !== undefined);
+  const [submissionStr, setSubmissionStr] = useState(content.student ?? '');
+  const [readFailed, setReadFailed] = useState(false);
+  const edited = useRef(false);
+  const answeredOn = useRef<number>();
+  const getter = useRef(getActivityCache);
+  getter.current = getActivityCache;
+  const saveNow = usePersistQuizProgress({
+    readyToPersist: edited,
+    answeredOn,
+    setActivityCache,
+    allAnswers: useMemo(() => [submissionStr], [submissionStr]),
+    quizId,
+    activeTab,
+  });
+  useEffect(() => {
+    if (readSlide === undefined) return;
+    let closed = false;
+    async function load(slideNumber: number) {
+      try {
+        const saved = await getter.current?.(RC5ActivityTypeEnum.quiz, {
+          quizId,
+          slideNumber,
+        });
+        if (closed) return;
+        const program =
+          saved && 'quizId' in saved ? saved.answers?.[0] : undefined;
+        if (typeof program === 'string') setSubmissionStr(program);
+      } catch {
+        if (!closed) setReadFailed(true);
+      } finally {
+        if (!closed) setLoading(false);
+      }
+    }
+    load(readSlide);
+    return () => {
+      closed = true;
+    };
+  }, [readSlide, quizId]);
+
   const [successStr, setSuccessStr] = useState('');
   const [errorStr, setErrorStr] = useState('');
   const [compileStr, setCompileStr] = useState('');
@@ -107,10 +169,6 @@ export function CodeRunner({
     starterLines * activityLayout.codeLineHeight + activityLayout.codeInset,
   );
   const editorName = `${content.title || 'Code'} editor`;
-
-  useEffect(() => {
-    setSubmissionStr(content.student ?? '');
-  }, [content]);
 
   const submitActivityScore = (
     isSuccess: boolean,
@@ -136,6 +194,7 @@ export function CodeRunner({
   const handleSubmit = async () => {
     if (isRunning || !isCodeRunnerEnabled) return;
     auProps.dismissResult?.();
+    saveNow();
 
     setSuccessStr('');
     setErrorStr('');
@@ -181,6 +240,8 @@ export function CodeRunner({
       activityContent,
     );
   };
+
+  if (loading) return <Typography role="status">Loading program...</Typography>;
 
   const connecting = !isTestMode && (!isAuthenticated || !isCodeRunnerEnabled);
   // The slide band clips even fixed suggestion menus at the bottom of the block.
@@ -258,6 +319,12 @@ export function CodeRunner({
                     {description}
                   </Typography>
                 )}
+                {readFailed && (
+                  <Alert severity="warning">
+                    Your saved code could not be loaded. Editing here will
+                    replace it.
+                  </Alert>
+                )}
                 {content.evaluator ? (
                   <Stack gap={1}>
                     <Box
@@ -279,7 +346,11 @@ export function CodeRunner({
                         height="100%"
                         language={monacoLanguage}
                         value={submissionStr}
-                        onChange={(value) => setSubmissionStr(value ?? '')}
+                        onChange={(value) => {
+                          edited.current = true;
+                          answeredOn.current = activeTab;
+                          setSubmissionStr(value ?? '');
+                        }}
                         ariaLabel={
                           isTextEditorShown
                             ? `${editorName}. ${leaveEditorHint}`
