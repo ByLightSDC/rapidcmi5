@@ -72,6 +72,7 @@ export const followSaveSteps = <T extends SlideFile>(
 
 /** What a save has done so far. */
 export interface SaveProgress {
+  outline?: string;
   /** The changes on disk, in the order in which they were made. */
   steps: SaveStep[];
   /** The paths that were changed on disk and still have to be staged. */

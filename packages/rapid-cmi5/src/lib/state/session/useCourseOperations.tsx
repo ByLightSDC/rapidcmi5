@@ -24,6 +24,7 @@ import {
   reopenCourse,
   markUnsafeToSave,
   followSlideFiles,
+  rememberOutline,
   raiseCourseRevision,
   takeOutsideText,
   courseRevision,
@@ -118,6 +119,7 @@ import {
   pathsInUse,
   getCourseDataInFs,
   readRC5Meta,
+  readOutlines,
   renameCourseInFs,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
@@ -567,6 +569,7 @@ export const useCourseOperations = (
                   courseData,
                   source: { repoPath: getRepoPath(r), basePath: coursePath },
                   missingSlides,
+                  outline: readOutlines.get(courseData),
                 }),
               );
               dispatch(setIsLessonMounted(false));
@@ -1043,6 +1046,7 @@ export const useCourseOperations = (
           courseData: course.courseData,
           source: { repoPath: getRepoPath(r), basePath: course.basePath },
           missingSlides: missingSlides ?? [],
+          outline: readOutlines.get(course.courseData),
         }),
       );
       dispatch(setIsLessonMounted(false));
@@ -1167,7 +1171,8 @@ export const useCourseOperations = (
         openedCourse.current = opened;
         dispatch(selectCourse(opened));
         const { courseData, missingSlides } = course;
-        dispatch(reopenCourse({ courseData, source, missingSlides }));
+        const outline = readOutlines.get(courseData);
+        dispatch(reopenCourse({ courseData, source, missingSlides, outline }));
         return isInEditor && openSlidePath(store.getState()) !== slide
           ? slideGoneMessage
           : null;
@@ -1366,22 +1371,25 @@ export const useCourseOperations = (
     dispatch(clearEditedSlides());
     // If there are no course operations, then we are not updating any files, only things such as ordering
     try {
-      const { changedFiles, courseData, matchedSlides, steps, keptSlides } =
-        await computeCourseFromJsonFs({
-          r,
-          fsInstance,
-          course: { basePath, courseData: editor.courseData },
-          courseOperationsSet: withSlideDeletions(editor),
-          editedSlides,
-          earlierChangedFiles: editor.unstagedSavedFiles,
-          earlierMatchedSlides: editor.matchedSlides,
-          pendingMove: editor.pendingMove,
-          slideFiles: editor.slideFiles,
-        });
+      const saved = await computeCourseFromJsonFs({
+        r,
+        fsInstance,
+        course: { basePath, courseData: editor.courseData },
+        courseOperationsSet: withSlideDeletions(editor),
+        editedSlides,
+        earlierChangedFiles: editor.unstagedSavedFiles,
+        earlierMatchedSlides: editor.matchedSlides,
+        pendingMove: editor.pendingMove,
+        slideFiles: editor.slideFiles,
+        outline: editor.outline,
+      });
 
+      const { changedFiles, courseData, matchedSlides, steps, keptSlides } =
+        saved;
       followSteps(steps);
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
+      dispatch(rememberOutline(saved.outline));
       dispatch(clearNewLessons());
       dispatch(setMatchedSlides(matchedSlides));
       if (current.savingCourse)

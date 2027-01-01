@@ -30,6 +30,7 @@ export function useSlideQuestion() {
     });
   }, []);
 
+  const outline = slides?.[0]?.outline;
   const isOne = slides?.length === 1;
   const slideQuestion = slides && (
     <ModalDialog
@@ -37,13 +38,17 @@ export function useSlideQuestion() {
       testId="slide-question"
       maxWidth="xs"
       title={
-        isOne
-          ? 'This slide was changed outside the app.'
-          : 'These slides were changed outside the app.'
+        outline
+          ? 'Another program changed the course outline.'
+          : isOne
+            ? 'This slide was changed outside the app.'
+            : 'These slides were changed outside the app.'
       }
       dialogProps={{ open: true, fullWidth: true }}
-      buttons={buttons}
-      handleAction={(index) => answer(answers[index])}
+      buttons={outline ? ['Cancel', 'Save mine'] : buttons}
+      handleAction={(index) =>
+        answer(outline && index === 1 ? 'keepMine' : answers[index])
+      }
     >
       <Stack spacing={1}>
         {slides.map(({ path, title }) => (
@@ -58,9 +63,11 @@ export function useSlideQuestion() {
           </div>
         ))}
         <Typography>
-          {isOne
-            ? 'Choose the text that stays. The other one is dropped.'
-            : 'Choose the text that stays for all of them. The other one is dropped.'}
+          {outline
+            ? 'A Git command or an assistant may have changed the outline. Save mine replaces it. Cancel keeps your edits in the editor. To load the other outline, choose “Discard unsaved changes” in the course menu.'
+            : isOne
+              ? 'Choose the text that stays. The other one is dropped.'
+              : 'Choose the text that stays for all of them. The other one is dropped.'}
         </Typography>
       </Stack>
     </ModalDialog>
