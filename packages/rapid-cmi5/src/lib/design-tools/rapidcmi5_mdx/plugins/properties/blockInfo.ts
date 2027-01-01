@@ -48,7 +48,7 @@ const blockTypes: Record<string, [string, LucideIcon]> = {
   ctf: ['Capture the flag', Flag],
   quiz: ['Quiz', ListChecks],
   scenario: ['Lab', Terminal],
-  consoles: ['Consoles', Terminal],
+  consoles: ['Lab', Terminal],
   table: ['Table', Table2],
   image: ['Image', Image],
   youtube: ['YouTube', Video],
