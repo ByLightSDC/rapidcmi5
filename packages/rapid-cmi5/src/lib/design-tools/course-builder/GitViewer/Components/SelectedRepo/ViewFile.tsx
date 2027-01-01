@@ -381,7 +381,11 @@ function OpenFile({
                 setMonacoRef(monacoInstance);
                 decorationsRef.current = editor.createDecorationsCollection([]);
               }}
-              options={{ readOnly: isChangingFiles, automaticLayout: true }}
+              options={{
+                readOnly: isChangingFiles,
+                automaticLayout: true,
+                stickyScroll: { enabled: false },
+              }}
               onChange={(newContent: string | undefined) => {
                 // A text that is replaced while read-only is reported as typed.
                 if (isChangingFiles) return;
