@@ -32,6 +32,29 @@ for (const [name, isUndone] of [
   });
 }
 
+for (const [clicked, kept] of [
+  ['Omega', 'Alpha'],
+  ['Alpha', 'Omega'],
+]) {
+  test(`Shift and a click on ${clicked} select from the picture`, async ({
+    page,
+  }) => {
+    const text = `First\n\nAlpha\n\n${picture}\n\nOmega\n\nLast`;
+    await openCourse(page, ['First text', text, 'Last']);
+    await openSlide(page, 2);
+    const slide = richText(page);
+    await slide.getByRole('img', { name: 'Lake' }).click();
+    await slide
+      .getByText(clicked, { exact: true })
+      .click({ modifiers: ['Shift'] });
+    await page.keyboard.press('Delete');
+    await expect.poll(() => slideText(page)).not.toContain('Lake');
+    const lines = (await slideText(page))?.split('\n\n');
+    expect(lines).toEqual(expect.arrayContaining(['First', kept, 'Last']));
+    expect(lines).not.toContain(clicked);
+  });
+}
+
 test('letters are bold after a quick click in bold text after a picture', async ({
   page,
 }) => {
