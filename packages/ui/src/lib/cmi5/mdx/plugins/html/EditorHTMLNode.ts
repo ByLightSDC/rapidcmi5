@@ -138,6 +138,17 @@ export class EditorHTMLNode extends GenericHTMLNode {
           },
         };
       },
+      pre: (element) => {
+        // The code importer reads the language from the pre element only.
+        const code = element.querySelector(':scope > code:only-child');
+        const language = code
+          ?.getAttribute('class')
+          ?.match(/(?:^|\s)language-([a-z0-9_+#.-]+)(?:\s|$)/i)?.[1];
+        if (language && !element.hasAttribute('data-language')) {
+          element.setAttribute('data-language', language);
+        }
+        return null;
+      },
       img: media,
       audio: media,
       video: media,

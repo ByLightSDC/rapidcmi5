@@ -156,7 +156,7 @@ test('pasted headings keep their levels alongside other web content', async ({
         '<table><tr><th>River</th></tr><tr><td>Shore</td></tr></table>',
         '<img src="https://example.com/lake.png" alt="Lake" onload="doSomething()">',
         '<img src="javascript:ignored()" alt="Other">',
-        '<blockquote>Words</blockquote><hr><pre><code>print(5)</code></pre>',
+        '<blockquote>Words</blockquote><hr><pre><code class="language-python">print(5)</code></pre>',
         '<p><a href="javascript:ignored()">Caption</a></p>',
       ].join(''),
   );
@@ -177,6 +177,7 @@ test('pasted headings keep their levels alongside other web content', async ({
   await chooseMoreTool(page, 'Edit Markdown');
   const source = page.locator('.cm-content:visible').last();
   await expect(source).toContainText('Shore');
+  await expect(source).toContainText('```python');
   await expect(source).toContainText('https://example.com/lake.png');
   await expect(source).not.toContainText(/ignored|doSomething|javascript:/);
 });
