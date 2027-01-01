@@ -9,7 +9,6 @@ import {
   MDXEditorMethods,
   toolbarPlugin,
   listsPlugin,
-  linkPlugin,
   thematicBreakPlugin,
   codeBlockPlugin,
   directivesPlugin,
@@ -84,6 +83,7 @@ import {
   withSavedHeader,
   WriteCheck,
   writeCheckPlugin,
+  textLinkPlugins,
 } from '@rapid-cmi5/ui';
 
 import {
@@ -590,7 +590,7 @@ function SlideEditor() {
       htmlPlugin({ editor: true }),
       listsPlugin(),
       listFormattingPlugin(),
-      linkPlugin({ disableAutoLink: false }),
+      ...textLinkPlugins(),
       linkDialogPlugin({
         LinkDialog: () => <RC5LinkDialog />,
         onClickLinkCallback(url) {

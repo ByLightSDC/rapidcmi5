@@ -88,6 +88,7 @@ export * from './plugins/statements/types';
 export * from './plugins/steps/constants';
 export * from './plugins/steps/StepContentDirectiveDescriptor';
 export * from './plugins/steps/StepsDirectiveDescriptor';
+export * from './plugins/autoLink';
 export * from './plugins/listFormatting';
 export * from './plugins/table';
 export { isLinkInCell } from './plugins/table/cellContents';
