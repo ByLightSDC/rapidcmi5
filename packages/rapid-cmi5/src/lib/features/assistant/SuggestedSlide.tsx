@@ -54,6 +54,7 @@ const region = {
 };
 
 export interface SuggestedSlideProps {
+  suggestion?: { slide: number; lesson: string };
   /** The file of the slide, which tells where its pictures are. */
   path: string;
   /** The text now, or null for a slide that does not exist yet. */
@@ -68,6 +69,7 @@ export interface SuggestedSlideProps {
 }
 
 function Page({
+  suggestion,
   path,
   before,
   after,
@@ -122,7 +124,7 @@ function Page({
         className="slide-page"
         sx={suggestedSlideLayout.page}
       >
-        <SlideBody>
+        <SlideBody suggestion={suggestion}>
           <Box sx={suggestedSlideLayout.text}>
             <ComparedSlide
               comparison={comparison}

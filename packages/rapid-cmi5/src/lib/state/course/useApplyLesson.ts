@@ -7,15 +7,16 @@ import {
   type CourseAU,
   type LessonDraft,
 } from '@rapid-cmi5/cmi5-build-common';
-import { RC5Context } from '../../state/course/RC5Context';
+import { RC5Context } from './RC5Context';
 import {
   appendLesson,
+  openSlide,
   removeCourseAu,
   isCourseLoading,
   courseClosedMessage,
-} from '../../state/store/courseBuilderReducer';
-import { currentRepoAccessObjectSel } from '../../state/store/repoManagerReducer';
-import type { RootState } from '../../state/store/store';
+} from '../store/courseBuilderReducer';
+import { currentRepoAccessObjectSel } from '../store/repoManagerReducer';
+import type { RootState } from '../store/store';
 import { AuthorError } from '../../services/course/authorError';
 import { runExclusiveSave } from '../../services/course/exclusiveSave';
 import {
@@ -56,10 +57,14 @@ export function useApplyLesson() {
   const store = useStore<RootState>();
   const { saveSlide, getUnsavedFieldMessage } = useContext(RC5Context);
   const repo = useSelector(currentRepoAccessObjectSel);
+  const opened = useSelector(
+    (state: RootState) => state.courseBuilder.courseSource,
+  );
   const [applied, setApplied] = useState<CourseAU>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  const returnTo = useRef<string>();
   const step = async (work: () => Promise<void>) => {
     if (running.current) return;
     running.current = true;
@@ -74,7 +79,13 @@ export function useApplyLesson() {
         throw new AuthorError(changed);
       if (!saveSlide(true) || getUnsavedFieldMessage())
         throw new AuthorError('Finish editing the slide first.');
-      await runProjectWork(repo, () => runExclusiveSave(work));
+      await runProjectWork(repo, () =>
+        runExclusiveSave(() => {
+          if (opened !== store.getState().courseBuilder.courseSource)
+            throw new AuthorError(changed);
+          return work();
+        }),
+      );
     } catch (error) {
       setProblem(
         error instanceof AuthorError
@@ -125,6 +136,7 @@ export function useApplyLesson() {
       )
         throw new AuthorError(changed);
       const lesson = fillLesson(added, draft, kept);
+      returnTo.current = openSlide(store.getState())?.filepath;
       store.dispatch(appendLesson({ blockIndex, lesson }));
       setApplied(lesson);
       done();
@@ -141,7 +153,12 @@ export function useApplyLesson() {
           if (!match || block.aus.length < 2 || !isEqual(applied, match))
             continue;
           store.dispatch(
-            removeCourseAu({ blockIndex, lessonIndex, undoAddition: true }),
+            removeCourseAu({
+              blockIndex,
+              lessonIndex,
+              undoAddition: true,
+              returnTo: returnTo.current,
+            }),
           );
           setApplied(undefined);
           done();
@@ -151,5 +168,5 @@ export function useApplyLesson() {
         'The applied lesson has changed. Undo would lose those changes.',
       );
     });
-  return { applied, apply, undo, busy, problem, setProblem };
+  return { applied, setApplied, apply, undo, busy, problem, setProblem };
 }

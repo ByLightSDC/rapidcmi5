@@ -20,6 +20,7 @@ export default class App {
   // Keep a global reference of the window object, if you don't, the window will
   // be closed automatically when the JavaScript object is garbage collected.
   static mainWindow: Electron.BrowserWindow;
+  static pendingLesson?: string;
   static application: Electron.App;
   static BrowserWindow: typeof BrowserWindow;
   private static installAfterClose?: () => void;
@@ -214,6 +215,9 @@ export default class App {
     );
     App.mainWindow.setMenu(null);
     addZoomKeys(App.mainWindow.webContents);
+    App.mainWindow.webContents.on('did-navigate', () => {
+      App.pendingLesson = undefined;
+    });
     let asking = false;
     App.mainWindow.webContents.on('will-prevent-unload', (event) => {
       if (asking) return;
@@ -224,7 +228,9 @@ export default class App {
           buttons: ['Stay', 'Close without saving'],
           defaultId: 0,
           cancelId: 0,
-          message: 'You have changes that are not saved.',
+          message: App.pendingLesson
+            ? `Closing will lose the suggested lesson “${App.pendingLesson}” and any unsaved changes.`
+            : 'You have changes that are not saved.',
         });
         // Preventing this event overrides the editor's request to stay.
         if (choice === 1) event.preventDefault();

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -57,7 +57,9 @@ function Copying({ text }: { text: string }) {
 export function ChatDetails({
   text,
   steps,
+  children,
 }: {
+  children?: ReactNode;
   text: string;
   steps: string[];
 }) {
@@ -76,6 +78,7 @@ export function ChatDetails({
         {text}
         <ChevronRight size={chatLayout.chevron} aria-hidden="true" />
       </ButtonBase>
+      {isOpen && children}
       <Box component="ul" id={id} hidden={!isOpen} sx={chatLayout.steps}>
         {steps.map((step, index) => (
           <li key={index}>{step}</li>

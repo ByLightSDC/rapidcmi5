@@ -6,6 +6,7 @@ import { menuLayout, panelTitleLayout } from './workspace';
 /** The content keeps a readable width when the chat has the whole window. */
 const beside = (inset: number) => `max(${inset}px, (100% - 640px) / 2)`;
 const selection = 'assistant-selection';
+const unconfirmed = 'assistant-unconfirmed';
 const inset = 18;
 const rowInset = 10;
 const stillMotion = '@media (prefers-reduced-motion: reduce)';
@@ -47,7 +48,11 @@ export const chatLayout = {
   maxShare: 55,
   /** The selected text of the slide while the author writes in the chat. */
   selection,
+  unconfirmed,
   selectionStyle: {
+    [`::highlight(${unconfirmed})`]: {
+      textDecoration: 'underline dotted var(--rc-warning)',
+    },
     [`::highlight(${selection})`]: { backgroundColor: 'var(--rc-selected)' },
   },
   panel: {
@@ -230,6 +235,12 @@ export const chatLayout = {
     opacity: 0,
     '@media (hover: none)': { opacity: 1 },
   },
+  slideLink: {
+    font: 'inherit',
+    verticalAlign: 'baseline',
+    color: 'var(--rc-link)',
+    textDecoration: 'underline',
+  },
   suggestion: {
     ...row,
     marginBlockStart: '4px',
@@ -243,7 +254,7 @@ export const chatLayout = {
       '@media (forced-colors: active)': { backgroundColor: 'CanvasText' },
     },
     '& > :first-of-type': { flex: 1, fontWeight: 500 },
-    '& > :last-child': {
+    '& > :last-child, & > button': {
       color: 'var(--rc-muted)',
       fontSize: controlSizes.smallText,
     },
@@ -328,6 +339,8 @@ export const suggestedSlideLayout = {
           '& > h1:first-of-type + p:not(:has(img, video, audio))'
         ],
         marginBlockEnd: 'var(--rc-lead-gap)',
+        paddingBlockEnd: 'var(--rc-row)',
+        borderBlockEnd: '1px solid var(--rc-divider)',
       },
     },
     '& li::marker': { color: 'var(--rc-link)' },

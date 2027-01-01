@@ -144,7 +144,8 @@ export function useLeaveStep() {
   const store = useStore<RootState>();
   const view = useSelector(currentViewMode);
   const { storageEnd, pullReview } = useContext(GitContext);
-  const { saveSlide, getUnsavedFieldMessage } = useContext(RC5Context);
+  const { saveSlide, getUnsavedFieldMessage, pendingLesson } =
+    useContext(RC5Context);
   const { promptNavAway } = useRC5Prompts();
   const ask = useFileStep();
 
@@ -176,7 +177,7 @@ export function useLeaveStep() {
     if (
       destination === ViewModeEnum.RepoSelector &&
       storageEnd !== 'lost' &&
-      isDisplayDirty(store.getState())
+      (pendingLesson || isDisplayDirty(store.getState()))
     ) {
       promptNavAway(destination);
       return 'asking';

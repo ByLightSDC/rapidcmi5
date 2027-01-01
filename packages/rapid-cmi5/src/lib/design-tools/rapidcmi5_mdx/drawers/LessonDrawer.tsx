@@ -8,7 +8,10 @@ import { useSelector, useStore } from 'react-redux';
 import { CourseReadLock } from '../editors/CourseReadLock';
 import { GitContext } from '../../../state/session/GitContext';
 
-import LessonTree, { type LessonExpansion } from './components/LessonTree';
+import LessonTree, {
+  type LessonExpansion,
+  type SuggestedRows,
+} from './components/LessonTree';
 import { SavedLine } from './components/SavedLine';
 import { ErrorBoundary } from '../editors/ErrorBoundary';
 import {
@@ -26,7 +29,7 @@ export const LessonDrawer = ({
   expansion,
   suggested,
 }: {
-  suggested?: React.ReactNode;
+  suggested?: SuggestedRows;
   expansion?: LessonExpansion;
 }) => {
   const { currentCourse, currentRepo } = useContext(GitContext);

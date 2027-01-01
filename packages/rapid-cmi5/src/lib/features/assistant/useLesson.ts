@@ -1,5 +1,5 @@
-import { useApplyLesson } from './useApplyLesson';
-import { useContext, useRef, useState } from 'react';
+import { useApplyLesson } from '../../state/course/useApplyLesson';
+import { useContext, useMemo, useRef, useState } from 'react';
 import {
   createLessonDraft,
   parseSlideMarkdown,
@@ -9,7 +9,7 @@ import {
   type Lab,
   type DraftAnswer,
 } from '@rapid-cmi5/cmi5-build-common';
-import { useElectronEvent } from '../../app/useElectronEvents';
+import { useElectronEvent } from '../../hooks/useElectronEvents';
 
 import { visit } from 'unist-util-visit';
 import { useStore } from 'react-redux';
@@ -21,6 +21,7 @@ interface Review {
   verify?: string;
   about?: number[];
   before?: string;
+  failures?: number;
 }
 interface Request extends Review {
   requestId: string;
@@ -79,14 +80,31 @@ export function useLesson() {
     }),
   );
   const [plan, setPlan] = useState<LessonOutline>();
-  const [draft, setDraft] = useState<LessonDraft>();
+  const [written, setDraft] = useState<LessonDraft>();
+  // The author can rename a lesson without replacing the approved outline in the session.
+  const draft = useMemo(
+    () =>
+      written && plan
+        ? {
+            ...written,
+            outline: { ...written.outline, title: plan.title },
+          }
+        : undefined,
+    [written, plan],
+  );
   const [reviews, setReviews] = useState<Record<number, Review>>({});
   const [changing, change] = useState<number>();
   const [target, restrict] = useState<number>();
   const [resuming, resume] = useState(false);
   const actions = useApplyLesson();
   const writing = useRef(false);
-  const previous = useRef<{ draft: LessonDraft; omitted: number[] }>();
+  const previous = useRef<{
+    draft: LessonDraft;
+    omitted: number[];
+    reviews: typeof reviews;
+    kept: number[];
+    brief?: string;
+  }>();
   const close = () => {
     session.close();
     writing.current = false;
@@ -105,7 +123,7 @@ export function useLesson() {
   const apply = () =>
     draft &&
     actions.apply(draft, kept, () => {
-      previous.current = { draft, omitted };
+      previous.current = { draft, omitted, reviews, kept, brief };
       close();
     });
   const undo = () =>
@@ -120,6 +138,8 @@ export function useLesson() {
       setPlan({ ...draft.outline, lab: undefined });
       setDraft(draft);
       omit(omitted);
+      setReviews(last.reviews);
+      setBrief(last.brief);
       previous.current = undefined;
     });
   const [omitted, omit] = useState<number[]>([]);
@@ -187,11 +207,19 @@ export function useLesson() {
         text: 'Keep that slide as it is. Write only the requested slides.',
       };
     const result = await session.write(number, markdown);
-    if (!result.isError)
+    if (result.isError) {
       setReviews((current) => ({
         ...current,
         [index]: {
-          verify,
+          ...current[index],
+          failures: (current[index]?.failures ?? 0) + 1,
+        },
+      }));
+    } else
+      setReviews((current) => ({
+        ...current,
+        [index]: {
+          verify: verify?.replace(/\*\*|\x60/g, '').trim(),
           about,
           before: target === index ? earlier : undefined,
         },
@@ -202,6 +230,7 @@ export function useLesson() {
   };
   return {
     ...actions,
+    previous: actions.applied ? previous.current : undefined,
     brief,
     setBrief,
     labs,

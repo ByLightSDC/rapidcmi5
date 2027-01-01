@@ -68,6 +68,18 @@
   padding-top: calc(var(--rc-gap) - var(--rc-line-width));
 }
 
+button.outline-row {
+  width: 100%;
+  text-align: start;
+  color: inherit;
+  border: 0;
+  background: transparent;
+}
+
+button.outline-row:focus-visible {
+  outline: var(--rc-focus-width) solid var(--rc-focus);
+}
+
 .outline-row {
   position: relative;
   display: flex;

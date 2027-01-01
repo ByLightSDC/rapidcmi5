@@ -192,6 +192,10 @@ export class Conversation {
   private async draft(payload: Record<string, unknown>) {
     const answer = this.current();
     if (!answer) return { isError: true, text: STOPPED };
+    const label = labelOf(
+      payload.outline ? 'rc5_propose_outline' : 'rc5_write_slide',
+    );
+    if (label) this.tell({ type: 'tool', answer: answer.id, label });
     const reply = await askEditor(this.parts.tools, 'lesson:draft', {
       ...payload,
       answer: answer.id,

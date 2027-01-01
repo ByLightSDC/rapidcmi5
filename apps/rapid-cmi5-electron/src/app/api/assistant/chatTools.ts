@@ -17,6 +17,10 @@ export const chatTools: readonly ToolName[] = [
 /** What the author reads while the assistant uses a tool. A suggestion has an event of its own. */
 export function labelOf(tool: ToolName, slide?: string): string | undefined {
   switch (tool) {
+    case 'rc5_propose_outline':
+      return 'Preparing the lesson plan';
+    case 'rc5_write_slide':
+      return 'Writing the suggested slides';
     case 'rc5_get_outline':
       return 'Reading the course outline';
     case 'rc5_read_slide':

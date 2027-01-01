@@ -67,6 +67,8 @@ export type AssistantEvent = { conversation: string } & (
 );
 
 export interface AssistantApi {
+  /** Names the unsaved suggestion in the window's close question. */
+  pendingLesson?: (title?: string) => Promise<void>;
   /** Looks for the assistants, each time anew. */
   list: () => Promise<AssistantInfo[]>;
   /** Starts a new conversation. The one before it ends. */

@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { useToaster } from '@rapid-cmi5/ui';
 import {
   LessonBar,
@@ -48,15 +48,21 @@ export function useChat({
   frame: Pick<WorkspaceFrameProps, 'chat' | 'suggestionBar'>;
   /** Lies over the slide while a suggestion waits there. */
   suggestedSlide: ReactNode;
-  suggestedLessons: ReactNode;
+  suggestedLessons?: {
+    rows: ReactNode;
+    onOpenSlide: () => void;
+    reviewing: boolean;
+    appliedPath?: string;
+  };
 } {
   const writing = useLesson();
   const course = useSelector(
     (state: RootState) => state.courseBuilder.courseData.courseTitle,
   );
   const dispatch = useDispatch();
+  const store = useStore<RootState>();
   const notify = useToaster();
-  const { saveSlide } = useContext(RC5Context);
+  const { saveSlide, setPendingLesson } = useContext(RC5Context);
   const { changeLesson } = useCourseData();
   const block = useSelector(currentBlock);
   const lesson = useSelector(currentAu);
@@ -66,6 +72,32 @@ export function useChat({
   const source = useSelector(
     (state: RootState) => state.courseBuilder.courseSource,
   );
+
+  const courseKey = JSON.stringify([source?.repoPath, source?.basePath]);
+  const earlierCourse = useRef(courseKey);
+  const pending =
+    writing.plan?.title.trim() || (writing.plan ? 'New lesson' : undefined);
+  useLayoutEffect(() => {
+    if (earlierCourse.current !== courseKey) {
+      writing.close();
+      writing.setApplied(undefined);
+      earlierCourse.current = courseKey;
+    }
+  }, [courseKey, writing]);
+  useLayoutEffect(() => {
+    if (!assistant) return;
+    const tell = (name?: string) => {
+      setPendingLesson?.(name);
+      assistant.pendingLesson?.(name).catch(() =>
+        notify({
+          severity: 'warning',
+          message: 'The close message could not show the lesson title.',
+        }),
+      );
+    };
+    tell(pending);
+    return () => tell();
+  }, [assistant, pending, setPendingLesson, notify]);
 
   const [isOpen, setIsOpen] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
@@ -132,7 +164,12 @@ export function useChat({
   const reviewing = writing.selected !== undefined && isSlideShown && !ai.open;
   const { show } = writing;
   useLayoutEffect(() => show(undefined), [mark, show, isSlideShown]);
-  const suggestedLessons = assistant && <SuggestedLessons lesson={writing} />;
+  const suggestedLessons = assistant && {
+    reviewing,
+    appliedPath: writing.applied?.dirPath,
+    rows: <SuggestedLessons lesson={writing} />,
+    onOpenSlide: () => show(undefined),
+  };
   const suggestedSlide = reviewing ? (
     <LessonPage lesson={writing} />
   ) : (
@@ -175,6 +212,7 @@ export function useChat({
       },
       content: ({ covers, hasRail }) => (
         <AssistantChat
+          key={courseKey}
           api={assistant}
           lesson={writing}
           onShowLesson={(index = writing.finished[0]) => {
@@ -190,6 +228,32 @@ export function useChat({
                     message: 'The slide could not be opened.',
                     severity: 'error',
                   }),
+                );
+          }}
+          onShowApplied={(filepath) => {
+            const open = () => {
+              const { blocks } = store.getState().courseBuilder.courseData;
+              for (const [b, block] of blocks.entries()) {
+                for (const [l, au] of block.aus.entries()) {
+                  const index = au.slides.findIndex(
+                    (s) => s.filepath === filepath,
+                  );
+                  if (index < 0) continue;
+                  if (covers) setIsOpen(false);
+                  changeLesson(b, l, index);
+                  return;
+                }
+              }
+              writing.setProblem('This slide is no longer in the course.');
+            };
+            if (isSlideShown) open();
+            else
+              showSlides()
+                .then((result) => {
+                  if (result === 'moved') open();
+                })
+                .catch(() =>
+                  writing.setProblem('The slide could not be opened.'),
                 );
           }}
           course={course}

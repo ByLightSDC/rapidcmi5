@@ -62,7 +62,7 @@ function Search({ words, onResults, ...props }: Props) {
   );
   const names =
     data?.status === 200 && !error && !isPlaceholderData
-      ? data.body.data.flatMap(({ name, uuid }) =>
+      ? (data.body.data ?? []).flatMap(({ name, uuid }) =>
           name?.trim() && uuid ? [{ name, uuid }] : [],
         )
       : undefined;
