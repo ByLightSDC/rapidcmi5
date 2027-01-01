@@ -78,7 +78,7 @@ jest.mock('@rapid-cmi5/react-editor', () => ({
 }));
 
 const clearQuestion =
-  'RapidCMI5 forgets the Git sign-ins you entered since it was opened, and goes back to the start screen. Your projects, settings and saved sign-ins are kept.';
+  'RapidCMI5 forgets the Git sign-ins you entered since it was opened. Your projects, settings and saved sign-ins are kept.';
 const unsavedText = 'Typed before signing out';
 const unsavedSentence =
   'Your unsaved text stays open, but it is still not saved.';
