@@ -419,10 +419,9 @@ export function InsertBlockMenu({ compact = false }: { compact?: boolean }) {
                           // A new callout needs to open so its body can take focus.
                           if (
                             target &&
-                            (target === slide
-                              ? line
-                              : entry.group === 'Callouts' ||
-                                (line && entry.id === 'code'))
+                            (entry.group === 'Callouts' ||
+                              (line &&
+                                (target === slide || entry.id === 'code')))
                           ) {
                             insertFromLine(target, entry, trigger.current);
                           } else insertAtCursor(target, entry, trigger.current);
