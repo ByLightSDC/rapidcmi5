@@ -319,16 +319,22 @@ function followPageSelection(editor: LexicalEditor, realm: Realm) {
 
 // A quick click ends before selectionchange tells Lexical where the caret is. While
 // a whole block is selected, Lexical then clears its selection and the caret.
-function followClickFromBlock(editor: LexicalEditor) {
+function followClick(editor: LexicalEditor) {
   return editor.registerCommand(
     CLICK_COMMAND,
-    ({ target }) => {
+    ({ target }, source) => {
       if (
+        source !== editor ||
         !editor.isEditable() ||
-        !$isNodeSelection($getSelection()) ||
-        !(target instanceof Node) ||
-        $isDecoratorNode($getNearestNodeFromDOMNode(target))
+        !(target instanceof Node)
       )
+        return false;
+      const node = $getNearestNodeFromDOMNode(target);
+      // Clicking the caret in an empty paragraph produces no selection change.
+      // Finish the click now so the first letter stays with the rest of the word.
+      if ($isParagraphNode(node) && node.isEmpty())
+        target.ownerDocument?.dispatchEvent(new Event('selectionchange'));
+      if (!$isNodeSelection($getSelection()) || $isDecoratorNode(node))
         return false;
       const page =
         editor.getRootElement()?.ownerDocument.getSelection() ?? null;
@@ -398,7 +404,7 @@ function PageSelection() {
   useEffect(() => restoreSelectionOnFocus(editor), [editor]);
   useEffect(() => protectSelectedBlock(editor), [editor]);
   useEffect(() => followPageSelection(editor, realm), [editor, realm]);
-  useEffect(() => followClickFromBlock(editor), [editor]);
+  useEffect(() => followClick(editor), [editor]);
   useEffect(() => extendFromBlock(editor), [editor]);
   return null;
 }
