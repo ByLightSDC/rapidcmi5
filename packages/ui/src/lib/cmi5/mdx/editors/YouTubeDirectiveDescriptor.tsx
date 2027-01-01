@@ -46,7 +46,13 @@ const YoutubeEditor = ({ mdastNode }: { mdastNode: YoutubeDirectiveNode }) => {
   };
 
   return (
-    <Box sx={{ position: 'relative', display: 'inline-block' }}>
+    <Box
+      sx={{
+        position: 'relative',
+        width: '100%',
+        maxWidth: blockLayout.videoWidth,
+      }}
+    >
       {/* Gutter buttons — authoring only */}
       {!isReadOnly && (
         <Box
@@ -122,9 +128,13 @@ const YoutubeEditor = ({ mdastNode }: { mdastNode: YoutubeDirectiveNode }) => {
       )}
 
       {/* Embedded player */}
-      <iframe
-        width="640"
-        height="480"
+      <Box
+        component="iframe"
+        sx={{
+          display: 'block',
+          width: '100%',
+          aspectRatio: blockLayout.videoRatio,
+        }}
         src={`https://www.youtube.com/embed/${mdastNode.attributes.id}`}
         title="YouTube video player"
         frameBorder="0"
