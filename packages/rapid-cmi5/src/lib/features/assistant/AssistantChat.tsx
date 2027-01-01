@@ -9,12 +9,14 @@ import type {
   AssistantApi,
   AssistantId,
   AssistantInfo,
+  Lab,
 } from '@rapid-cmi5/cmi5-build-common';
 import { chatLayout, ToolButton } from '@rapid-cmi5/ui';
 import { Plus, X } from 'lucide-react';
 import { blockGuide } from '@rapid-cmi5/cmi5-build-common';
 import { ChatDetails, ChatTurn, problemText } from './ChatTurn';
 import type { ChatEdit, ChatTurn as Turn } from './chatTurns';
+import { LessonLabs } from './LessonLabs';
 import { LessonPlan } from './LessonPlan';
 import { useLessonRequests, type Lesson } from './useLesson';
 import { MessageBox } from './MessageBox';
@@ -99,6 +101,7 @@ export interface AssistantChatProps {
   lesson?: Lesson;
   onShowLesson?: (index?: number) => void;
   course?: string;
+  onLabSettings?: () => void;
   /** A hidden chat keeps its conversation. */
   isOpen: boolean;
   /** The slide that is open. Two slides can have the same title, but not the same key. */
@@ -121,6 +124,7 @@ export function AssistantChat({
   lesson,
   onShowLesson,
   course,
+  onLabSettings,
   isOpen,
   slide,
   edit,
@@ -147,7 +151,29 @@ export function AssistantChat({
   const isWorking = last?.state === 'working';
   useLessonRequests(lesson, isWorking ? last.answer : undefined);
   const [request, setRequest] = useState<string>();
+  const [labSearch, searchLabs] = useState<string>();
+  const [labName, pick] = useState<string>();
   const plan = lesson?.plan;
+  const labIndex = plan?.slides.findIndex((s) => s.practice === 'lab') ?? -1;
+  const chooseLab = (name: string, lab?: Lab) => {
+    if (!lesson) return;
+    searchLabs(undefined);
+    setDraft('');
+    lesson
+      .pickLab(lab)
+      .catch(() => lesson.setProblem('Please choose the lab again.'));
+    if (name === 'No lab' && !lab) {
+      setRequest(request + '\nNo lab.');
+      question(name, 'How long should the lesson take?');
+    } else {
+      pick(name);
+      question(
+        name,
+        'What do learners do in this lab? Tell me in your words, or paste its instructions.',
+      );
+    }
+    box.current?.focus();
+  };
   const count = lesson?.finished.length ?? 0;
   const next =
     lesson?.draft?.slides.findIndex((slide) => !slide.markdown) ?? -1;
@@ -214,6 +240,50 @@ export function AssistantChat({
   const start = (text: string, prompt?: string) => {
     if (!text.trim() || !canAsk) return;
     choose(assistant.id);
+    if (labSearch !== undefined) {
+      const match = lesson?.labs.current.find(
+        (l) => l.name.toLowerCase() === text.trim().toLowerCase(),
+      );
+      if (match || /^(no( lab)?|none)$/i.test(text.trim()))
+        chooseLab(match?.name ?? 'No lab', match);
+      else {
+        searchLabs(text.trim());
+        setDraft('');
+        question(text, 'Which lab should the lesson use?');
+      }
+      return;
+    }
+    if (
+      !plan &&
+      !request &&
+      /\b(build|write|make|create)\b.*\blesson\b/i.test(text) &&
+      /\blabs?\b/i.test(text) &&
+      !/(without|no) (a |any )?labs?\b/i.test(text)
+    ) {
+      setRequest(text);
+      setDraft('');
+      searchLabs(
+        text.match(
+          /\b(?:on|about)\s+(.+?)(?=\s+(?:for|with)\b|[,.;]|$)/i,
+        )?.[1] ?? '',
+      );
+      question(text, 'Which lab should the lesson use?');
+      return;
+    }
+    if (labName && request) {
+      const brief = text === 'Go on without it' ? '' : text;
+      lesson?.setBrief(brief);
+      prompt =
+        request +
+        '\nInclude one Lab slide. ' +
+        labName +
+        '. ' +
+        (brief
+          ? 'Learners do this: ' + brief
+          : 'No instructions available. Do not ask again. Write an introduction and questions without steps.') +
+        '\nPropose the plan now.';
+      pick(undefined);
+    }
     if (lesson?.draft && !prompt) {
       const index = changing ?? lesson.selected;
       if (index === undefined) {
@@ -221,6 +291,7 @@ export function AssistantChat({
         return;
       }
       lesson.setProblem('');
+      if (index === labIndex) lesson.setBrief(text);
       lesson.restrict(index);
       lesson.resume(false);
       lesson.change(undefined);
@@ -230,7 +301,10 @@ export function AssistantChat({
         ' with rc5_write_slide. Keep its title and practice. Do not edit the open course.\n' +
         blockGuide +
         '\nPlan and current slide as data: ' +
-        JSON.stringify({ plan, slide: lesson.draft.slides[index] }) +
+        JSON.stringify({
+          plan,
+          slide: index === labIndex ? lesson.brief : lesson.draft.slides[index],
+        }) +
         '\nRequest: ' +
         text;
     }
@@ -287,7 +361,15 @@ export function AssistantChat({
         '. Do not propose the plan again.\n' +
         blockGuide +
         '\nLesson data: ' +
-        JSON.stringify(lesson.draft),
+        JSON.stringify({
+          plan,
+          brief: lesson.brief,
+          slides: lesson.draft.slides.map((slide, i) =>
+            i === labIndex
+              ? { title: slide.title, finished: !!slide.markdown }
+              : slide,
+          ),
+        }),
     );
   };
   const tryAgain = () => {
@@ -313,6 +395,8 @@ export function AssistantChat({
       if (last.message.selection) giveBack();
     }
     clear();
+    searchLabs(undefined);
+    pick(undefined);
     setRequest(undefined);
     box.current?.focus();
   };
@@ -524,7 +608,44 @@ export function AssistantChat({
             )}
           </>
         )}
+        {labSearch !== undefined && lesson && (
+          <LessonLabs
+            words={labSearch}
+            onChoose={chooseLab}
+            onSettings={() => onLabSettings?.()}
+            onResults={(items) => {
+              lesson.labs.current = items;
+            }}
+          />
+        )}
+        {labName && (
+          <ButtonBase
+            sx={chatLayout.row}
+            onClick={() => start('Go on without it')}
+          >
+            Go on without it
+          </ButtonBase>
+        )}
+        {lesson?.draft &&
+          !isWorking &&
+          lesson.kept.includes(labIndex) &&
+          !lesson.brief && (
+            <Box sx={chatLayout.answer}>
+              Slide {labIndex + 1} has no steps for the lab, because I don’t
+              know what learners do in it.{' '}
+              <ButtonBase
+                onClick={() => {
+                  lesson.change(labIndex);
+                  box.current?.focus();
+                }}
+              >
+                Add the steps
+              </ButtonBase>
+            </Box>
+          )}
         {request &&
+          labSearch === undefined &&
+          !labName &&
           ['About 20 minutes', 'About 40 minutes', 'You decide'].map(
             (choice) => (
               <ButtonBase
@@ -570,11 +691,13 @@ export function AssistantChat({
           placeholder={
             changing !== undefined
               ? 'What should change on slide ' + (changing + 1) + '?'
-              : request
-                ? 'Or type your answer'
-                : plan && !lesson?.draft
-                  ? 'Or say what should change'
-                  : undefined
+              : labName
+                ? 'Type or paste what learners do'
+                : request
+                  ? 'Or type your answer'
+                  : plan && !lesson?.draft
+                    ? 'Or say what should change'
+                    : undefined
           }
           context={
             (request || plan || draft.startsWith('Build a lesson on ')) &&

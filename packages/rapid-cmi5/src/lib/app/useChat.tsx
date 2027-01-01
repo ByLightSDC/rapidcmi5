@@ -33,7 +33,7 @@ import { slideKeyOf } from './useSuggestedEdit';
 import type { WorkspaceFrameProps } from './WorkspaceFrame';
 
 interface ChatParts {
-  host: Pick<HostOptions, 'ai' | 'assistant' | 'suggestedEdit'>;
+  host: Pick<HostOptions, 'ai' | 'assistant' | 'suggestedEdit' | 'settings'>;
   isSlideShown: boolean;
   /** Goes to the view of the slides. The author can be asked about unsaved text first. */
   showSlides: () => Promise<'moved' | 'stayed' | 'asking'>;
@@ -41,7 +41,7 @@ interface ChatParts {
 
 /** The chat beside the open project, and the bar that decides about its edits. */
 export function useChat({
-  host: { ai, assistant, suggestedEdit: edit = null },
+  host: { ai, settings, assistant, suggestedEdit: edit = null },
   isSlideShown,
   showSlides,
 }: ChatParts): {
@@ -193,6 +193,7 @@ export function useChat({
                 );
           }}
           course={course}
+          onLabSettings={() => settings.open('lab-connections')}
           isOpen={isOpen}
           slide={
             isSlideShown ? { mark, key: slideKeyOf(source, shown) } : undefined
