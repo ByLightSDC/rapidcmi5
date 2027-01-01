@@ -108,11 +108,6 @@ jest.mock('monaco-editor', () => ({
   },
 }));
 
-jest.mock('react-syntax-highlighter', () => ({
-  __esModule: true,
-  Prism: {},
-}));
-
 jest.mock('hastscript', () => ({
   __esModule: true,
 }));

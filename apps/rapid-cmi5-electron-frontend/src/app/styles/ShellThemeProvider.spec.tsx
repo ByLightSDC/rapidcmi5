@@ -19,7 +19,6 @@ import { ShellThemeProvider } from './ShellThemeProvider';
 // The shared UI barrel loads renderers that ship only as ES modules, which this
 // project's Jest setup does not transform. The ui package's own setup replaces
 // them the same way, and none of them takes part in the shell's theme.
-jest.mock('react-syntax-highlighter', () => ({ __esModule: true, Prism: {} }));
 jest.mock('hastscript', () => ({ __esModule: true }));
 jest.mock('micromark-extension-gfm-strikethrough', () => ({
   __esModule: true,
