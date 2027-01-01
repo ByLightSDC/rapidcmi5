@@ -46,7 +46,7 @@ for (const action of ['Rename course', 'Delete course…'])
     const line = await typeInProjectFile(page);
     await courseButton(page).click();
     await page.getByRole('menuitem', { name: action }).click();
-    const ask = page.getByRole('dialog', { name: 'Save Changes First?' });
+    const ask = page.getByRole('dialog', { name: 'Save your changes?' });
     await expect(ask).toBeVisible();
     await ask.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -63,7 +63,7 @@ for (const answer of ['Save', 'Discard']) {
     await courseButton(page).click();
     await page.getByRole('menuitem', { name: 'Rename course' }).click();
     await page
-      .getByRole('dialog', { name: 'Save Changes First?' })
+      .getByRole('dialog', { name: 'Save your changes?' })
       .getByRole('button', { name: answer, exact: true })
       .click();
     const name = page.getByRole('textbox', { name: 'Name', exact: true });
@@ -85,7 +85,7 @@ for (const answer of ['Save', 'Discard']) {
     await courseButton(page).click();
     await page.getByRole('menuitem', { name: 'Delete course…' }).click();
     await page
-      .getByRole('dialog', { name: 'Save Changes First?' })
+      .getByRole('dialog', { name: 'Save your changes?' })
       .getByRole('button', { name: answer, exact: true })
       .click();
     await page

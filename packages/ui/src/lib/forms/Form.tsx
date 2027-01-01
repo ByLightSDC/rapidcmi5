@@ -3,7 +3,6 @@
 /* MUI */
 import { formLayout } from '../styles/theme/forms';
 import Alert from '@mui/material/Alert';
-import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid2';
 import Paper from '@mui/material/Paper';
@@ -22,7 +21,6 @@ export function Form({
   formFields,
   instructions = '',
   submitError = '',
-  showSubmitErrorTitle = true,
   sxProps = {},
   showBorder = true,
   showPaper = true,
@@ -45,7 +43,6 @@ export function Form({
   showPaper?: boolean;
   sxProps?: any;
   submitError?: string | JSX.Element;
-  showSubmitErrorTitle?: boolean;
   testId?: string;
   noValidate?: boolean;
   onSubmit?: (event?: any) => void; // callback for when button of "type=submit" is called - should be one of the buttons above
@@ -166,7 +163,6 @@ export function Form({
                 }}
                 severity="error"
               >
-                {showSubmitErrorTitle && <AlertTitle>Submit Error</AlertTitle>}
                 {submitError}
               </Alert>
             )}

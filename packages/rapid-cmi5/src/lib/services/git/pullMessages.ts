@@ -68,6 +68,8 @@ export function pullFailure(
       return signInRefusedMessages[outcome.code];
     case 'notFound':
       return 'The repository could not be found or you do not have permission to view it';
+    case 'unreachable':
+      return 'The server could not be reached, so nothing was pulled. Check the network connection and the remote URL, then pull again.';
     case 'refused':
       switch (outcome.reason) {
         case 'deletedAdditions':

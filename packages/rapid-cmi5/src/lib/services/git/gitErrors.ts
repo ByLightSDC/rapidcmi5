@@ -2,6 +2,7 @@ import { withSourceControlHelp } from './pullMessages';
 import { GitRefusedError, isRefusedCall, refusalMessage } from './gitIndex';
 import { AuthorError } from '../course/authorError';
 import { destinationText, type Destination } from './destinations';
+import type { RemoteAction } from './pullRules';
 import { errorMessage, gitErrorData, isRecord } from './errorFacts';
 
 export * from './errorFacts';
@@ -78,10 +79,11 @@ export const isSlideChanged = (error: unknown) =>
 export class DestinationChangeError extends AuthorError {
   constructor(
     readonly destination: Destination,
+    action: RemoteAction,
     wasKnown: boolean,
   ) {
     super(
-      `${destinationText(destination, wasKnown)} Nothing was sent. Enter the sign-in for it, then try again.`,
+      `${destinationText(destination, action, wasKnown)} Nothing was sent. Enter the sign-in for it, then try again.`,
     );
   }
 }

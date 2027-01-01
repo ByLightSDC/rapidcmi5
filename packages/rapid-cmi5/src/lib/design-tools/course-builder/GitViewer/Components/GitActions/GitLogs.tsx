@@ -17,6 +17,7 @@ import {
   Button,
 } from '@mui/material';
 import { ReadCommitResult } from 'isomorphic-git';
+import { dateTimeText } from '../../../../../shared/dateText';
 import { gitTableCellHeaderStyle } from './GitFileStatus';
 
 const NoMaxWidthTooltip = styled(({ className, ...props }: TooltipProps) => (
@@ -83,16 +84,6 @@ const GitLogs = ({
               commit: { author, committer, message },
             } = commit;
             const shortMessage = message.split('\n')[0];
-            const timestampMs = committer.timestamp * 1000;
-            const dateStr = new Date(timestampMs).toLocaleDateString();
-            const timeStr = new Date(timestampMs).toLocaleTimeString(
-              undefined,
-              {
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: true,
-              },
-            );
 
             return (
               <TableRow key={index} hover sx={{ borderBottom: 'none' }}>
@@ -150,7 +141,7 @@ const GitLogs = ({
                 </TableCell>
                 <TableCell sx={{ py: 0.5 }}>
                   <Typography fontSize="0.75rem" color="text.secondary">
-                    {dateStr} {timeStr}
+                    {dateTimeText(committer.timestamp * 1000)}
                   </Typography>
                 </TableCell>
               </TableRow>

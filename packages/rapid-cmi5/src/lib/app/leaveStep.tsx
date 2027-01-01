@@ -101,7 +101,7 @@ export function FileStepProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <ModalDialog
-          title={direct ? 'Save File' : 'Save Changes First?'}
+          title={direct ? 'Save File' : 'Save your changes?'}
           message={
             saving
               ? 'Saving file…'

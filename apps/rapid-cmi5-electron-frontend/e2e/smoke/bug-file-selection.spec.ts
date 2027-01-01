@@ -490,7 +490,7 @@ test('closing the tab asks before dropping a file edit', async ({ page }) => {
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const question = (page: Page) =>
-  page.getByRole('dialog').filter({ hasText: 'Save Changes First?' });
+  page.getByRole('dialog').filter({ hasText: 'Save your changes?' });
 const slidePath = 'maps/introduction/slide-1.md';
 
 async function readFile(page: Page, path: string) {
@@ -1067,7 +1067,7 @@ test('Project Files opens the current lesson and protects Markdown on Back to sl
   await expect(page.getByText('Line 1, Column 11')).toBeVisible();
   const back = page.getByRole('button', { name: 'Back to slide' });
   await back.click();
-  const dialog = page.getByRole('dialog', { name: 'Save Changes First?' });
+  const dialog = page.getByRole('dialog', { name: 'Save your changes?' });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(source).toHaveText(draft);
   const download = page.waitForEvent('download');

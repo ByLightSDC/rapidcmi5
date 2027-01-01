@@ -245,7 +245,7 @@ export const useRC5Prompts = () => {
         id: null,
         name: null,
         meta: {
-          title: 'Set Git Config',
+          title: 'Project Settings',
         },
       }),
     );
@@ -265,7 +265,7 @@ export const useRC5Prompts = () => {
         id: null,
         name: null,
         meta: {
-          title: 'Pull From Remote Git Repo',
+          title: 'Pull from remote',
         },
       }),
     );
@@ -278,7 +278,7 @@ export const useRC5Prompts = () => {
         id: null,
         name: null,
         meta: {
-          title: 'Push to Remote Git Repo',
+          title: 'Push to remote',
         },
       }),
     );

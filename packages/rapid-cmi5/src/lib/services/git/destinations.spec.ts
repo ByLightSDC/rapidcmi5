@@ -2,7 +2,7 @@ import { describeTarget, destinationText } from './destinations';
 
 const url = 'https://git.example.com/team/course.git';
 const textOf = (...args: Parameters<typeof describeTarget>) =>
-  destinationText(describeTarget(...args));
+  destinationText(describeTarget(...args), 'push');
 
 describe('where a project goes, as the author reads it', () => {
   it.each([
@@ -10,7 +10,7 @@ describe('where a project goes, as the author reads it', () => {
     ['https://ada@git.example.com/course.git', 'https://git.example.com'],
     ['http://git.example.com/course.git', 'http://git.example.com'],
   ])('names the server of %s', (address, server) => {
-    expect(textOf({ url: address })).toBe(`This project goes to ${server}.`);
+    expect(textOf({ url: address })).toBe(`This project pushes to ${server}.`);
   });
 
   it.each([
@@ -19,7 +19,7 @@ describe('where a project goes, as the author reads it', () => {
     'git@git.example.com:team/course.git',
   ])('does not repeat %s', (address) => {
     expect(textOf({ url: address })).toBe(
-      'This project goes to an address that cannot be shown here.',
+      'This project pushes to an address that cannot be shown here.',
     );
   });
 
@@ -29,7 +29,7 @@ describe('where a project goes, as the author reads it', () => {
     ['https://ada:hidden@proxy.example.com', 'of its Git settings'],
   ])('names the proxy %s', (proxy, shown) => {
     expect(textOf({ url, proxy })).toBe(
-      `This project goes to https://git.example.com through the proxy ${shown}, which also receives the sign-in.`,
+      `This project pushes to https://git.example.com through the proxy ${shown}, which also receives the sign-in.`,
     );
   });
 });

@@ -37,6 +37,7 @@ import { basename } from 'path-browserify';
 import { GitContext } from '../../../../state/session/GitContext';
 import { errorMessage } from '../../../../services/git/gitErrors';
 import { useAccountOfProject } from '../../../../services/git/savedAccounts';
+import { typedNameFor } from '../../../../services/git/typedAccounts';
 import { SignInLookupDialog } from '../../../../app/SignInLookupDialog';
 import { slugifyPath } from '../../../../services/course/useCourseOperationsUtils';
 import CreateCourseForm from '../courses/CreateCourseForm';
@@ -227,7 +228,9 @@ export function SelectGitDialogs() {
       {modalObj.type === gitPullModalId && savedAccount.ready && (
         <PullForm
           defaultData={{
-            repoUsername: savedAccount.account?.username || '',
+            repoUsername:
+              savedAccount.account?.username ||
+              typedNameFor(savedAccount.destination?.id),
             repoPassword: savedAccount.account?.password || '',
             branch: currentBranch || '',
             allowConflicts: false,
@@ -275,7 +278,9 @@ export function SelectGitDialogs() {
       {modalObj.type === gitPushModalId && savedAccount.ready && (
         <PushForm
           defaultData={{
-            repoUsername: savedAccount.account?.username || '',
+            repoUsername:
+              savedAccount.account?.username ||
+              typedNameFor(savedAccount.destination?.id),
             repoPassword: savedAccount.account?.password || '',
             branch: currentBranch || '',
             force: false,

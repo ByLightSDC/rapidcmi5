@@ -116,7 +116,7 @@ export function GitConfigForm({
             helperText={errors?.username?.message}
             name="username"
             autoComplete="username"
-            label="User Name"
+            label="User name"
             placeholder="user.name"
             readOnly={false}
           />
@@ -127,8 +127,7 @@ export function GitConfigForm({
             error={Boolean(errors?.password)}
             helperText={errors?.password?.message}
             name="password"
-            label="Password"
-            placeholder="personal access token"
+            label="Personal access token"
             readOnly={false}
           />
         </Grid>
@@ -175,7 +174,7 @@ export function GitConfigForm({
           doAction={handleGitSetConfig}
           getFormFields={getFormFields}
           instructions=""
-          successToasterMessage="Set Git Config Successfully"
+          successToasterMessage="Project settings saved"
           onClose={onClose}
           onCancel={onCancel}
           onResponse={onResponse}

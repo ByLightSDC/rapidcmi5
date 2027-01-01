@@ -15,7 +15,7 @@ import * as yup from 'yup';
 import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
-import { useContext, useRef } from 'react';
+import { useContext } from 'react';
 import { gitPullModalId } from '../../../../state/dialogs/constants';
 import { PullType } from '../../../../state/dialogs/CourseBuilderApiTypes';
 import { useRapidCmi5Opts } from '../../../../state/session/RapidCmi5OptsContext';
@@ -48,13 +48,10 @@ export function PullForm({
 }) {
   const { developerTools } = useRapidCmi5Opts();
   const { handlePull } = useContext(GitContext);
-  const form = useRef<UseFormReturn>();
-  const { destinationNotice, runWithDestination } = useDestination(
+  const { form, destinationNotice, runWithDestination } = useDestination(
+    'pull',
     openedDestination,
-    () => {
-      form.current?.setValue('repoUsername', '');
-      form.current?.setValue('repoPassword', '');
-    },
+    defaultData,
   );
 
   const validationSchema = yup.object().shape({
@@ -97,8 +94,7 @@ export function PullForm({
             helperText={errors?.repoUsername?.message}
             name="repoUsername"
             autoComplete="username"
-            required
-            label="User Name"
+            label="User name"
             readOnly={false}
           />
         </Grid>
@@ -106,10 +102,12 @@ export function PullForm({
           <FormControlPassword
             control={control}
             error={Boolean(errors?.repoPassword)}
-            helperText={errors?.repoPassword?.message}
+            helperText={
+              errors?.repoPassword?.message ??
+              'A public repository needs no sign-in.'
+            }
             name="repoPassword"
-            required
-            label="Password"
+            label="Personal access token"
             readOnly={false}
           />
         </Grid>
@@ -143,7 +141,7 @@ export function PullForm({
   return (
     <ModalDialog
       inset
-      title="Pull Git Repo"
+      title="Pull from remote"
       testId={gitPullModalId}
       buttons={[]}
       dialogProps={{

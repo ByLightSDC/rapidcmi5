@@ -224,7 +224,7 @@ test('different slides are combined without a question', async ({ page }) => {
   await showTool(page, 'changes');
   await pull(page);
 
-  await expect(page.getByText('Pulled Successfully')).toBeVisible();
+  await expect(page.getByText('Changes pulled')).toBeVisible();
   expect(await readProjectFile(page, one)).toBe(own);
   expect(await readProjectFile(page, two)).toBe(theirs);
 });

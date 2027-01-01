@@ -16,7 +16,7 @@ import { Typography } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
 
 import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
-import { useContext, useRef } from 'react';
+import { useContext } from 'react';
 
 import Grid from '@mui/material/Grid2';
 import { gitPushModalId } from '../../../../state/dialogs/constants';
@@ -44,13 +44,10 @@ export function PushForm({
   ) => void;
 }) {
   const { handlePushRepo } = useContext(GitContext);
-  const form = useRef<UseFormReturn>();
-  const { destinationNotice, runWithDestination } = useDestination(
+  const { form, destinationNotice, runWithDestination } = useDestination(
+    'push',
     openedDestination,
-    () => {
-      form.current?.setValue('repoUsername', '');
-      form.current?.setValue('repoPassword', '');
-    },
+    defaultData,
   );
 
   const validationSchema = yup.object().shape({
@@ -96,7 +93,7 @@ export function PushForm({
             name="repoUsername"
             autoComplete="username"
             required
-            label="User Name"
+            label="User name"
             readOnly={false}
           />
         </Grid>
@@ -107,7 +104,7 @@ export function PushForm({
             helperText={errors?.repoPassword?.message}
             name="repoPassword"
             required
-            label="Password"
+            label="Personal access token"
             readOnly={false}
           />
         </Grid>

@@ -383,7 +383,7 @@ describe('a repository that needs a sign-in', () => {
         setModal({ type: gitPushModalId, id: null, name: null, meta: {} }),
       );
     });
-    await waitFor(() => expect(field(/^User Name/)).toHaveValue('ada'));
+    await waitFor(() => expect(field(/^User name/)).toHaveValue('ada'));
     expect(
       dialog().getByLabelText(/^Password/, { selector: 'input' }),
     ).toHaveValue(password);

@@ -36,9 +36,9 @@ import {
   setOpeningSlide,
 } from '../../state/store/courseBuilderReducer';
 import type { RootState } from '../../state/store/store';
+import { dateTimeText } from '../../shared/dateText';
 import { PullReview } from './PullReview';
-const time = (at: number) =>
-  new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
 const count = (number: number, name: string) =>
   `${number} ${name}${number === 1 ? '' : 's'}`;
 
@@ -299,7 +299,7 @@ export function ChangesScreen({
           </Typography>
           {last && (
             <Typography variant="body2" color="text.secondary">
-              {time(last.committer.timestamp * 1000)} · {last.message}
+              {dateTimeText(last.committer.timestamp * 1000)} · {last.message}
             </Typography>
           )}
         </Stack>
@@ -475,7 +475,7 @@ export function ChangesScreen({
             sx={{ px: 2, pb: 1 }}
           >
             Last course save · {facts.saved.value.project},{' '}
-            {time(facts.saved.at)}
+            {dateTimeText(facts.saved.at)}
           </Typography>
         )}
         <VersionForm

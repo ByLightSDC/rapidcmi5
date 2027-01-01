@@ -179,7 +179,7 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
     const { project, save } = await showSettings();
     fireEvent.click(save);
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Set Git Config Successfully',
+      'Project settings saved',
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await git.listRemotes(project)).toEqual(remotes);
