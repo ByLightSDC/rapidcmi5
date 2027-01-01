@@ -700,7 +700,7 @@ describe('The note of what the app staged', () => {
         });
       });
     await expect(handler.gitStage(project, [slide], [])).rejects.toThrow(
-      'ENOSPC',
+      '(ENOSPC). The disk is full. Free some space and try again.',
     );
     refuse.mockRestore();
 

@@ -198,7 +198,11 @@ class FileError extends Error {
     message: string,
     readonly code?: string,
   ) {
-    super(message);
+    super(
+      code === 'ENOSPC'
+        ? `${message} The disk is full. Free some space and try again.`
+        : message,
+    );
   }
 }
 
