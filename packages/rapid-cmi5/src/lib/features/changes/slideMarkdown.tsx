@@ -256,10 +256,32 @@ export interface HiddenPart {
   value: string;
   /** What it belongs to, such as the words of a link. They move together. */
   name?: string;
+  /** The words around it in each block, line and sentence that holds it. */
+  near: () => string[];
   /** Where its block starts, when the parser knows it. */
   at?: number;
   /** Whether it can hold nothing that an author has to know of in a new block. */
   isOrdinary: boolean;
+  background?: string;
+}
+
+interface Placed {
+  position?: { start: { offset?: number }; end: { offset?: number } };
+}
+/** The words around the last one of some nodes, each of which holds the next one. */
+function wordsAround(nodes: readonly Placed[], source: string, name = '') {
+  const place = nodes[nodes.length - 1]?.position;
+  return nodes.slice(0, -1).flatMap(({ position }, i) => {
+    const before = source.slice(position?.start.offset, place?.start.offset),
+      after = source.slice(place?.end.offset, position?.end.offset);
+    const sentence = [
+      before.replace(/^.*[.!?]\s+/s, ''),
+      name,
+      after.replace(/([.!?])\s.*$/s, '$1'),
+    ].join(wordEnd);
+    // The outermost block is the one that is being compared.
+    return i ? [[before, name, after].join(wordEnd), sentence] : [sentence];
+  });
 }
 
 /** One word or number, such as an id or a width. It is no text, address or style. */
@@ -276,7 +298,9 @@ const isFromEditor = (name: string, value: unknown) =>
     ? value === defaultBlockStyle
     : name === 'className'
       ? String(value) === tableClass
-      : ['id', 'dataAudioId', 'dataVideoId'].includes(name) && isWord(value);
+      : name === 'target'
+        ? value === '_blank'
+        : ['id', 'dataAudioId', 'dataVideoId'].includes(name) && isWord(value);
 
 /** Whether the settings of a block directive can hold nothing that an author has to know of. */
 const areOrdinary = (settings: object) =>
@@ -366,13 +390,14 @@ function hiddenInElement(element: Element) {
 }
 
 /** The words of an element, and the addresses of its pictures. */
-const nameOf = (node: Element): string =>
-  node.children
+const nameOf = ({ properties, children }: Element): string =>
+  String(properties.src ?? '') +
+  children
     .map((child) =>
       child.type === 'text'
         ? child.value
         : child.type === 'element'
-          ? String(child.properties.src ?? '') + nameOf(child)
+          ? nameOf(child)
           : '',
     )
     .join('')
@@ -450,7 +475,11 @@ export function slideMarkdown(
     const addresses = new Map<string, string>();
     const references: ImageReference[] = [];
     const markers: SourceEdit[] = [];
-    function walk(node: Root | Root['children'][number], top?: number) {
+    function walk(
+      node: Root | Root['children'][number],
+      around: Root['children'] = [],
+    ) {
+      const top = around[0]?.position?.start.offset;
       const start = node.position?.start.offset ?? 0,
         end = node.position?.end.offset ?? 0;
       const hide = (
@@ -458,7 +487,17 @@ export function slideMarkdown(
         value: string,
         isOrdinary = false,
         name?: string,
-      ) => hidden.push({ kind, value, isOrdinary, name, at: top });
+        background?: string,
+      ) =>
+        hidden.push({
+          kind,
+          value,
+          isOrdinary,
+          background,
+          name,
+          near: () => wordsAround(around, source, name),
+          at: top,
+        });
       const write = (text: string) => markers.push({ start, end, text });
       /** Leaves out the signs around the content. */
       const unwrap = (children: Root['children']) => {
@@ -535,8 +574,8 @@ export function slideMarkdown(
         const meta = isDiagram
           ? node.meta?.replace(/\balign=\S+/, '').trim()
           : node.meta;
-        hide('code', node.lang ?? '', true);
-        if (meta) hide('block', meta);
+        hide('code', node.lang ?? '', true, node.value);
+        if (meta) hide('block', meta, false, node.value);
         if (isDiagram) {
           write(node.value);
           facts.set(start, {
@@ -611,6 +650,8 @@ export function slideMarkdown(
             'block',
             JSON.stringify(known.hidden),
             areOrdinary(known.hidden),
+            (known.text ?? '') + source.slice(source.indexOf('\n', start), end),
+            known.hidden.backgroundColor ?? undefined,
           );
           // The first line becomes the text that is drawn of it, and the last one goes.
           const line = source.indexOf('\n', start);
@@ -650,8 +691,7 @@ export function slideMarkdown(
         html.push({ start, value: node.value, top });
       }
       if ('children' in node)
-        for (const child of node.children)
-          walk(child, top ?? child.position?.start.offset);
+        for (const child of node.children) walk(child, [...around, child]);
     }
     const spaces = quietSpaces(tree, source);
     quiet = withEdits(source, spaces);
@@ -665,18 +705,22 @@ export function slideMarkdown(
   };
 
   const passiveOnly: Plugin<[], HtmlRoot> = () => (tree, file) => {
+    const source = String(file);
     /** A picture that stands alone shows its size as a setting of its own. */
     function cleanPicture(
       node: Element,
       parent: Element | HtmlRoot,
-      top?: number,
+      around: HtmlRoot['children'],
     ) {
       const { width, alt, title, src } = node.properties;
+      const at = around[0].position?.start?.offset;
+      const near = () => wordsAround(around, source, String(src));
       hidden.push({
         kind: 'picture',
         name: String(src),
         value: JSON.stringify([alt, title]),
-        at: top,
+        near,
+        at,
         isOrdinary: !alt && !title,
       });
       const settings = { Size: width ? String(width) : 'automatic' };
@@ -687,8 +731,10 @@ export function slideMarkdown(
       if (isAlone) return setFacts(node, { settings });
       hidden.push({
         kind: 'size',
+        name: String(src),
         value: settings.Size,
-        at: top,
+        near,
+        at,
         isOrdinary: true,
       });
     }
@@ -719,13 +765,15 @@ export function slideMarkdown(
             hidden.push({
               kind: 'html',
               value: tag,
+              near: () => [],
               at: top,
               isOrdinary: false,
             });
         }
     }
     /** Keeps what the author wrote in HTML and the drawing leaves out. */
-    function keepHidden(node: Element, top?: number) {
+    function keepHidden(node: Element, around: HtmlRoot['children']) {
+      const at = around[0].position?.start?.offset;
       const start = node.position?.start?.offset;
       if (
         start === undefined ||
@@ -735,20 +783,24 @@ export function slideMarkdown(
         )
       )
         return;
+      const name = nameOf(node);
+      const near = () => wordsAround(around, source, name);
       if (node.tagName === 'a' && node.properties.href)
         hidden.push({
           kind: 'link',
           value: String(node.properties.href),
-          name: nameOf(node),
-          at: top,
+          name,
+          near,
+          at,
           isOrdinary: false,
         });
       const others = hiddenInElement(node);
       hidden.push({
         kind: 'block',
         value: node.tagName + JSON.stringify(others),
-        name: nameOf(node),
-        at: top,
+        name,
+        near,
+        at,
         isOrdinary: Object.entries(others).every(
           ([name, value]) => isNumber(value) || isFromEditor(name, value),
         ),
@@ -757,23 +809,25 @@ export function slideMarkdown(
     function clean(
       node: HtmlRoot['children'][number],
       parent: Element | HtmlRoot,
-      top?: number,
+      outer: HtmlRoot['children'] = [],
     ) {
+      const around = [...outer, node];
       if (node.type === 'comment')
         hidden.push({
           kind: 'comment',
           value: node.value,
-          at: top,
+          near: () => wordsAround(around, source),
+          at: around[0].position?.start?.offset,
           isOrdinary: false,
         });
       if (node.type !== 'element') return;
-      keepHidden(node, top);
+      keepHidden(node, around);
       const { tagName, properties: props } = node;
       const offset = node.position?.start.offset ?? -1;
       const known = facts.get(offset);
       if (known && (tagName === 'div' || tagName === 'pre'))
         setFacts(node, { settings: known.settings });
-      if (tagName === 'img') cleanPicture(node, parent, top);
+      if (tagName === 'img') cleanPicture(node, parent, around);
       node.properties = {};
       switch (tagName) {
         case 'span':
@@ -853,7 +907,7 @@ export function slideMarkdown(
         default:
           if (!passive.has(tagName)) unsupported = true;
       }
-      for (const child of node.children) clean(child, node, top);
+      for (const child of node.children) clean(child, node, around);
       if (tagName === 'div' && known?.label) {
         const drawn: Element = {
           type: 'element',
@@ -872,8 +926,7 @@ export function slideMarkdown(
       }
     }
     keepUnread();
-    for (const child of tree.children)
-      clean(child, tree, child.position?.start?.offset);
+    for (const child of tree.children) clean(child, tree);
 
     if (unsupported) {
       tree.children = [

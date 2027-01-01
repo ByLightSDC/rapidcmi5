@@ -45,26 +45,41 @@ function alone(list: HiddenPart[], other: HiddenPart[]) {
   });
 }
 
-/**
- * Whether the same things belong to others than before, such as two addresses that
- * trade places. What moves together with its words does not count, as the marks
- * show that.
- */
-function haveTraded(before: HiddenPart[], after: HiddenPart[]) {
-  const byName = (parts: HiddenPart[]) => {
-    const names = new Map<string | undefined, string[]>();
-    for (const { name, value, isOrdinary } of parts)
-      if (!isOrdinary) {
-        const values = names.get(name);
-        if (values) values.push(value);
-        else names.set(name, [value]);
-      }
-    return names;
-  };
-  const a = byName(before),
-    b = byName(after);
+/** The values of some parts, under each of the names that a part has. */
+function valuesBy<T>(
+  parts: HiddenPart[],
+  namesOf: (part: HiddenPart) => readonly T[] | undefined,
+) {
+  const groups = new Map<T, string[]>();
+  for (const part of parts)
+    for (const name of namesOf(part) ?? []) {
+      const values = groups.get(name);
+      if (values) values.push(part.value);
+      else groups.set(name, [part.value]);
+    }
+  return groups;
+}
+
+/** Whether the same values belong to other names than before. */
+function haveOtherNames(before: HiddenPart[], after: HiddenPart[]) {
+  const [a, b] = [before, after].map((parts) =>
+    valuesBy(parts, ({ name, isOrdinary }) =>
+      // An ordinary block without a name, such as a quiz, can only have moved.
+      name === undefined && isOrdinary ? [] : [name],
+    ),
+  );
   const differ = (old: string[], now: string[]) =>
     old.length === now.length && old.some((value, i) => value !== now[i]);
+  /** The values that an author chose for what has no equal name on the other side. */
+  const others = (
+    parts: HiddenPart[],
+    names: Map<string | undefined, string[]>,
+  ) =>
+    parts
+      .filter(({ name }) => names.has(name))
+      .flatMap(({ isOrdinary, background, value }) =>
+        isOrdinary ? (background ?? []) : value,
+      );
   for (const [name, old] of a) {
     const now = b.get(name);
     if (!now) continue;
@@ -73,7 +88,43 @@ function haveTraded(before: HiddenPart[], after: HiddenPart[]) {
     a.delete(name);
     b.delete(name);
   }
-  return differ([...a.values()].flat(), [...b.values()].flat());
+  return differ(others(before, a), others(after, b));
+}
+
+/**
+ * Whether the same things belong to others than before, such as two addresses that
+ * trade places. What moves together with its words does not count, as the marks
+ * show that.
+ */
+function haveTraded(before: HiddenPart[], after: HiddenPart[]) {
+  if (!before.length || !after.length) return false;
+  if (before[0].kind !== 'link' && !haveOtherNames(before, after)) return false;
+  const near = new Map(
+    [...before, ...after].map((part) => [part, [...new Set(part.near())]]),
+  );
+  const [a, b] = [before, after].map((parts) =>
+    valuesBy(parts, (part) => near.get(part)),
+  );
+  // A repeated label can keep its position while the row that owns it moves.
+  if (before[0]?.kind === 'link') {
+    for (const [words, old] of a) {
+      const now = b.get(words);
+      if (old.length === 1 && now?.length === 1 && old[0] !== now[0])
+        return true;
+    }
+  }
+  const isMoved = (words: string) => {
+    const old = a.get(words),
+      now = b.get(words);
+    return (
+      old?.length === now?.length &&
+      old?.every((value, i) => value === now?.[i])
+    );
+  };
+  const [old, now] = [before, after].map((parts) =>
+    parts.filter((part) => !near.get(part)?.some(isMoved)),
+  );
+  return haveOtherNames(old, now);
 }
 
 /** Names some things in one sentence, such as "A comment and the slide's settings". */
