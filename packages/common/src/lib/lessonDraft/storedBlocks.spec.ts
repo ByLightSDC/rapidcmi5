@@ -464,6 +464,12 @@ describe('an edit of a quiz or a lab in the long form', () => {
       earlier: block(before, name),
     });
   const fixed = { question: 'Which port?' };
+  const statement = (text: string) => ({ question: text, type: 'trueFalse' });
+  const isTrue = { correctAnswer: 'true', options: undefined };
+  const oneAnswer = (right: string) => ({
+    correctAnswer: right,
+    options: ['80', '22'].map((text) => ({ text, correct: text === right })),
+  });
   const before = quiz([question('q1'), question('q2', fixed)]);
 
   it('takes a corrected question, and keeps the block as written', () => {
@@ -485,6 +491,33 @@ describe('an edit of a quiz or a lab in the long form', () => {
     [
       'another question in place of one',
       quiz([question('q1'), question('q3', { question: 'Why 22?' })]),
+    ],
+    [
+      'a different number',
+      quiz([question('q3', { question: 'Why 23?' })]),
+      quiz([question('q1', { question: 'Why 22?' })]),
+    ],
+    [
+      'a new subject with the same answer',
+      quiz([question('q3', statement('Water conducts electricity.'), isTrue)]),
+      quiz([question('q1', statement('Copper conducts electricity.'), isTrue)]),
+    ],
+    [
+      'a replacement that drops a word',
+      quiz([question('q9', { question: 'Port?' })]),
+      quiz([question('q1')]),
+    ],
+    [
+      'a replacement with different answers',
+      quiz([
+        question('q1'),
+        question('q3', { question: 'Why 80?' }, oneAnswer('80')),
+      ]),
+    ],
+    [
+      'another statement with the same answer in place of one',
+      quiz([question('q3', statement('SSH needs a key.'), isTrue)]),
+      quiz([question('q1', statement('HTTP uses port 80.'), isTrue)]),
     ],
     [
       'a question of another kind',
@@ -521,8 +554,8 @@ describe('an edit of a quiz or a lab in the long form', () => {
         },
       ]),
     ],
-  ])('takes %s', (_, after) => {
-    expect(edit(before, after).problems).toEqual([]);
+  ])('takes %s', (_, after, earlier = before) => {
+    expect(edit(earlier, after).problems).toEqual([]);
   });
 
   it.each([
@@ -580,6 +613,74 @@ describe('an edit of a quiz or a lab in the long form', () => {
     expect(edit(before, after).problems.join(' ')).toContain(problem);
   });
 
+  it('recognises exchanged wordings even when they differ by one letter', () => {
+    const swapped = quiz([question('q1', fixed), question('q2')]);
+    expect(edit(before, swapped).problems.join()).toContain(
+      'cmi5QuestionId "q2"',
+    );
+  });
+
+  const ports = (ssh: string, http: string, word: string) =>
+    quiz([
+      question(ssh, { question: word + ' port for SSH?' }, oneAnswer('22')),
+      question(http, { question: word + ' port for HTTP?' }, oneAnswer('80')),
+    ]);
+  it('keeps both IDs when correcting two questions', () => {
+    const earlier = ports('q1', 'q2', 'Wich');
+    const corrected = ports('q1', 'q2', 'Which');
+    expect(edit(earlier, quiz(corrected.questions.reverse())).problems).toEqual(
+      [],
+    );
+    const problems = edit(earlier, ports('q2', 'q1', 'Which')).problems;
+    expect(problems[0]).toContain('cmi5QuestionId "q1"');
+    expect(problems[1]).toContain('cmi5QuestionId "q2"');
+  });
+
+  it.each([
+    [
+      'a one word correction',
+      question(
+        'q1',
+        { question: 'Portt?', type: 'freeResponse' },
+        { options: undefined },
+      ),
+      question(
+        'q9',
+        { question: 'Port?', type: 'freeResponse' },
+        { options: undefined },
+      ),
+    ],
+    [
+      'two corrected letters',
+      question('q1', { question: 'Whchh port?' }),
+      question('q9', { question: 'Which port?' }, oneAnswer('80')),
+    ],
+    [
+      'different punctuation',
+      question('q1'),
+      question('q9', { question: 'WICH  port…' }, oneAnswer('80')),
+    ],
+    [
+      'its answers in another order',
+      question('q1'),
+      question('q9', fixed, oneAnswer('22')),
+    ],
+    [
+      'another right answer',
+      question('q1'),
+      question('q9', { question: 'Wich port' }, oneAnswer('80')),
+    ],
+    [
+      'a small fix of a statement',
+      question('q1', statement('SSH uses prt 22.'), isTrue),
+      question('q9', statement('SSH uses port 22.'), isTrue),
+    ],
+  ])('refuses a question with a new ID and %s', (_, earlier, after) => {
+    expect(edit(quiz([earlier]), quiz([after])).problems.join()).toContain(
+      'cmi5QuestionId "q1"',
+    );
+  });
+
   it('is not written anew, because results belong to its IDs', () => {
     const short = (earlier: object, name: string, markdown: string) =>
       storeBlocks(markdown, { newId, earlier: block(earlier, name) }).problems;
@@ -609,6 +710,20 @@ describe('an edit of a quiz or a lab in the long form', () => {
     expect(storeBlocks(markdown, { newId, earlier }).problems.join()).toContain(
       'below the block',
     );
+  });
+
+  it.each([
+    ['another score', '60', '70'],
+    ['another ID', 'quiz-a', 'quiz-b'],
+  ])('asks for the code fence that it lacks, with %s', (_, old, now) => {
+    const json = JSON.stringify(before, null, 1).replace(/\n */g, ' ');
+    const earlier = `:::quiz\n${json}\n:::`;
+    const after = earlier.replace(old, now);
+    expect(storeBlocks(after, { newId, earlier }).problems.join()).toContain(
+      '```json',
+    );
+    const fenced = block({ ...before, passingScore: 70 });
+    expect(storeBlocks(fenced, { newId, earlier }).problems).toEqual([]);
   });
 
   it('does not stop at a fault that the author left elsewhere', () => {
@@ -645,6 +760,16 @@ describe('a table that is stored as HTML', () => {
   it('can get more rows, while its merged cells stay', () => {
     expect(edit(table(low, merged), table(low, low, merged))).toBe('');
     expect(edit(table(low, merged), table(low, low))).toContain('merged');
+  });
+
+  it('can get a formula only as an author writes it', () => {
+    const formula = '<code class="language-math math-inline">x</code>';
+    const cells = (text: string) => row(`<td>${text}</td>`, '<td>six</td>');
+    const earlier = table(cells(formula));
+    expect(edit(earlier, table(cells(formula), cells('$$x$$')))).toBe('');
+    expect(edit(earlier, table(cells(formula), cells(formula)))).toContain(
+      '$$x$$',
+    );
   });
 
   it('can be written in Markdown when that loses nothing', () => {

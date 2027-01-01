@@ -24,8 +24,8 @@ export interface StoredActivity {
   name: DirectiveName;
   attributes: string;
   data: Fields;
-  /** Whether the block has anything beside the code with its data. */
-  hasMore: boolean;
+  /** What is wrong with the block around its data. */
+  formProblem?: string;
 }
 
 const isFields = (value: unknown): value is Fields =>
@@ -41,6 +41,9 @@ const idOf = new Map<DirectiveName, string>([
 /** A lab is found by its name too, and a class belongs to one lab. */
 const fixedFields = ['rc5id', 'name', 'defaultClassId', 'cmi5QuizId'];
 
+const withoutFence = (name: string) =>
+  `the JSON of this ${name} has no code fence. Write \`\`\`json on the line above it and \`\`\` on the line below it`;
+
 export function readActivity(
   node: ContainerDirective,
 ): StoredActivity | undefined {
@@ -53,7 +56,12 @@ export function readActivity(
     name,
     attributes: JSON.stringify(attributes),
     data: json.value,
-    hasMore: first.type !== 'code' || more.length > 0,
+    formProblem:
+      first.type !== 'code'
+        ? withoutFence(name)
+        : more.length
+          ? `this ${name} holds only its JSON. Put anything else below the block`
+          : undefined,
   };
 }
 
@@ -72,7 +80,16 @@ export const isSameKind = (one: string, other: string) =>
   kinds.some((names) => names.includes(one) && names.includes(other));
 
 /** Says why the JSON of a block cannot be read, and on which line of the slide. */
-export function jsonFault({ name, children: [code] }: ContainerDirective) {
+export function jsonFault({
+  name,
+  children: [code],
+}: ContainerDirective): { problem: string; line?: number } | undefined {
+  if (code?.type === 'paragraph') {
+    const [start] = code.children;
+    return start?.type === 'text' && start.value.startsWith('{')
+      ? { problem: withoutFence(name) }
+      : undefined;
+  }
   if (code?.type !== 'code') return undefined;
   try {
     JSON.parse(code.value);
@@ -217,6 +234,38 @@ function answerProblem(
 /** Gives the problems of a text that is shown as Markdown, compared with the one before. */
 type CheckText = (after: string, before: string) => string[];
 
+const wordsOf = ({ question }: QuizQuestion) =>
+  String(question)
+    .toLowerCase()
+    .match(/[\p{L}\p{M}]+|\p{N}+|\p{S}/gu) ?? [];
+
+/** Only the first difference needs a choice of insertion, deletion or replacement. */
+function withinLetters(a: string, b: string, left: number): boolean {
+  if (Math.abs(a.length - b.length) > left) return false;
+  if (!left) return a === b;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (i === a.length || i === b.length) return true;
+  return (
+    withinLetters(a.slice(i + 1), b.slice(i + 1), left - 1) ||
+    withinLetters(a.slice(i), b.slice(i + 1), left - 1) ||
+    withinLetters(a.slice(i + 1), b.slice(i), left - 1)
+  );
+}
+
+function isCorrection(words: string[], earlier: string[]) {
+  if (words.length !== earlier.length) return false;
+  let changed = false;
+  for (const [i, word] of words.entries()) {
+    if (word === earlier[i]) continue;
+    if (changed || !/\p{L}/u.test(word) || !/\p{L}/u.test(earlier[i]))
+      return false;
+    if (!withinLetters(word, earlier[i], 2)) return false;
+    changed = true;
+  }
+  return true;
+}
+
 function questionProblems(
   after: QuizQuestion[],
   before: QuizQuestion[],
@@ -226,21 +275,26 @@ function questionProblems(
   const twice = ids.find((id, index) => !id.trim() || ids.indexOf(id) < index);
   if (twice !== undefined)
     return [`the cmi5QuestionId "${twice}" is empty or there twice`];
-  const earlier = new Map(before.map((one) => [one.cmi5QuestionId, one]));
+  const prior = before.map((question) => {
+    const words = wordsOf(question);
+    return { question, words, wording: words.join('') };
+  });
+  const earlier = new Map(
+    prior.map((one) => [one.question.cmi5QuestionId, one]),
+  );
   return after.flatMap((question, index) => {
-    const old = earlier.get(question.cmi5QuestionId);
+    const own = earlier.get(question.cmi5QuestionId);
+    const old = own?.question;
     if (old && isEqual(question, old)) return [];
     const say = (problem: string) => `question ${index + 1} ${problem}`;
-    // Results of learners belong to the ID, so a question does not change it.
-    const same = before.find((one) =>
-      isEqual({ ...one, cmi5QuestionId: question.cmi5QuestionId }, question),
-    );
-    if (same)
-      return [
-        say(
-          `is the one with the cmi5QuestionId "${same.cmi5QuestionId}". Keep that`,
-        ),
-      ];
+    const words = wordsOf(question);
+    const wording = words.join('');
+    // Prefer an exact wording when several questions are only a letter apart.
+    const candidates = own ? [own, ...prior] : prior;
+    const same =
+      candidates.find((one) => one.wording === wording) ??
+      candidates.find((one) => isCorrection(words, one.words));
+    const keep = same?.question.cmi5QuestionId;
     // A question keeps its ID with another kind of answers, as in the editor.
     const known =
       old && old.type !== question.type
@@ -258,6 +312,9 @@ function questionProblems(
     if (!question.question.trim()) return [say('has no text')];
     const problem = answerProblem(question, old);
     return [
+      ...(keep && keep !== question.cmi5QuestionId
+        ? [say(`is the one with the cmi5QuestionId "${keep}". Keep that`)]
+        : []),
       ...(problem ? [say(problem)] : []),
       ...(question.question === old?.question
         ? []
@@ -276,10 +333,7 @@ export function activityProblems(
   checkText: CheckText,
 ): string[] {
   const { name } = after;
-  if (after.hasMore)
-    return [
-      `this ${name} holds only its JSON. Put anything else below the block`,
-    ];
+  if (after.formProblem) return [after.formProblem];
   const read = validateDirectiveContent(name, after.data);
   if (!read.valid)
     return read.errors.map((error) => `in this ${name}, ${error}`);
