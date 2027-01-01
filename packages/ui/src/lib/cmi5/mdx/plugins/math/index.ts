@@ -21,6 +21,7 @@ import {
 
 import { MdastInlineMathVisitor } from './MdastInlineMathVisitor';
 import { MdastBlockMathVisitor } from './MdastBlockMathVisitor';
+import { tableFormula } from './tableFormula';
 import { MathNode } from './MathNode';
 import { LexicalMathVisitor } from './LexicalMathVisitor';
 import { MathEditorDescriptor } from './MathEditorContext';
@@ -58,7 +59,11 @@ export const mathPlugin = realmPlugin<{
       [addImportVisitor$]: [MdastBlockMathVisitor, MdastInlineMathVisitor], //importing markdown
       [addLexicalNode$]: MathNode, //lexical node fenced code block
       [addExportVisitor$]: LexicalMathVisitor, //lexical to  markdown
-      [addSyntaxExtension$]: [math(), mathHtml()],
+      [addSyntaxExtension$]: [
+        math(),
+        mathHtml(),
+        { text: { 60: tableFormula } },
+      ],
       [addMdastExtension$]: mathFromMarkdown(),
       [addToMarkdownExtension$]: mathToMarkdown(),
     });
