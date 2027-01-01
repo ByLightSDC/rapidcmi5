@@ -1,3 +1,4 @@
+import { codeSearchLabels } from '../code/vars';
 import { markdown as markdownLanguageSupport } from '@codemirror/lang-markdown';
 import { Compartment } from '@codemirror/state';
 import { EditorState, Extension } from '@codemirror/state';
@@ -19,6 +20,7 @@ import {
 import { useCellValues, usePublisher } from '@mdxeditor/gurx';
 
 export const COMMON_STATE_CONFIG_EXTENSIONS: Extension[] = [
+  codeSearchLabels,
   basicSetup,
   //basicLight,
   markdownLanguageSupport(),

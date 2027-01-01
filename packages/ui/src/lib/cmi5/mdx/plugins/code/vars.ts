@@ -1,5 +1,11 @@
+import { EditorState } from '@codemirror/state';
 import { languages } from '@codemirror/language-data';
 import { langNames } from '@uiw/codemirror-extensions-langs';
+
+export const codeSearchLabels = EditorState.phrases.of({
+  regexp: 'Regular expression',
+  'by word': 'Whole words',
+});
 
 const blackList = ['brainfuck'];
 

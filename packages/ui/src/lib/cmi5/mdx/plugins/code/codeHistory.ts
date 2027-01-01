@@ -1,3 +1,4 @@
+import { codeSearchLabels } from './vars';
 import {
   autocompletion,
   closeBrackets,
@@ -49,6 +50,7 @@ import { passToSlide } from '../shared/passToSlide';
 // CodeMirror's basic setup installs a separate history and its own keyboard
 // shortcuts. Keep its editing tools and let Lexical own the changes.
 export const codeTools = [
+  codeSearchLabels,
   highlightActiveLineGutter(),
   highlightSpecialChars(),
   foldGutter(),
