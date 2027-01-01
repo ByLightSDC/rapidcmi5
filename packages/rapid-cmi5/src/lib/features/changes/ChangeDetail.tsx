@@ -110,7 +110,7 @@ export function ChangeDetail({
   const inline = narrow || (temporary ?? frame?.inlineChanges ?? false);
   const switchable =
     !narrow && (slide ? !!before && !!after : !!settings.length);
-  const header = (count: number, lines = false) => (
+  const header = (count: number, kind?: 'lines' | 'spaces') => (
     <>
       <Stack direction="row" alignItems="center" gap={1.5}>
         <Stack
@@ -129,13 +129,15 @@ export function ChangeDetail({
           >
             {whole
               ? changeNames[whole]
-              : lines
-                ? count === 1
-                  ? '1 line differs'
-                  : count + ' lines differ'
-                : count === 1
-                  ? '1 change'
-                  : count + ' changes'}
+              : kind === 'spaces'
+                ? 'Only spaces and blank lines differ'
+                : kind === 'lines'
+                  ? count === 1
+                    ? '1 line differs'
+                    : count + ' lines differ'
+                  : count === 1
+                    ? '1 change'
+                    : count + ' changes'}
           </Typography>
         </Stack>
         {switchable && (

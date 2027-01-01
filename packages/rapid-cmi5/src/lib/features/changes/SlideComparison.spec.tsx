@@ -394,9 +394,7 @@ it('names different line breaks without marking every line', () => {
       'View slide text · 1 line differs · line breaks differ',
     );
   }
-  view.rerender(compare('A', 'A\n'));
-  expect(label(before())).toBe('View slide text · line breaks differ');
-  expect(disclosure(before()).open).toBe(true);
+  expect(disclosure(before()).open).toBe(false);
 });
 
 it('shows how two empty slides differ and does not mark an added slide', () => {
@@ -418,11 +416,11 @@ it('shows how two empty slides differ and does not mark an added slide', () => {
 });
 
 it('opens the text again when the next slide differs', () => {
-  const view = render(compare('A', 'B\n'));
+  const view = render(compare('A', 'B\r\n'));
   disclosure(before()).open = false;
-  view.rerender(compare('A', 'B\n'));
+  view.rerender(compare('A', 'B\r\n'));
   expect(disclosure(before()).open).toBe(false);
-  view.rerender(compare('A', 'C\n'));
+  view.rerender(compare('A', 'C\r\n'));
   expect(disclosure(before()).open).toBe(true);
 });
 
@@ -838,6 +836,116 @@ it('keeps diagrams as code in the current slide file preview', () => {
   );
 });
 
+const tab = (name: string, text = name) =>
+  ':::tabContent{title="' + name + '"}\n' + text + '\n:::';
+const tabs = (...parts: string[]) => ['::::tabs', ...parts, '::::'].join('\n');
+const note = (...parts: string[]) => ':::note\n' + parts.join('\n\n') + '\n:::';
+const code = (...lines: string[]) => ['```js', ...lines, '```'].join('\n');
+it.each([
+  [
+    'blank lines between tabs',
+    tabs(tab('Wren'), tab('Owl')),
+    tabs('', tab('Wren'), '', '', tab('Owl'), ''),
+    '1 spaces',
+    [],
+  ],
+  [
+    'a space before the next line',
+    'Wren\nand owl',
+    'Wren &#x20; \nand owl',
+    '1 spaces',
+    [],
+  ],
+  ['a space at the end', 'Wren\n\nOwl', 'Wren\n\nOwl &#x20;', '1 spaces', []],
+  [
+    'a changed word beside other blank lines',
+    tabs(tab('Wren'), tab('Owl')),
+    tabs(tab('Wren', 'Robin'), '', tab('Owl')),
+    '1 changes',
+    ['Removed Wren', 'Added Robin'],
+  ],
+  [
+    'added words in place of a space',
+    'See a wren.',
+    'See a small brown wren.',
+    '1 changes',
+    ['Added small brown'],
+  ],
+  [
+    'an added line of code',
+    code('one'),
+    code('one', 'two'),
+    '1 changes',
+    ['Added two'],
+  ],
+  [
+    'a removed paragraph in a note',
+    note('Wren', 'Owl'),
+    note('Wren'),
+    '1 changes',
+    ['Removed Owl'],
+  ],
+  [
+    'a paragraph in a note that becomes two',
+    ':::note\nWren\nOwl\n:::',
+    note('Wren', 'Owl'),
+    '1 changes',
+    ['Removed Owl', 'Added Owl'],
+  ],
+  [
+    'a changed word beside code',
+    note('Wren', code('one')),
+    note('Owl', code('one')),
+    '1 changes',
+    ['Removed Wren', 'Added Owl'],
+  ],
+  [
+    'a block that moved up',
+    'Wren\n\nOwl\n\nSwift',
+    'Swift\n\nWren\n\nOwl',
+    '1 changes',
+    ['Moved up'],
+  ],
+  [
+    'a block that moved down beside a new one',
+    'Wren\n\nOwl\n\nSwift',
+    'Robin\n\nOwl\n\nSwift\n\nWren',
+    '2 changes',
+    ['Added Robin', 'Moved down'],
+  ],
+])('marks only what %s changes', (_, left, right, heading, marks) => {
+  render(
+    <SlideComparison
+      header={(count, kind) => (
+        <h1>
+          {count} {kind ?? 'changes'}
+        </h1>
+      )}
+      left={side('Before', left)}
+      right={side('Current', right)}
+      readFile={read}
+    />,
+  );
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
+  expect(disclosure(before()).open).toBe(false);
+  if (!marks.length)
+    expect(current().textContent).toBe(
+      before().textContent?.replace('Before', 'Current'),
+    );
+  const shown = [before(), current()].flatMap((region) =>
+    screen
+      .queryAllByText(/^(Removed|Added|Moved)/)
+      .filter((mark) => region.contains(mark))
+      .map((mark) =>
+        (mark.textContent?.startsWith('Moved')
+          ? mark
+          : mark.parentElement
+        )?.textContent?.trim(),
+      ),
+  );
+  expect(shown.sort()).toEqual([...marks].sort());
+});
+
 it.each([
   ['quiz completion', quizSource, 'attempted', 'passed', 'kiwi', 'robin'],
   ['quiz navigation', quizSource, 'completed', 'passed', 'kiwi', 'robin'],
@@ -1072,7 +1180,6 @@ it.each([
     'See a wren.\nGo now!',
     () => 'See an owl.\nGo now !',
   ],
-  ['only empty lines', 'Wren\n\nOwl', () => 'Wren\n\n\nOwl'],
   ['another list sign', '- Wren', () => '* Wren'],
   ['signs that a bold word brings', 'See the wren.', () => 'See the **wren**.'],
   [

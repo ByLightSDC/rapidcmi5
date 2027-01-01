@@ -1,5 +1,6 @@
 import {
   openProjectMenu,
+  openSample,
   openTutorial,
   showTool,
   waitForCourseSave,
@@ -177,6 +178,49 @@ test('commits a slide and its picture in browser storage', async ({ page }) => {
   await expect(
     page.getByText('No changes since your last commit.'),
   ).toBeVisible();
+});
+
+test('marks only the words that were added to the tutorial', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openSample(page);
+  await expect(saveButton(page)).toBeVisible({ timeout: 30_000 });
+  await openChanges(page);
+  const dialog = await commit(page, 'Tutorial', async () => {
+    const field = (name: string) => page.getByRole('textbox', { name });
+    await field('Email').fill('author@example.com');
+    await field('Author Name').fill('Author');
+  });
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText('No changes since your last commit.'),
+  ).toBeVisible();
+  await showTool(page, 'design');
+  const added = 'Every stop decides. ';
+  await richText(page)
+    .getByText(/^A single click/)
+    .click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' ');
+  await richText(page)
+    .getByText(/^A single click/)
+    .click({ position: { x: 2, y: 8 } });
+  await page.keyboard.press('Home');
+  await page.keyboard.type(added);
+  await expect(await saveFiles(page)).toBeHidden();
+  await openChanges(page);
+  await button(page, /The journey of a packet.*Edited/).click();
+  const old = page.getByRole('region', { name: 'Last commit' });
+  const now = page.getByRole('region', { name: 'Now' });
+  await expect(now.locator('mark')).toHaveText('Added ' + added.trim());
+  await expect(old.locator('del')).toHaveCount(0);
+  await expect(page.getByText('1 change', { exact: true })).toHaveCount(2);
+  await expect(page.locator('details')).not.toHaveAttribute('open');
+  await expect(old.getByText(/^A single click/).locator('..')).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
 });
 
 test('opens a slide with the edit that the author saved on the way', async ({
