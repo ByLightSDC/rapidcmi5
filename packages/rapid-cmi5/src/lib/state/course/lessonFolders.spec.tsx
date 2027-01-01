@@ -21,6 +21,7 @@ import { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
 import { createNewCourseInFs } from '../../services/course/useCourseOperationsUtils';
 import { RC5Context, RC5ContextProvider } from './RC5Context';
+import { useApplyLesson } from '../../features/assistant/useApplyLesson';
 import { useCourseData } from './useCourseData';
 
 jest.mock('../session/usePublishActions', () => ({
@@ -43,7 +44,9 @@ let deleteLesson: (lessonIndex: number) => void;
 let syncCourse: (courseData: CourseData) => Promise<unknown>;
 let fs: GitFS;
 
+let suggestion: ReturnType<typeof useApplyLesson>;
 const Probe = () => {
+  suggestion = useApplyLesson();
   createLesson = useCourseData().handleCreateLesson;
   deleteLesson = useContext(RC5Context).deleteLesson;
   syncCourse = useContext(GitContext).syncCurrentCourseWithGit;
@@ -284,4 +287,37 @@ it('keeps a lesson that has its folder inside the folder of a deleted one', asyn
   expect(savedSlides('Topic')).toEqual([
     ['course/intro/topic/slide-1.md', 'newer nested text'],
   ]);
+});
+
+it('saves only kept slides and undoes the lesson after another edit and save', async () => {
+  const slides = ['One', 'Two', 'Three'].map((title) => ({
+    title,
+    goal: title,
+    markdown: '# ' + title + '\n',
+    problems: [],
+  }));
+  const draft = {
+    outline: { title: 'Coast', goal: 'Read a map', slides },
+    slides,
+    isLabMissing: false,
+  };
+  const before = filesOnDisk();
+  await act(() => suggestion.apply(draft, [0, 2], () => undefined));
+  expect(suggestion.problem).toBe('');
+  expect(filesOnDisk()).toEqual(before);
+  expect(lessons()[1].slides.map((s) => s.slideTitle)).toEqual([
+    'One',
+    'Three',
+  ]);
+  await save();
+  expect(savedSlides('Coast')).toEqual([
+    ['course/coast/one.md', '# One\n'],
+    ['course/coast/three.md', '# Three\n'],
+  ]);
+  type('Another edit');
+  await act(() => suggestion.undo(() => undefined));
+  expect(suggestion.problem).toBe('');
+  await save();
+  expect(filesOnDisk()).toEqual(before);
+  expect(await reloadedText('intro')).toEqual([['Another edit']]);
 });
