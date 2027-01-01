@@ -40,6 +40,7 @@ import {
   GitContextProvider,
 } from '../../../../state/session/GitContext';
 import courseBuilder, {
+  changeSuggestedLessons,
   changeViewMode,
   openCourse as openCourseData,
   saveSlideContent,
@@ -106,6 +107,7 @@ const createStore = () =>
   });
 
 let store: ReturnType<typeof createStore>;
+let showApplied: (path?: string) => void;
 let fs: GitFS;
 let course: ReturnType<typeof useCourseData>;
 let project: React.ContextType<typeof GitContext>;
@@ -240,26 +242,39 @@ async function openCourse(
     button: {},
     input: {},
   };
-  render(
+  const page = (appliedPath?: string) => (
     <Provider store={store}>
       <ThemeProvider theme={theme}>
         <NotificationsProvider>
           <GitContextProvider>
             <RC5ContextProvider>
               <Probe />
-              <LessonDrawer />
+              <LessonDrawer
+                suggested={
+                  appliedPath
+                    ? {
+                        appliedPath,
+                        reviewing: false,
+                        rows: null,
+                        onOpenSlide: () => undefined,
+                      }
+                    : undefined
+                }
+              />
               <SlideMenu />
               <RC5Modals />
             </RC5ContextProvider>
           </GitContextProvider>
         </NotificationsProvider>
       </ThemeProvider>
-    </Provider>,
+    </Provider>
   );
+  const view = render(page());
   await waitFor(() => expect(editor().courseSource?.basePath).toBe('field'));
   // Selecting the course loads it a second time.
   await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
   expect(outline()).toEqual(blocks);
+  showApplied = (path) => view.rerender(page(path));
 }
 
 beforeEach(() => {
@@ -299,6 +314,51 @@ describe('a course with one block', () => {
     await click(row('Map').getByLabelText('lesson options'));
     expect(screen.getByText('Current lesson')).toBeTruthy();
     expect(screen.getAllByLabelText('add slide')).toHaveLength(1);
+  });
+
+  it('keeps the outline open after undoing an added lesson', async () => {
+    await click(screen.getByText('Trail'));
+    expect(screen.queryByText('Hill')).toBeNull();
+    const first = editor().courseData.blocks[0].aus[0];
+    const added = {
+      ...first,
+      auName: 'Camp',
+      dirPath: 'field/camp',
+      slides: [
+        {
+          ...first.slides[0],
+          slideTitle: 'Tent',
+          filepath: 'field/camp/tent.md',
+        },
+      ],
+    };
+    const position = { blockIndex: 0, at: [2] };
+    act(() => {
+      store.dispatch(
+        changeSuggestedLessons({ ...position, add: [added], remove: [] }),
+      );
+    });
+    showApplied(added.dirPath);
+    expect(screen.getByText('Tent')).toBeTruthy();
+    await click(screen.getByText('Camp'));
+    showApplied(added.dirPath);
+    expect(screen.queryByText('Tent')).toBeNull();
+    await click(screen.getByText('Camp'));
+    act(() => {
+      store.dispatch(
+        changeSuggestedLessons({
+          ...position,
+          add: [],
+          remove: [added],
+          returnTo: first.slides[0].filepath,
+        }),
+      );
+    });
+    showApplied();
+    expect(screen.queryByText('Camp')).toBeNull();
+    showApplied();
+    expect(screen.queryByText('Hill')).toBeNull();
+    expect(screen.getByText('Lake')).toBeTruthy();
   });
 
   it('moves the open slide down and back from its menu', async () => {

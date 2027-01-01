@@ -337,10 +337,18 @@ function LessonTree({
     return [];
   }, [courseData]);
 
+  const hasRow = useMemo(() => {
+    const ids = new Set(treeData.map((node) => node.id));
+    return (id: NodeId) => ids.has(id);
+  }, [treeData]);
+  // The tree also looks up previously expanded lessons when comparing expansions.
+  const lessonIds = treeData[0]?.children ?? [];
+  // A new controlled array replays the expansion over the author's own folds.
+  const expansionRequest = move.expanded?.every(hasRow)
+    ? move.expanded
+    : undefined;
   const expandedIds = () =>
-    (expandedLessons.current ?? treeData[0]?.children ?? []).filter((id) =>
-      treeData.some((node) => node.id === id),
-    );
+    (expandedLessons.current ?? lessonIds).filter(hasRow);
 
   // The lesson of a slide that opens is unfolded, and the author can fold it again.
   const openLesson = getLessonId(currentBlockIndex, currentAuIndex);
@@ -353,11 +361,12 @@ function LessonTree({
   useLayoutEffect(() => {
     if (!openPath || openPath === shownPath.current) return;
     shownPath.current = openPath;
-    const expanded = expandedLessons.current ?? [];
-    if (!expandedLessons.current || expanded.includes(openLesson)) return;
+    const expanded = expandedLessons.current?.filter(hasRow);
+    if (!expanded || expanded.includes(openLesson) || !hasRow(openLesson))
+      return;
     isUnfolding.current = true;
     setMove((last) => ({ ...last, expanded: [...expanded, openLesson] }));
-  }, [openPath, openLesson, expandedLessons]);
+  }, [openPath, openLesson, expandedLessons, hasRow]);
 
   // The tree stores focus and expansion by position. Recreate it with the
   // new positions even if two successive moves end at the same index.
@@ -557,19 +566,19 @@ function LessonTree({
           {treeData.length > 1 && (
             <div className="directory">
               <TreeView
-                key={move.revision + '/' + (suggested?.appliedPath ?? '')}
-                focusedId={
-                  treeData.some((node) => node.id === move.id)
-                    ? move.id
-                    : undefined
-                }
+                key={[
+                  move.revision,
+                  lessonIds.join(','),
+                  suggested?.appliedPath,
+                ].join('/')}
+                focusedId={hasRow(move.id) ? move.id : undefined}
                 data={treeData}
                 aria-label="directory tree"
                 data-testid="course-tree"
                 onNodeSelect={handleNodeSelect}
                 onExpand={handleNodeExpand}
                 defaultExpandedIds={expandedIds()}
-                expandedIds={move.expanded}
+                expandedIds={expansionRequest}
                 selectedIds={[]}
                 nodeRenderer={({
                   element,
