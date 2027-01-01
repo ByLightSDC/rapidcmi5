@@ -12,7 +12,7 @@ import {
   Injection,
   Marks,
   objectSubjects,
-  outcomeNames,
+  Outcome,
   outcomes,
   parsePoint,
   pointName,
@@ -27,7 +27,7 @@ import {
   scenarios,
   stableReopenProblems,
   StorageStep,
-  unmarkedProblems,
+  wrongOutcomes,
 } from '@rapid-cmi5/storage-contract';
 import { ChildProcess, fork } from 'child_process';
 import { build } from 'esbuild';
@@ -518,48 +518,37 @@ function describeMatrix(scenario: Scenario, points: Record<string, Marks>) {
 
     for (const [name, marks] of Object.entries(points)) {
       const injection = parsePoint(name);
-      it(`${name}: the injection hits that step`, () => {
+      it(`${name}: hits that step and loses only what is marked`, () => {
         const run = runOf(name);
-        expect(run.faults).toEqual([]);
-        expect(
-          reachProblems(control.steps, run.steps, injection, gitDirectory),
-        ).toEqual([]);
-        expect(run.signal).toBe(injection.how === 'kill' ? 'SIGKILL' : null);
-      });
-      for (const outcome of outcomeNames) {
-        if (outcome === 'receipt' && injection.how === 'kill') continue;
-        const { title, problems } = outcomes[outcome];
-        const marked = marks[outcome] ?? {};
-        const found = () => {
-          const run = runOf(name);
-          if (outcome !== 'untouched' || injection.how !== 'kill')
-            return problems(scenario, run, revisions, gitDirectory);
-          return problems(
-            scenario,
-            run,
-            allowKeptLocks(run, revisions),
+        const found = (outcome: Outcome) =>
+          outcomes[outcome].problems(scenario, run, revisions, gitDirectory);
+        // A kill may leave a lock behind, which is no change of the project.
+        const unmarked = (outcome: Outcome) =>
+          outcome === 'untouched' && injection.how === 'kill'
+            ? outcomes[outcome].problems(
+                scenario,
+                run,
+                allowKeptLocks(run, revisions),
+                gitDirectory,
+              )
+            : found(outcome);
+        expect({
+          faults: run.faults,
+          reach: reachProblems(
+            control.steps,
+            run.steps,
+            injection,
             gitDirectory,
-          );
-        };
-        it(`${name}: ${title}`, () => {
-          expect(unmarkedProblems(found(), marked)).toEqual([]);
+          ),
+          signal: run.signal,
+          outcomes: wrongOutcomes(marks, injection.how, unmarked, found),
+        }).toEqual({
+          faults: [],
+          reach: [],
+          signal: injection.how === 'kill' ? 'SIGKILL' : null,
+          outcomes: [],
         });
-        for (const [subject, loss] of Object.entries(marked)) {
-          // Jest's failing test is the expected failure: it fails the run
-          // when the loss it names is no longer there. A run that failed in
-          // the harness returns here without throwing, so that the case
-          // fails instead of passing as the expected loss.
-          it.failing(`${name}: ${title}, ${subject} (${loss})`, () => {
-            const run = runs.get(name);
-            if (!run || run instanceof Error) return;
-            expect(
-              problems(scenario, run, revisions, gitDirectory).filter(
-                (problem) => problem.subject === subject,
-              ),
-            ).toEqual([]);
-          });
-        }
-      }
+      });
     }
   });
 }

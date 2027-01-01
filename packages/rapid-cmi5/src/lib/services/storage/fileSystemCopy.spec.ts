@@ -150,16 +150,6 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
     expect(exists('dest/assets')).toBe(false);
   });
 
-  it('keeps empty files and empty folders', async () => {
-    await write('assets/empty.txt', new Uint8Array());
-    await instance.createDirRecursive(`${repoPath}/assets/none`);
-
-    await instance.copyToDir(r, 'assets', 'dest');
-
-    expect(await read('dest/assets/empty.txt')).toEqual([]);
-    expect(exists('dest/assets/none')).toBe(true);
-  });
-
   it('copies only regular files and folders', async () => {
     await write('other/note.md', text);
     const link = (target: string, name: string) =>
@@ -179,47 +169,61 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
     expect(await read('dest/assets/img.png')).toEqual(Array.from(image));
   });
 
-  it('leaves git metadata out at every level', async () => {
-    await write('assets/.git/HEAD', text);
-    await write('assets/sub/.rapid-git/HEAD', text);
+  // The cases from here to the courses reach no code of one app only, so they
+  // run in the browser.
+  if (app === 'browser') {
+    it('keeps empty files and empty folders', async () => {
+      await write('assets/empty.txt', new Uint8Array());
+      await instance.createDirRecursive(`${repoPath}/assets/none`);
 
-    await instance.copyToDir(r, 'assets', 'dest');
+      await instance.copyToDir(r, 'assets', 'dest');
 
-    expect(exists('dest/assets/sub/a.md')).toBe(true);
-    expect(exists('dest/assets/.git')).toBe(false);
-    expect(exists('dest/assets/sub/.rapid-git')).toBe(false);
-  });
+      expect(await read('dest/assets/empty.txt')).toEqual([]);
+      expect(exists('dest/assets/none')).toBe(true);
+    });
 
-  it.each(['assets', 'assets/sub'])(
-    'copies the folder into %s only once',
-    async (dest) => {
-      await instance.copyToDir(r, 'assets', dest);
+    it('leaves git metadata out at every level', async () => {
+      await write('assets/.git/HEAD', text);
+      await write('assets/sub/.rapid-git/HEAD', text);
 
-      expect(await read(`${dest}/assets/img.png`)).toEqual(Array.from(image));
-      expect(await read(`${dest}/assets/sub/a.md`)).toEqual(Array.from(text));
-      expect(exists(`${dest}/assets/${dest}/assets`)).toBe(false);
-    },
-  );
+      await instance.copyToDir(r, 'assets', 'dest');
 
-  it('refuses to replace an older copy inside the folder', async () => {
-    await write('assets/assets/img.png', text);
+      expect(exists('dest/assets/sub/a.md')).toBe(true);
+      expect(exists('dest/assets/.git')).toBe(false);
+      expect(exists('dest/assets/sub/.rapid-git')).toBe(false);
+    });
 
-    await expect(instance.copyToDir(r, 'assets', 'assets')).rejects.toThrow(
-      'A file or folder named "assets" already exists there.',
+    it.each(['assets', 'assets/sub'])(
+      'copies the folder into %s only once',
+      async (dest) => {
+        await instance.copyToDir(r, 'assets', dest);
+
+        expect(await read(`${dest}/assets/img.png`)).toEqual(Array.from(image));
+        expect(await read(`${dest}/assets/sub/a.md`)).toEqual(Array.from(text));
+        expect(exists(`${dest}/assets/${dest}/assets`)).toBe(false);
+      },
     );
 
-    expect(await read('assets/img.png')).toEqual(Array.from(image));
-    expect(await read('assets/assets/img.png')).toEqual(Array.from(text));
-  });
+    it('refuses to replace an older copy inside the folder', async () => {
+      await write('assets/assets/img.png', text);
 
-  it('refuses and keeps the bytes when the folder is pasted where it already is', async () => {
-    await expect(instance.copyToDir(r, 'assets', '')).rejects.toThrow(
-      'A file or folder named "assets" already exists there.',
-    );
+      await expect(instance.copyToDir(r, 'assets', 'assets')).rejects.toThrow(
+        'A file or folder named "assets" already exists there.',
+      );
 
-    expect(await read('assets/img.png')).toEqual(Array.from(image));
-    expect(await read('assets/sub/a.md')).toEqual(Array.from(text));
-  });
+      expect(await read('assets/img.png')).toEqual(Array.from(image));
+      expect(await read('assets/assets/img.png')).toEqual(Array.from(text));
+    });
+
+    it('refuses and keeps the bytes when the folder is pasted where it already is', async () => {
+      await expect(instance.copyToDir(r, 'assets', '')).rejects.toThrow(
+        'A file or folder named "assets" already exists there.',
+      );
+
+      expect(await read('assets/img.png')).toEqual(Array.from(image));
+      expect(await read('assets/sub/a.md')).toEqual(Array.from(text));
+    });
+  }
 
   describe('a course in the copied folder', () => {
     const put = (file: string, content: string) =>
@@ -296,6 +300,53 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       expect(await textOf('field/RC5.yaml')).toBe(courseFile());
     });
 
+    it('keeps its id when only its file is copied', async () => {
+      await put('field/RC5.yaml', courseFile());
+
+      expect(await instance.copyToDir(r, 'field/RC5.yaml', 'other')).toEqual(
+        nothingKept,
+      );
+
+      expect(await textOf('other/RC5.yaml')).toBe(courseFile());
+    });
+
+    /** Copies a folder of which one file is refused, and returns the error. */
+    const stoppedCopy = async (includeTopLevelFolder?: boolean) => {
+      for (const course of ['a', 'b', 'c'])
+        await put(`all/${course}/RC5.yaml`, 'blocks: [');
+      refuse(
+        'write',
+        includeTopLevelFolder === false
+          ? 'copies/c/RC5.yaml'
+          : 'copies/all/c/RC5.yaml',
+      );
+      return instance
+        .copyToDir(r, 'all', 'copies', includeTopLevelFolder)
+        .catch((error) => error);
+    };
+    const partLeft = expect.objectContaining({
+      message: expect.stringContaining(
+        '"all" could not be copied, and a part of the copy is left in "copies/all".',
+      ),
+    });
+
+    it('is named only when it is still in a copy that stopped', async () => {
+      refuse('remove', 'copies/all/b/RC5.yaml');
+
+      const error = await stoppedCopy();
+
+      expect(error).toBeInstanceOf(PartialCopyError);
+      expect(error.failure).toEqual(partLeft);
+      expect(error.keptIds).toEqual(['copies/all/b/RC5.yaml']);
+      expect(await textOf('copies/all/b/RC5.yaml')).toBe('blocks: [');
+      expect(exists('copies/all/a')).toBe(false);
+      expect(exists('copies/all/c/RC5.yaml')).toBe(false);
+    });
+
+    // What a copied course holds does not depend on the app, so the cases
+    // from here on run in the browser.
+    if (app === 'desktop') return;
+
     it('gets an id of its own at every level and in every copy', async () => {
       const courses = ['one', 'one/inner', 'deep/down/two'];
       for (const course of courses)
@@ -341,16 +392,6 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
         );
       },
     );
-
-    it('keeps its id when only its file is copied', async () => {
-      await put('field/RC5.yaml', courseFile());
-
-      expect(await instance.copyToDir(r, 'field/RC5.yaml', 'other')).toEqual(
-        nothingKept,
-      );
-
-      expect(await textOf('other/RC5.yaml')).toBe(courseFile());
-    });
 
     it('keeps every other byte of its file', async () => {
       const before = '\uFEFF# Übung, "kept"\r\ncourseTitle:   \'Field\'\r\n';
@@ -1041,43 +1082,10 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       },
     );
 
-    /** Copies a folder of which one file is refused, and returns the error. */
-    const stoppedCopy = async (includeTopLevelFolder?: boolean) => {
-      for (const course of ['a', 'b', 'c'])
-        await put(`all/${course}/RC5.yaml`, 'blocks: [');
-      refuse(
-        'write',
-        includeTopLevelFolder === false
-          ? 'copies/c/RC5.yaml'
-          : 'copies/all/c/RC5.yaml',
-      );
-      return instance
-        .copyToDir(r, 'all', 'copies', includeTopLevelFolder)
-        .catch((error) => error);
-    };
-    const partLeft = expect.objectContaining({
-      message: expect.stringContaining(
-        '"all" could not be copied, and a part of the copy is left in "copies/all".',
-      ),
-    });
-
     it('is not named when nothing of a stopped copy is left', async () => {
       expect(await stoppedCopy()).toEqual(new Error('Disk error'));
 
       expect(exists('copies/all')).toBe(false);
-    });
-
-    it('is named only when it is still in a copy that stopped', async () => {
-      refuse('remove', 'copies/all/b/RC5.yaml');
-
-      const error = await stoppedCopy();
-
-      expect(error).toBeInstanceOf(PartialCopyError);
-      expect(error.failure).toEqual(partLeft);
-      expect(error.keptIds).toEqual(['copies/all/b/RC5.yaml']);
-      expect(await textOf('copies/all/b/RC5.yaml')).toBe('blocks: [');
-      expect(exists('copies/all/a')).toBe(false);
-      expect(exists('copies/all/c/RC5.yaml')).toBe(false);
     });
 
     it('is named when another program changed it before the copy stopped', async () => {
@@ -1234,28 +1242,30 @@ describe.each(['browser', 'desktop'] as const)('copyToDir (%s)', (app) => {
       });
     };
 
-    it('leaves a folder that was made there before the first write', async () => {
-      whenListed(() => {
-        put('dest/assets/work.md');
-        throw new Error('The folder cannot be read.');
+    if (app === 'browser') {
+      it('leaves a folder that was made there before the first write', async () => {
+        whenListed(() => {
+          put('dest/assets/work.md');
+          throw new Error('The folder cannot be read.');
+        });
+
+        await expect(instance.copyToDir(r, 'assets', 'dest')).rejects.toThrow(
+          'The folder cannot be read.',
+        );
+        expect(vol.readdirSync(`${repoPath}/dest/assets`)).toEqual(['work.md']);
+        expect(await read('dest/assets/work.md')).toEqual(Array.from(theirs));
       });
 
-      await expect(instance.copyToDir(r, 'assets', 'dest')).rejects.toThrow(
-        'The folder cannot be read.',
-      );
-      expect(vol.readdirSync(`${repoPath}/dest/assets`)).toEqual(['work.md']);
-      expect(await read('dest/assets/work.md')).toEqual(Array.from(theirs));
-    });
+      it('refuses a folder name that was taken before the first write', async () => {
+        whenListed(() => put('dest/assets/work.md'));
 
-    it('refuses a folder name that was taken before the first write', async () => {
-      whenListed(() => put('dest/assets/work.md'));
-
-      await expect(instance.copyToDir(r, 'assets', 'dest')).rejects.toThrow(
-        'A file or folder named "assets" already exists there. Nothing was changed.',
-      );
-      expect(vol.readdirSync(`${repoPath}/dest/assets`)).toEqual(['work.md']);
-      expect(await read('dest/assets/work.md')).toEqual(Array.from(theirs));
-    });
+        await expect(instance.copyToDir(r, 'assets', 'dest')).rejects.toThrow(
+          'A file or folder named "assets" already exists there. Nothing was changed.',
+        );
+        expect(vol.readdirSync(`${repoPath}/dest/assets`)).toEqual(['work.md']);
+        expect(await read('dest/assets/work.md')).toEqual(Array.from(theirs));
+      });
+    }
 
     it('refuses a file name that was taken before the first write', async () => {
       const taken = 'dest/img.png';

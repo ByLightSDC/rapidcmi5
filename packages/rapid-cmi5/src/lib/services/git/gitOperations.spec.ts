@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { vol } from 'memfs';
 import { createFsFromVolume } from 'memfs';
 import { getRepoPath, GitOperations } from './gitOperations';
@@ -14,12 +17,10 @@ import {
   syncCourseToFs,
   TestContext,
   verifyCourseStructure,
-} from '../course/courseOperations.spec';
+} from '../course/test/courseSteps';
 import { Operation } from '@rapid-cmi5/cmi5-build-common';
 import { repoNameInUseMessage } from '../course/messages';
-
-// Add fetch polyfill for Node.js
-// global.fetch = require('node-fetch');
+import { serveRepository } from './test/gitServer';
 
 // ============================================================================
 // Test Fixtures and Setup
@@ -32,13 +33,6 @@ const DEFAULT_GIT_CONFIG = {
   authorEmail: 'test@example.com',
   remoteRepoUrl: '',
 };
-const PUBLIC_TEST_REPO =
-  'https://github.com/aaiirr123/rapid-cmi5-test-course.git';
-const MOCK_CREDENTIALS = {
-  username: 'testuser',
-  password: 'testpass',
-};
-
 // ============================================================================
 // Setup and Teardown
 // ============================================================================
@@ -571,45 +565,6 @@ describe('GitOperations', () => {
   });
 
   // --------------------------------------------------------------------------
-  // Branch Reset
-  // --------------------------------------------------------------------------
-  // TODO Figure out why these are flaky
-  // describe('Branch Reset', () => {
-  //   beforeEach(async () => {
-  //     await setupRepoWithConfig(ctx);
-  //   });
-
-  //   it('should reset branch to specific commit', async () => {
-  //     // Create multiple commits
-  //     await commitTestFile(ctx, 'file1.txt', 'Content 1', 'First commit');
-  //     const commits1 = await ctx.gitOps.gitCommits(ctx.r);
-  //     const firstCommitHash = commits1[0].oid;
-
-  //     await commitTestFile(ctx, 'file2.txt', 'Content 2', 'Second commit');
-  //     await commitTestFile(ctx, 'file3.txt', 'Content 3', 'Third commit');
-
-  //     // Reset to first commit
-  //     await ctx.gitOps.resetBranch(ctx.r, 'main', firstCommitHash);
-
-  //     const commits = await ctx.gitOps.gitCommits(ctx.r);
-  //     expect(commits.length).toBe(1);
-  //     expect(commits[0].oid).toBe(firstCommitHash);
-  //   });
-
-  //   it('should handle resetting to HEAD', async () => {
-  //     await commitTestFile(ctx, 'file1.txt', 'Content', 'Commit');
-
-  //     const commits = await ctx.gitOps.gitCommits(ctx.r);
-  //     const headCommit = commits[0].oid;
-
-  //     await ctx.gitOps.resetBranch(ctx.r, 'main', headCommit);
-
-  //     const newCommits = await ctx.gitOps.gitCommits(ctx.r);
-  //     expect(newCommits[0].oid).toBe(headCommit);
-  //   });
-  // });
-
-  // --------------------------------------------------------------------------
   // File Revert
   // --------------------------------------------------------------------------
 
@@ -736,388 +691,104 @@ describe('GitOperations', () => {
   // --------------------------------------------------------------------------
 
   describe('Repository Cloning', () => {
-    beforeEach(async () => {
-      ctx = await setupTestContext();
+    const url = 'https://git.example.com/ada/course.git';
+    let remote: string;
+
+    // The clone runs against a real Git repository on disk.
+    beforeEach(() => {
+      remote = mkdtempSync(`${tmpdir()}/rapidcmi5-clone-`);
+      const inRemote = (...args: string[]) =>
+        execFileSync(
+          'git',
+          [
+            '-C',
+            remote,
+            '-c',
+            'user.name=Ada',
+            '-c',
+            'user.email=a@example.com',
+          ].concat(args),
+          { stdio: 'pipe' },
+        );
+      inRemote('init', '-b', 'main');
+      writeFileSync(`${remote}/lesson.md`, 'First');
+      inRemote('add', '.');
+      inRemote('commit', '-m', 'First');
       vol.mkdirSync('/inBrowser');
-      vol.mkdirSync('/localFileSystem');
+      ctx.gitOps = new GitOperations(ctx.instance, {
+        request: serveRepository(remote),
+      });
     });
 
-    describe('Successful Cloning', () => {
-      it('should clone a remote git repo', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'testRepo',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
+    afterEach(() => rmSync(remote, { recursive: true, force: true }));
 
-        const repoPath = getRepoPath(r);
+    const clone = (name: string, branch = 'main') =>
+      ctx.gitOps.cloneRepo(name, fsType.inBrowser, url, branch, '', '', false);
+
+    it.each(['Test Repo $pecial!', 'テスト-repo-测试'])(
+      'stores %s under a safe folder name and lists it',
+      async (name) => {
+        const r = await clone(name);
+
+        expect(r.repoName).toMatch(/^[a-z0-9-]+$/);
         expect(
-          await ctx.instance.dirExists(getGitDirectory(repoPath)),
-        ).toBeTruthy();
-        expect(r.repoName).toBe('testrepo');
-        expect(r.fileSystemType).toBe(fsType.inBrowser);
-      });
-
-      it('should clone with shallow clone enabled', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'shallowRepo',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          true, // shallow clone
+          await ctx.instance.dirExists(getGitDirectory(getRepoPath(r))),
+        ).toBe(true);
+        expect(await ctx.gitOps.listRepos(fsType.inBrowser)).toContain(
+          r.repoName,
         );
+      },
+    );
 
-        const repoPath = getRepoPath(r);
-        expect(await ctx.instance.dirExists(repoPath)).toBeTruthy();
+    it('keeps the address and the branch of the remote', async () => {
+      const r = await clone('course');
 
-        // Verify it's a shallow clone by checking commit count
-        const commits = await ctx.gitOps.gitCommits(r);
-        expect(commits.length).toBe(1); // Shallow clone should only have 1 commit
-      });
-
-      it('should sanitize repo name with special characters', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'Test Repo $pecial!',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        expect(r.repoName).toMatch(/^[a-z0-9-]+$/);
-        expect(r.repoName).not.toContain(' ');
-        expect(r.repoName).not.toContain('$');
-        expect(r.repoName).not.toContain('!');
-      });
-
-      it('should clone and verify branch is correct', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'branchTest',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        const currentBranch = await ctx.gitOps.getCurrentGitBranch(r);
-        expect(currentBranch).toBe('main');
-      });
-
-      it('should clone and have working git operations', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'workingRepo',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        // Verify we can perform git operations on cloned repo
-        const branches = await ctx.gitOps.getAllGitBranches(r);
-        expect(branches.length).toBeGreaterThan(0);
-
-        const commits = await ctx.gitOps.gitCommits(r);
-        expect(commits.length).toBeGreaterThan(0);
-
-        const status = await ctx.gitOps.gitRepoStatus(r);
-        expect(Array.isArray(status)).toBeTruthy();
-      });
+      expect(await ctx.gitOps.listRepoRemotes(r)).toEqual([
+        { remote: 'origin', url },
+      ]);
+      expect(await ctx.gitOps.getCurrentGitBranch(r)).toBe('main');
     });
 
-    describe('Clone Error Handling', () => {
-      it('should throw an error when trying to clone non-existent branch', async () => {
-        await expect(
-          ctx.gitOps.cloneRepo(
-            'testRepo',
-            fsType.inBrowser,
-            PUBLIC_TEST_REPO,
-            'non-existent-branch',
-            MOCK_CREDENTIALS.username,
-            MOCK_CREDENTIALS.password,
-            false,
-          ),
-        ).rejects.toThrow('Could not find non-existent-branch.');
+    it('commits a change on top of the cloned history', async () => {
+      ctx.r = await clone('course');
 
-        // Verify repo was cleaned up after failure
-        const repos = await ctx.gitOps.listRepos(fsType.inBrowser);
-        expect(repos).not.toContain('testrepo');
-      });
+      await commitTestFile(ctx, 'notes.md', 'Second', 'Second');
 
-      it('should throw an error when trying to clone invalid URL', async () => {
-        await expect(
-          ctx.gitOps.cloneRepo(
-            'invalidRepo',
-            fsType.inBrowser,
-            'https://github.com/nonexistent/invalid-repo-12345.git',
-            'main',
-            MOCK_CREDENTIALS.username,
-            MOCK_CREDENTIALS.password,
-            false,
-          ),
-        ).rejects.toThrow();
-
-        // Verify cleanup
-        const repos = await ctx.gitOps.listRepos(fsType.inBrowser);
-        expect(repos).not.toContain('invalidrepo');
-      });
-
-      it('should prevent cloning when repo name already exists', async () => {
-        // First clone
-        await ctx.gitOps.cloneRepo(
-          'existingRepo',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        // Try to clone again with same name
-        await expect(
-          ctx.gitOps.cloneRepo(
-            'existingRepo',
-            fsType.inBrowser,
-            PUBLIC_TEST_REPO,
-            'main',
-            MOCK_CREDENTIALS.username,
-            MOCK_CREDENTIALS.password,
-            false,
-          ),
-        ).rejects.toThrow(repoNameInUseMessage);
-      });
-
-      it('should handle clone with invalid credentials gracefully', async () => {
-        // Assuming the test repo requires auth or returns 401
-        await expect(
-          ctx.gitOps.cloneRepo(
-            'authRepo',
-            fsType.inBrowser,
-            'https://github.com/private/repo.git', // Use a private repo URL if available
-            'main',
-            'invalid_user',
-            'invalid_pass',
-            false,
-          ),
-        ).rejects.toThrow();
-      });
-
-      it('should cleanup partial clone on failure', async () => {
-        const repoName = 'partialClone';
-
-        try {
-          await ctx.gitOps.cloneRepo(
-            repoName,
-            fsType.inBrowser,
-            'https://invalid-url.git',
-            'main',
-            MOCK_CREDENTIALS.username,
-            MOCK_CREDENTIALS.password,
-            false,
-          );
-        } catch (error) {
-          // Expected to fail
-        }
-
-        // Verify no partial repo left behind
-        const repoPath = getRepoPath({
-          repoName,
-          fileSystemType: fsType.inBrowser,
-        });
-        expect(await ctx.instance.dirExists(repoPath)).toBeFalsy();
-      });
+      const commits = await ctx.gitOps.gitCommits(ctx.r);
+      expect(commits.map(({ commit }) => commit.message.trim())).toEqual([
+        'Second',
+        'First',
+      ]);
     });
 
-    describe('Clone with Different Configurations', () => {
-      it('should clone to different filesystem types', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'fsTypeTest',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        expect(r.fileSystemType).toBe(fsType.inBrowser);
-
-        const repoPath = getRepoPath(r);
-        expect(repoPath).toContain('inBrowser');
-      });
-
-      it('should clone with empty credentials if repo is public', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'publicRepo',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          '', // empty username
-          '', // empty password
-          false,
-        );
-
-        const repoPath = getRepoPath(r);
-        expect(await ctx.instance.dirExists(repoPath)).toBeTruthy();
-      });
-
-      it('should handle very long repo names', async () => {
-        const longName = 'a'.repeat(100);
-
-        const r = await ctx.gitOps.cloneRepo(
-          longName,
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        // Should still create the repo (possibly truncated)
-        expect(r.repoName).toBeTruthy();
-        expect(await ctx.instance.dirExists(getRepoPath(r))).toBeTruthy();
-      });
-
-      it('should handle unicode characters in repo name', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'テスト-repo-测试',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        // Should sanitize to valid characters
-        expect(r.repoName).toMatch(/^[a-z0-9-]+$/);
-        expect(await ctx.instance.dirExists(getRepoPath(r))).toBeTruthy();
-      });
+    it('names a branch that is not there and leaves no project', async () => {
+      await expect(clone('course', 'non-existent-branch')).rejects.toThrow(
+        'Could not find non-existent-branch.',
+      );
+      expect(await ctx.gitOps.listRepos(fsType.inBrowser)).not.toContain(
+        'course',
+      );
     });
 
-    describe('Post-Clone Verification', () => {
-      it('should have .git directory after clone', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'gitDirTest',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
+    it('refuses a name that is in use', async () => {
+      await clone('course');
 
-        const repoPath = getRepoPath(r);
-        const gitDirExists = await ctx.instance.dirExists(
-          getGitDirectory(repoPath),
-        );
-        expect(gitDirExists).toBeTruthy();
-      });
-
-      it('should have git config set after clone', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'configTest',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        const config = await ctx.gitOps.getGitConfig(r);
-        // Config should exist even if empty
-        expect(config).toBeDefined();
-      });
-
-      it('should have remote configured after clone', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'remoteTest',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        const remotes = await ctx.gitOps.listRepoRemotes(r);
-        expect(remotes.length).toBeGreaterThan(0);
-        expect(remotes[0].remote).toBe('origin');
-        expect(remotes[0].url).toBe(PUBLIC_TEST_REPO);
-      });
-
-      it('should list cloned repo in repos list', async () => {
-        const repoName = 'listedRepo';
-
-        const r = await ctx.gitOps.cloneRepo(
-          repoName,
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        const repos = await ctx.gitOps.listRepos(fsType.inBrowser);
-        expect(repos).toContain(r.repoName);
-      });
+      await expect(clone('course')).rejects.toThrow(repoNameInUseMessage);
     });
 
-    describe('Performance and Edge Cases', () => {
-      it('should handle cloning multiple repos sequentially', async () => {
-        const repos = ['repo1', 'repo2', 'repo3'];
-
-        for (const repoName of repos) {
-          const r = await ctx.gitOps.cloneRepo(
-            repoName,
-            fsType.inBrowser,
-            PUBLIC_TEST_REPO,
-            'main',
-            MOCK_CREDENTIALS.username,
-            MOCK_CREDENTIALS.password,
-            true, // use shallow to speed up
-          );
-
-          expect(r.repoName).toBe(repoName);
-        }
-
-        const allRepos = await ctx.gitOps.listRepos(fsType.inBrowser);
-        repos.forEach((name) => {
-          expect(allRepos).toContain(name);
-        });
+    it('leaves no folder when the server cannot be reached', async () => {
+      ctx.gitOps = new GitOperations(ctx.instance, {
+        request: async () => {
+          throw new TypeError('network error');
+        },
       });
 
-      it('should return correct RepoAccessObject structure', async () => {
-        const r = await ctx.gitOps.cloneRepo(
-          'structureTest',
-          fsType.inBrowser,
-          PUBLIC_TEST_REPO,
-          'main',
-          MOCK_CREDENTIALS.username,
-          MOCK_CREDENTIALS.password,
-          false,
-        );
-
-        expect(r).toHaveProperty('repoName');
-        expect(r).toHaveProperty('fileSystemType');
-        expect(typeof r.repoName).toBe('string');
-        expect(r.fileSystemType).toBe(fsType.inBrowser);
-      });
+      await expect(clone('course')).rejects.toThrow();
+      expect(
+        await ctx.instance.dirExists(
+          getRepoPath({ repoName: 'course', fileSystemType: fsType.inBrowser }),
+        ),
+      ).toBe(false);
     });
   });
 

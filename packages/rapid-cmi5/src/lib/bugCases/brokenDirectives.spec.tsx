@@ -358,6 +358,34 @@ const children = {
   leaf: '::youtube{#lake}',
   nested: controls.statements,
 };
+// Every block comes once and every kind of content once, on the layout box,
+// whose nested editor the other blocks share. A block that looks at its own
+// children also gets none and ones that it does not expect.
+const containerContent = ['empty', 'text', 'leaf'] as const;
+const contentOf: Record<string, readonly (keyof typeof children)[]> = {
+  layout: [
+    'empty',
+    'text',
+    'list',
+    'heading',
+    'code',
+    'video',
+    'leaf',
+    'nested',
+  ],
+  accordion: containerContent,
+  tabs: containerContent,
+  gridContainer: containerContent,
+  quotes: containerContent,
+  statements: containerContent,
+  quiz: ['empty', 'text', 'code'],
+  // This editor is not a nested one, so a video in it is written another way.
+  youtube: ['text', 'video'],
+  statement: ['list'],
+  quoteContent: ['list'],
+  // Text and no content at all are among the malformed steps below.
+  steps: ['code'],
+};
 const variants = names.flatMap((name) => {
   if (name === 'inline')
     return [{ name, kind: 'strong', block: ':anim[**Lake**]{#rise}' }];
@@ -374,21 +402,17 @@ const variants = names.flatMap((name) => {
   );
   const emptyParagraph = nestedEditor && name !== 'fx' && name !== 'steps';
 
-  return Object.entries(children).flatMap(([kind, child]) => {
-    // The focused cases already cover plain text and empty steps.
-    if (name === 'steps' && kind === 'empty') return [];
-    if ((name === 'steps' || parent) && kind === 'text') return [];
+  return (contentOf[name] ?? ['text']).map((kind) => {
+    const child = children[kind];
     const fence = kind === 'nested' ? ':::::' : ':::';
     const content = kind === 'video' && !nestedEditor ? video + ' />' : child;
     const body = content || emptyParagraph ? content + '\n' : '';
     const block = `${fence}${name}{style="a: {b" title}\n${body}${fence}`;
-    return [
-      {
-        name,
-        kind,
-        block: parent ? `${fence}:${parent}\n${block}\n${fence}:` : block,
-      },
-    ];
+    return {
+      name,
+      kind,
+      block: parent ? `${fence}:${parent}\n${block}\n${fence}:` : block,
+    };
   });
 });
 

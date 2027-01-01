@@ -33,7 +33,6 @@ import {
   Marks,
   objectSubjects,
   Outcome,
-  outcomeNames,
   outcomes,
   parsePoint,
   pastedImage,
@@ -56,7 +55,7 @@ import {
   stableReopenProblems,
   stepName,
   StorageStep,
-  unmarkedProblems,
+  wrongOutcomes,
 } from '@rapid-cmi5/storage-contract';
 import {
   browserMatrix,
@@ -1335,41 +1334,12 @@ function describeMatrix(
       );
     });
 
-    // The cases read the runs through these, because the runs are set in
-    // the setup after the cases are declared.
-    const reach = (name: string) => {
-      const run = runOf(name);
-      return {
-        faults: run.faults,
-        problems: reachProblems(
-          control.steps,
-          run.steps,
-          parsePoint(name),
-          backend.gitDirectory,
-          { before: run.before.entries, reopened: run.reopened },
-        ),
-      };
-    };
-    const found = (name: string, outcome: Outcome) =>
-      outcomes[outcome].problems(
-        scenario,
-        runOf(name),
-        revisions,
-        backend.gitDirectory,
-      );
-    const cutShort = (name: string) =>
-      cutShortObjects(
-        runOf(name).steps,
-        parsePoint(name).how,
-        revisions.after,
-        backend.gitDirectory,
-      );
     // Which objects a run cuts short is up to the run, because Git writes
     // them at once, so the run's own steps tell and no point lists them. Every
-    // object the save writes has a case of its own at every point, and so has
-    // the swap file that an open stream keeps beside it, each expected to fail
-    // exactly when the run cut that object short or left that stream open, and
-    // only in the state that the run's steps left it in.
+    // object the save writes is checked at every point, and so is the swap file
+    // that an open stream keeps beside it, each expected to be lost exactly
+    // when the run cut that object short or left that stream open, and only in
+    // the state that the run's steps left it in.
     const objectLosses = Object.fromEntries(
       savedObjects(Object.keys(points), backend.gitDirectory).flatMap(
         (file) => {
@@ -1387,46 +1357,73 @@ function describeMatrix(
     const isAbout = (object: string, { subject }: Problem) =>
       subject.startsWith(`${object} `);
 
+    /** What is wrong with the objects the save writes, given what the run cut short. */
+    const wrongObjects = (
+      git: Problem[],
+      cut: ReturnType<typeof cutShortObjects>,
+    ) =>
+      Object.entries(objectLosses).flatMap(([object, loss]) => {
+        const problems = git.filter((problem) => isAbout(object, problem));
+        const expected = cut.get(object);
+        // Any other damage to the object is wrong, also where a loss is expected.
+        const wrong = problems
+          .filter(({ subject }) => subject !== expected)
+          .map(
+            ({ subject, text }) =>
+              `${outcomes.git.title}: not expected, ${subject} (${text})`,
+          );
+        if (
+          expected !== undefined &&
+          !problems.some(({ subject }) => subject === expected)
+        )
+          wrong.push(
+            `${outcomes.git.title}: expected but did not happen, ${expected} (${loss})`,
+          );
+        return wrong;
+      });
+
     for (const [name, marks] of Object.entries(points)) {
       const injection = parsePoint(name);
-      test(`${name}: the injection hits that step`, () => {
-        expect(reach(name)).toEqual({ faults: [], problems: [] });
-      });
-      for (const outcome of outcomeNames) {
-        if (outcome === 'receipt' && injection.how === 'kill') continue;
-        const { title } = outcomes[outcome];
-        const marked = marks[outcome] ?? {};
-        const ownCases = outcome === 'git' ? Object.keys(objectLosses) : [];
-        test(`${name}: ${title}`, () => {
-          expect(
-            unmarkedProblems(found(name, outcome), marked).filter(
-              (problem) => !ownCases.some((object) => isAbout(object, problem)),
-            ),
-          ).toEqual([]);
-        });
-        for (const [subject, loss] of Object.entries(marked)) {
-          test(`${name}: ${title}, ${subject}`, () => {
-            // A run that failed in the harness fails here, before the mark.
-            const problems = found(name, outcome);
-            test.fail(true, loss);
-            expect(
-              problems.filter((problem) => problem.subject === subject),
-            ).toEqual([]);
-          });
-        }
-      }
-      for (const [object, loss] of Object.entries(objectLosses)) {
-        test(`${name}: ${outcomes.git.title}, ${object}`, () => {
-          const cut = cutShort(name).get(object);
-          const problems = found(name, 'git').filter((problem) =>
-            isAbout(object, problem),
+      test(`${name}: hits that step and loses only what is marked`, () => {
+        const run = runOf(name);
+        const found = (outcome: Outcome) =>
+          outcomes[outcome].problems(
+            scenario,
+            run,
+            revisions,
+            backend.gitDirectory,
           );
-          // Any other damage to the object fails here, before the mark.
-          expect(problems.filter(({ subject }) => subject !== cut)).toEqual([]);
-          test.fail(cut !== undefined, loss);
-          expect(problems).toEqual([]);
-        });
-      }
+        const git = found('git');
+        const unmarked = (outcome: Outcome) =>
+          outcome === 'git'
+            ? git.filter(
+                (problem) =>
+                  !Object.keys(objectLosses).some((object) =>
+                    isAbout(object, problem),
+                  ),
+              )
+            : found(outcome);
+        const cut = cutShortObjects(
+          run.steps,
+          injection.how,
+          revisions.after,
+          backend.gitDirectory,
+        );
+        expect({
+          faults: run.faults,
+          reach: reachProblems(
+            control.steps,
+            run.steps,
+            injection,
+            backend.gitDirectory,
+            { before: run.before.entries, reopened: run.reopened },
+          ),
+          outcomes: [
+            ...wrongOutcomes(marks, injection.how, unmarked, found),
+            ...wrongObjects(git, cut),
+          ],
+        }).toEqual({ faults: [], reach: [], outcomes: [] });
+      });
     }
   });
 }

@@ -1654,12 +1654,45 @@ export const outcomes: Record<
 };
 
 /**
- * The problems of one outcome that are not on a marked subject. A marked case
- * expects those that are, and the rest fail the outcome's own case.
+ * The problems of one outcome that are not on a marked subject. A mark expects
+ * those that are, and every other one is wrong.
  */
 export function unmarkedProblems(
   problems: Problem[],
   marks: Record<string, string> | undefined,
 ) {
   return problems.filter(({ subject }) => !marks?.[subject]);
+}
+
+/**
+ * Every wrong outcome of one interrupted save, by name: each problem on a
+ * subject that no mark names, and each marked loss that no longer happens.
+ * `unmarked` gives the problems of an outcome that the marks have to cover, and
+ * `all` those among which every marked loss has to be. A kill leaves the author
+ * without a receipt to check.
+ */
+export function wrongOutcomes(
+  marks: Marks,
+  how: Injection['how'],
+  unmarked: (outcome: Outcome) => Problem[],
+  all: (outcome: Outcome) => Problem[],
+): string[] {
+  return outcomeNames.flatMap((outcome) => {
+    if (outcome === 'receipt' && how === 'kill') return [];
+    const { title } = outcomes[outcome];
+    const marked = marks[outcome] ?? {};
+    const found = unmarkedProblems(unmarked(outcome), marked).map(
+      ({ subject, text }) => `${title}: not marked, ${subject} (${text})`,
+    );
+    const losses = Object.entries(marked);
+    if (!losses.length) return found;
+    const subjects = new Set(all(outcome).map(({ subject }) => subject));
+    const gone = losses
+      .filter(([subject]) => !subjects.has(subject))
+      .map(
+        ([subject, loss]) =>
+          `${title}: marked but no longer happens, ${subject} (${loss})`,
+      );
+    return [...found, ...gone];
+  });
 }

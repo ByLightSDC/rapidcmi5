@@ -151,36 +151,17 @@ const courseFiles = (folder: string) => ({
     Buffer.from(image).toString('latin1'),
 });
 
-describe.each(Object.entries(importStores))('an import in %s', (name, open) => {
-  beforeEach(async () => {
-    store = await open();
-    await store.put('library/notes.md', 'notes');
-    await store.put('other/RC5.yaml', 'other');
-  });
+/** Opens a kind of storage that holds a project beside another one. */
+async function openProjects(open: () => Promise<ImportStore>) {
+  store = await open();
+  await store.put('library/notes.md', 'notes');
+  await store.put('other/RC5.yaml', 'other');
+}
 
-  it('writes an ordinary package into its folder', async () => {
-    const { course, files } = await added('training');
-    expect(files).toEqual(courseFiles('training'));
-    expect(files['/library/training/RC5.yaml']).toBe(
-      `courseId: ${courseId}
-courseTitle: training
-rc5Version: 0.0.1
-blocks:
-  - blockName: training
-    aus:
-      - auName: Intro
-        dirPath: training/intro
-        slides:
-          - slideTitle: Start
-            filepath: training/intro/start.md
-courseDescription: ""
-`,
-    );
-    expect(course.basePath).toBe('training');
-    expect(course.courseData?.blocks[0].aus[0].slides[0].content).toBe(
-      '# Welcome',
-    );
-  });
+// The names, titles and paths of an import are checked the same way for every
+// kind of storage, so these cases run on one of them.
+describe('the names, titles and paths of an import', () => {
+  beforeEach(() => openProjects(importStores['the desktop app']));
 
   it.each([
     ['My Course', 'my-course'],
@@ -213,24 +194,6 @@ courseDescription: ""
     expect(data.blocks[0].aus[0].auName).toBe('1_000');
   });
 
-  it('keeps the work in a folder that is spelled as the title', async () => {
-    await store.put('library/My Course/intro/start.md', mine);
-    const { files } = await added('My Course');
-    expect(files).toEqual(courseFiles('my-course'));
-  });
-
-  it.each([
-    ['a course', 'My Course', 'my-course', '/RC5.yaml'],
-    ['a course in another spelling', 'my course', 'My-Course', '/RC5.yaml'],
-    ['a folder without a course', 'My Course', 'my-course', '/intro/start.md'],
-    ['a file', 'My Course', 'my-course', ''],
-  ])('refuses a name that %s has', async (_, title, folder, file) => {
-    await store.put(`library/${folder}${file}`, mine);
-    const message = await refusal(title);
-    expect(message).toContain('already in use');
-    expect(message).toContain(`"${folder}"`);
-  });
-
   it('names the folder of a course that is in the list of courses', async () => {
     await store.put('library/my-course/RC5.yaml', mine);
     const listed = [{ basePath: 'my-course', courseData: null }];
@@ -245,14 +208,6 @@ courseDescription: ""
       expect(await refusal(title)).toMatch(/give the course a name/i);
     },
   );
-
-  it('writes nothing when the project cannot be listed', async () => {
-    const before = await store.all();
-    const allowList = store.refuseList();
-    await expect(importCourse('training')).rejects.toThrow('not complete');
-    allowList();
-    expect(await store.all()).toEqual(before);
-  });
 
   it.each([
     `${blocks}/source/../../../../other/lesson.md`,
@@ -290,25 +245,6 @@ courseDescription: ""
     const message = await refusal('training', entries);
     expect(message).toContain(`"${blocks}/${path}"`);
     expect(message).toContain('same name');
-  });
-
-  it('imports loose files, folder entries and names that start with a dot', async () => {
-    const { files } = await added('training', [
-      { name: `./${blocks}/` },
-      { name: `./${blocks}/source/` },
-      { name: `./${blocks}/source/empty/` },
-      { name: `./${blocks}/source/../../../../up/` },
-      ...ordinary.map((entry) => ({ ...entry, name: `./${entry.name}` })),
-      { name: `./${blocks}/source/.DS_Store`, content: 'first' },
-      { name: `./${blocks}/.DS_Store`, content: 'last' },
-      { name: `./${blocks}/source/intro/12:30.md`, content: 'noon' },
-    ]);
-    expect(files).toEqual({
-      ...courseFiles('training'),
-      '/library/training/empty/': '',
-      '/library/training/.DS_Store': 'last',
-      '/library/training/intro/12:30.md': 'noon',
-    });
   });
 
   it('keeps the last file that Finder left in two course folders', async () => {
@@ -413,6 +349,79 @@ courseDescription: ""
     expect(course.courseData?.blocks[0].aus[0]).toMatchObject({
       dirPath: 'training',
       slides: [{ filepath: 'training/start.md', content: '# Welcome' }],
+    });
+  });
+});
+
+describe.each(Object.entries(importStores))('an import in %s', (name, open) => {
+  beforeEach(() => openProjects(open));
+
+  it('writes an ordinary package into its folder', async () => {
+    const { course, files } = await added('training');
+    expect(files).toEqual(courseFiles('training'));
+    expect(files['/library/training/RC5.yaml']).toBe(
+      `courseId: ${courseId}
+courseTitle: training
+rc5Version: 0.0.1
+blocks:
+  - blockName: training
+    aus:
+      - auName: Intro
+        dirPath: training/intro
+        slides:
+          - slideTitle: Start
+            filepath: training/intro/start.md
+courseDescription: ""
+`,
+    );
+    expect(course.basePath).toBe('training');
+    expect(course.courseData?.blocks[0].aus[0].slides[0].content).toBe(
+      '# Welcome',
+    );
+  });
+
+  it('keeps the work in a folder that is spelled as the title', async () => {
+    await store.put('library/My Course/intro/start.md', mine);
+    const { files } = await added('My Course');
+    expect(files).toEqual(courseFiles('my-course'));
+  });
+
+  it.each([
+    ['a course', 'My Course', 'my-course', '/RC5.yaml'],
+    ['a course in another spelling', 'my course', 'My-Course', '/RC5.yaml'],
+    ['a folder without a course', 'My Course', 'my-course', '/intro/start.md'],
+    ['a file', 'My Course', 'my-course', ''],
+  ])('refuses a name that %s has', async (_, title, folder, file) => {
+    await store.put(`library/${folder}${file}`, mine);
+    const message = await refusal(title);
+    expect(message).toContain('already in use');
+    expect(message).toContain(`"${folder}"`);
+  });
+
+  it('writes nothing when the project cannot be listed', async () => {
+    const before = await store.all();
+    const allowList = store.refuseList();
+    await expect(importCourse('training')).rejects.toThrow('not complete');
+    allowList();
+    expect(await store.all()).toEqual(before);
+  });
+
+  it('imports loose files, folder entries and names that start with a dot', async () => {
+    const { files } = await added('training', [
+      { name: `./${blocks}/` },
+      { name: `./${blocks}/source/` },
+      { name: `./${blocks}/source/empty/` },
+      { name: `./${blocks}/source/../../../../up/` },
+      ...ordinary.map((entry) => ({ ...entry, name: `./${entry.name}` })),
+      { name: `./${blocks}/source/.DS_Store`, content: 'first' },
+      { name: `./${blocks}/.DS_Store`, content: 'last' },
+      { name: `./${blocks}/source/intro/12:30.md`, content: 'noon' },
+    ]);
+    expect(files).toEqual({
+      ...courseFiles('training'),
+      '/library/training/empty/': '',
+      '/library/training/.DS_Store': 'last',
+      '/library/training/intro/12:30.md': 'noon',
     });
   });
 
