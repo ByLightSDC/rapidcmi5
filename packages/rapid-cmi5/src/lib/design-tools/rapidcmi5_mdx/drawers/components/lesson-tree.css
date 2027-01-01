@@ -132,12 +132,24 @@
   background: var(--rc-tint);
 }
 
+.outline-row[data-suggested='kept']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: var(--rc-focus-width);
+  height: var(--rc-outline-number);
+  border-radius: var(--rc-control-radius);
+  width: var(--rc-line-width);
+  background: var(--rc-success);
+}
+
+.outline-row[aria-current='page'],
 [role='treeitem'][aria-current='page'] > .outline-row {
   background: var(--rc-selected);
   color: var(--rc-link);
   font-weight: var(--rc-heading-weight);
 }
 
+.outline-row[aria-current='page'] .slide-number,
 [role='treeitem'][aria-current='page'] > .outline-row .slide-number {
   color: var(--rc-action-text);
   background: var(--rc-action);

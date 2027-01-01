@@ -207,7 +207,8 @@ export class Conversation {
     tools: chatTools,
     lesson: {
       propose: (outline) => this.draft({ outline }),
-      write: (number, markdown) => this.draft({ number, markdown }),
+      write: (number, markdown, verify, about) =>
+        this.draft({ number, markdown, verify, about }),
     },
     use: async (tool, run) => {
       const answer = this.current();

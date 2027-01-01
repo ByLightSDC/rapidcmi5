@@ -54,10 +54,16 @@ function Copying({ text }: { text: string }) {
   );
 }
 
-function Worked({ time, steps }: { time: number; steps: string[] }) {
+export function ChatDetails({
+  text,
+  steps,
+}: {
+  text: string;
+  steps: string[];
+}) {
   const id = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const text = `Worked for ${timeText(time)}`;
+
   if (!steps.length) return <Box sx={chatLayout.activity}>{text}</Box>;
   return (
     <>
@@ -186,7 +192,12 @@ export function ChatTurn({
   return (
     <Box sx={chatLayout.turn}>
       <Box sx={chatLayout.message}>{message.text}</Box>
-      {worked !== undefined && <Worked time={worked} steps={turn.steps} />}
+      {worked !== undefined && (
+        <ChatDetails
+          text={`Worked for ${timeText(worked)}`}
+          steps={turn.steps}
+        />
+      )}
       {text && (
         <Box data-answer="" sx={chatLayout.answer}>
           <AnswerText text={text} isArriving={isWorking} />
