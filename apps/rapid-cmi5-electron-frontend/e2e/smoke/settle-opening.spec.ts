@@ -13,7 +13,7 @@ test('a folder that is no project is read as a failed opening', async ({
   await page.goto('/');
   await pickFolder(page);
   expect(await settleOpening(page, expect)).toMatch(
-    /^the editor showed the error "Couldn't open .+"$/,
+    /^the editor showed the error "Couldn't open [^]+"$/,
   );
 });
 

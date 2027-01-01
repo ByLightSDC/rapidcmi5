@@ -186,11 +186,8 @@ test('the copy of a course gets an id of its own and keeps it in a rename', asyn
     .getByText('field', { exact: true })
     .last()
     .click({ button: 'right' });
-  await window
-    .getByRole('menuitem', { name: 'Rename "field"' })
-    .getByRole('button')
-    .click();
-  const field = window.getByRole('menuitem').getByRole('textbox');
+  await window.getByRole('menuitem', { name: 'Rename "field"' }).click();
+  const field = window.getByRole('menu').getByRole('textbox');
   await field.fill('journey');
   await field.press('Enter');
   const renamed = join(folder, 'target', 'journey', 'RC5.yaml');

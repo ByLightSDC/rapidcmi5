@@ -217,7 +217,7 @@ test('a chosen folder that is no project is read as a failed opening', async ({
   }, profile.folder);
   await openFolderButton(window).click();
   expect(await settleOpening(window, expect)).toMatch(
-    /^the editor showed the error ".+"$/,
+    /^the editor showed the error "[^]+"$/,
   );
   await expect(
     recentProjects(window).locator('[data-pick-message]'),

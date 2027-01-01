@@ -99,7 +99,7 @@ async function linksOnOpen(page: Page, middle: string) {
   await expect(
     editor(page)
       .getByText('Outro', { exact: true })
-      .or(page.getByText(/^Error parsing markdown/)),
+      .or(page.getByText('Its text is kept as it is.')),
   ).toBeVisible();
   return editableEditor(page)
     .locator('a')
