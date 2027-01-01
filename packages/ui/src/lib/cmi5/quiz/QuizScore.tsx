@@ -2,7 +2,11 @@ import { Box, CircularProgress, Fade, Stack, Typography } from '@mui/material';
 import { CircleCheck, RotateCcw } from 'lucide-react';
 import { controlSizes } from '../../styles/theme';
 import { activityLayout } from '../../styles/theme/activities';
-import { QuizContent, QuizCompletionEnum } from '@rapid-cmi5/cmi5-build-common';
+import {
+  QuizContent,
+  QuizCompletionEnum,
+  acceptsEveryAnswer,
+} from '@rapid-cmi5/cmi5-build-common';
 
 export function quizPassMark(quiz: QuizContent) {
   // The quiz has a pass mark when it must be passed to count, whichever of the
@@ -13,7 +17,9 @@ export function quizPassMark(quiz: QuizContent) {
 
   // A pass mark only exists when the quiz must be passed to complete. It can be
   // 0, and a course that was written by hand can leave it out.
-  return mustPass ? (quiz.passingScore ?? undefined) : undefined;
+  return mustPass && !acceptsEveryAnswer(quiz.questions)
+    ? (quiz.passingScore ?? undefined)
+    : undefined;
 }
 
 export function QuizScore({

@@ -28,7 +28,10 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { QuizQuestion } from '@rapid-cmi5/cmi5-build-common';
+import {
+  acceptsEveryAnswer,
+  QuizQuestion,
+} from '@rapid-cmi5/cmi5-build-common';
 import {
   ActivityBody,
   ActivityCard,
@@ -373,7 +376,10 @@ export function QuizQuestionCard({
           Icon={isCtf ? ShieldCheck : ListChecks}
           actions={singleFlag ? undefined : actions}
           summary={
-            !singleFlag && typeof score === 'number' && !settingsError
+            !singleFlag &&
+            typeof score === 'number' &&
+            !settingsError &&
+            !acceptsEveryAnswer(questions)
               ? score + '% to pass'
               : undefined
           }

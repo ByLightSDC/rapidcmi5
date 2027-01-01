@@ -2,6 +2,7 @@ import {
   type SlideActivityScore,
   type CourseAUProgress,
   type SlideActivityMetadata,
+  acceptsEveryAnswer,
   calculateScorePercentage,
   countedActivities,
   readPassedScore,
@@ -80,7 +81,9 @@ export function buildActivityToast(
   }
 
   const percent = toPercent(result.score);
-  const passingScore = metadata?.passingScore;
+  const passingScore = acceptsEveryAnswer(metadata?.questions ?? [])
+    ? undefined
+    : metadata?.passingScore;
   const scored = percent !== undefined;
 
   // An activity that only has to be attempted is complete, not passed.

@@ -1357,6 +1357,11 @@ it('shows the pass mark and marks the selected row as correct', async () => {
   ).toBe(true);
 });
 
+it('shows no pass mark while every answer is accepted', async () => {
+  await openQuestions(question('A', 'freeResponse', { grading: 'none' }));
+  expect(screen.queryByText('80% to pass')).toBeNull();
+});
+
 it('shows a single flag in place and restores the strip for two flags', async () => {
   await open(quiz([abc[0]]), FormCrudType.edit, RC5ActivityTypeEnum.ctf);
   expect(screen.getByText('Capture the flag')).toBeTruthy();

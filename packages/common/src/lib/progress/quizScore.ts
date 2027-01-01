@@ -53,6 +53,16 @@ function isGradedQuestion(question: ActivityQuestion): boolean {
   return question.typeAttributes.grading !== QuestionGrading.None;
 }
 
+/** Says whether no answer can be wrong. A pass mark means nothing then. */
+export const acceptsEveryAnswer = (questions: unknown[]) =>
+  questions.length > 0 &&
+  questions.every(
+    (question) =>
+      isRecord(question) &&
+      isRecord(question['typeAttributes']) &&
+      question['typeAttributes']['grading'] === QuestionGrading.None,
+  );
+
 export function scoreAnswers(
   activityContent: unknown,
   scoreData: unknown,
