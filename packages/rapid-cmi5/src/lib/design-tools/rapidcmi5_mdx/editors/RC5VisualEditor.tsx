@@ -150,6 +150,7 @@ import { gutterClickPlugin } from '../plugins/gutter-click/GutterClickPlugin';
 import { slideFocusPlugin } from '../plugins/slide-focus/slideFocusPlugin';
 import { slideHeaderPlugin } from '../plugins/slide-header/slideHeaderPlugin';
 import { blockTabPlugin } from '../plugins/slide-focus/blockTabPlugin';
+import { leaveQuotePlugin } from '../plugins/slide-focus/leaveQuotePlugin';
 import { isSlideAddress, ScenarioContent } from '@rapid-cmi5/cmi5-build-common';
 
 /** The editor has crashed or is not there yet. */
@@ -610,6 +611,7 @@ function SlideEditor() {
         },
       }),
       quotePlugin(),
+      leaveQuotePlugin(),
       rc5TablePlugin(),
       thematicBreakPlugin(),
       gutterClickPlugin(),

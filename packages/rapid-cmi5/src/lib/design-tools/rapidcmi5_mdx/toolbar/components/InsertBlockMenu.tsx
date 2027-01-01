@@ -8,7 +8,7 @@ import {
   convertSelectionToNode$,
 } from '@mdxeditor/editor';
 import type { HistoryState } from '@lexical/react/LexicalHistoryPlugin';
-import { $createQuoteNode } from '@lexical/rich-text';
+import { useBlockType } from './useBlockType';
 import {
   $createParagraphNode,
   $getNodeByKey,
@@ -72,6 +72,7 @@ function $emptyParagraph(editor: LexicalEditor) {
 
 function useBasicEntries(): InsertEntry[] {
   const convert = usePublisher(convertSelectionToNode$);
+  const setBlockType = useBlockType();
   const list = usePublisher(applyListType$);
   const basic = { group: 'Basic', description: '' } as const;
   return [
@@ -109,7 +110,7 @@ function useBasicEntries(): InsertEntry[] {
       id: 'blockquote',
       name: 'Block quote',
       Icon: Quote,
-      insert: () => convert($createQuoteNode),
+      insert: () => setBlockType('quote'),
     },
   ];
 }
