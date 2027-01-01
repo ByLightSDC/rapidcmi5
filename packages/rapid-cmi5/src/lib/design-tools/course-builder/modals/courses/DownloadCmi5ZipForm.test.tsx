@@ -31,6 +31,7 @@ jest.mock('../../../../state/session/RapidCmi5OptsContext', () => ({
 }));
 
 const mockClearExport = jest.fn();
+const mockMeasure = jest.fn<Promise<number | undefined>, []>();
 const mockReadCourse = jest.fn<Promise<object | undefined>, []>();
 const mockFindProblems = jest.fn<
   Promise<CourseProblem[]>,
@@ -47,7 +48,11 @@ jest.mock('../../../../state/session/GitContext', () => ({
       confirm: ConfirmLabLinks,
     ) => mockExport(req, reportMissingSlide, confirm),
     clearExport: () => mockClearExport(),
-    readSavedCourse: () => mockReadCourse(),
+    readSavedCourse: async () => {
+      const courseData = await mockReadCourse();
+      return courseData && { courseData, includeEditor: false };
+    },
+    measurePackage: () => mockMeasure(),
   }),
 }));
 
@@ -105,6 +110,7 @@ describe('the export form', () => {
     mockReadCourse.mockResolvedValue({ courseTitle: 'Course' });
     mockFindProblems.mockResolvedValue([]);
     mockPictures.mockReturnValue([]);
+    mockMeasure.mockResolvedValue(13_740_000);
   });
 
   it('offers to save only until the new appearance is written, even if the download is canceled', async () => {
@@ -112,7 +118,7 @@ describe('the export form', () => {
     const original = { contentWidth: ContentWidthEnum.Small };
     const changed = { contentWidth: ContentWidthEnum.Large };
     const { rerender } = render(form(original));
-    expect(await screen.findByRole('button', { name: 'Export' })).toBeEnabled();
+    await waitFor(() => expect(submitButton()).toBeEnabled());
     rerender(form(changed, true));
     expect(submitButton()).toHaveTextContent('Save and export');
     rerender(form({ ...original }, true));
@@ -356,7 +362,9 @@ it('lists the course and lessons with a single fixed zip suffix', async () => {
   expect(screen.getByText('Tides')).toBeVisible();
   expect(screen.getByText('Swell')).toBeVisible();
   expect(
-    await screen.findByText('2 lessons · 3 slides · 5 questions'),
+    await screen.findByText(
+      '2 lessons · 3 slides · 5 questions · about 13.7 MB',
+    ),
   ).toBeVisible();
   expect(screen.getByText('2 slides')).toBeVisible();
   expect(screen.getByText('1 slide')).toBeVisible();

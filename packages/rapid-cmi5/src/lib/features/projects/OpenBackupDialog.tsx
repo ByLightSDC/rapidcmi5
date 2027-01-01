@@ -11,6 +11,7 @@ import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import Typography from '@mui/material/Typography';
 import { FileUpload, TextFieldMainUi } from '@rapid-cmi5/ui';
+import { sizeText } from '../../services/storage/sizeText';
 import {
   ArchiveRefusal,
   ArchiveRefusedError,
@@ -98,17 +99,6 @@ const stepTexts: Record<RestoreStep, string> = {
   extracting: 'Extracting…',
   opening: 'Opening…',
 };
-
-/** Rounds a needed size up and a free one down, so the two never look equal by mistake. */
-function sizeText(bytes: number, round = Math.ceil) {
-  const units: [string, number][] = [
-    ['GB', 1_000_000_000],
-    ['MB', 1_000_000],
-    ['KB', 1_000],
-  ];
-  const [unit, size] = units.find(([, size]) => bytes >= size) ?? units[2];
-  return `${(round((bytes / size) * 10) / 10).toLocaleString('en')} ${unit}`;
-}
 
 function limitText({ limit, allowed }: ArchiveRefusal & { kind: 'too-large' }) {
   switch (limit) {

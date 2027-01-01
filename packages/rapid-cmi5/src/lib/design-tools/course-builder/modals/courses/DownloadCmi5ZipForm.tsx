@@ -42,6 +42,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { sizeText } from '../../../../services/storage/sizeText';
 import { GitContext } from '../../../../state/session/GitContext';
 import {
   CourseProblems,
@@ -122,7 +123,7 @@ export function DownloadCmi5ZipForm({
   const { handleDownloadCmi5Zip, clearExport } = useContext(GitContext);
   const labAddress = useRapidCmi5Opts().apiUrls?.rangeUrl;
   const destination = destinationOf(labAddress);
-  const { course, checks, failed } = useCourseChecks();
+  const { course, checks, failed, bytes } = useCourseChecks();
   const title = courseTitle ?? course?.courseTitle;
   const { settings } = useHostOptions();
   // Opening Export settles earlier edits. Renaming in Settings also saves the course.
@@ -240,6 +241,9 @@ export function DownloadCmi5ZipForm({
                       count(lessons.length, 'lesson'),
                       count(slides, 'slide'),
                       ...(checks ? [count(checks.questions, 'question')] : []),
+                      ...(bytes
+                        ? [`about ${sizeText(bytes, Math.round)}`]
+                        : []),
                     ].join(' · ')}
                   </Typography>
                 )}

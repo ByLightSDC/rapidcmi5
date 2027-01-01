@@ -130,6 +130,40 @@ describe('the text editor in an exported course', () => {
   );
 });
 
+it.each([
+  ['without the text editor', '# Welcome', false],
+  ['with the packed text editor', runner, true],
+])(
+  'tells the size of a package %s before it is built',
+  async (_, slide, includeEditor) => {
+    const { fs, files } = createProject('media', undefined, bundled.GitFS);
+    files.writeFileSync('/inBrowser/atlas/media/media/slide-12.md', slide);
+    const zip = new JSZip();
+    const page = '<base href="/">'.padEnd(1_000_000);
+    for (const [name, body] of Object.entries({
+      ...player,
+      'index.html': page,
+      [loader]: 'editor'.repeat(50_000),
+    }))
+      zip.file(`player/${name}`, body);
+    const bytes = await zip.generateAsync({
+      type: 'arraybuffer',
+      compression: 'DEFLATE',
+    });
+    const blob = new Blob([bytes]);
+    blob.arrayBuffer = async () => bytes;
+    const download = async () => ({ blob: async () => blob });
+    await fs.downloadCmi5PlayerIfNeeded(download, buildFolder);
+
+    const size = await fs.measurePackage(repo, 'media', download, {
+      lessons: 1,
+      includeEditor,
+    });
+    const built = await fs.buildCmi5CourseBlob(repo, 'media', buildFolder);
+    expect(Math.abs(size / built.size - 1)).toBeLessThan(0.02);
+  },
+);
+
 describe('the browser export and the course folder recorded in RC5.yaml', () => {
   it.each(['project', 'course'])(
     'keeps the course layout for paths relative to the %s',

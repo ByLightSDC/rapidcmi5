@@ -331,6 +331,37 @@ describe('exporting a course that has no id until its first save', () => {
     },
   );
 
+  it('loads the player once for the size and the export, but again after a failure', async () => {
+    const fs = new GitFS(false);
+    fs.fs = createFsFromVolume(
+      Volume.fromJSON({ '/inBrowser/project/course/RC5.yaml': courseYaml }),
+    );
+    // Neither step can use this file, which does not matter for the count.
+    const blob = new Blob(['player']);
+    blob.arrayBuffer = async () => new ArrayBuffer(2);
+    const downloadPlayer = jest
+      .fn(async () => ({ blob: async () => blob }))
+      .mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() =>
+      usePublishActions(
+        fs,
+        { ...repo, fileSystemType: fsType.inBrowser },
+        downloadPlayer,
+      ),
+    );
+    const course = await result.current.readSavedCourse();
+    if (!course) throw new Error('The course could not be read.');
+
+    await expect(result.current.measurePackage(course)).rejects.toThrow(
+      'offline',
+    );
+    await expect(result.current.measurePackage(course)).rejects.toThrow('zip');
+    await expect(
+      result.current.handleDownloadCmi5Zip({ zipName: 'package' }),
+    ).rejects.toThrow('could not be loaded');
+    expect(downloadPlayer).toHaveBeenCalledTimes(2);
+  });
+
   it('shows only the text for the author in the desktop app', async () => {
     window.ipc = { cmi5Build, testInPlayer: jest.fn() };
     // Electron puts the name of the call before the text of an error.
@@ -356,7 +387,7 @@ it('reads the saved course in the browser without reading its media', async () =
   const { result } = renderHook(() => usePublishActions(fs, repo));
 
   await expect(result.current.readSavedCourse()).resolves.toMatchObject({
-    courseTitle: 'Course',
+    courseData: { courseTitle: 'Course' },
   });
   expect(read.mock.calls.map(([path]) => path)).toEqual([
     '/inBrowser/project/course/RC5.yaml',

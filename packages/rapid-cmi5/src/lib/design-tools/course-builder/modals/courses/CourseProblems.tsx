@@ -29,10 +29,12 @@ type Checks = Awaited<ReturnType<typeof inspectCourse>>;
 
 /** Read the saved course once per dialog. Export can proceed while checks are running. */
 export function useCourseChecks() {
-  const { readSavedCourse } = useContext(GitContext);
+  const { readSavedCourse, measurePackage } = useContext(GitContext);
   const read = useRef(readSavedCourse);
+  const measure = useRef(measurePackage);
   const [course, setCourse] = useState<CourseData>();
   const [checks, setChecks] = useState<Checks>();
+  const [bytes, setBytes] = useState<number>();
   const [failed, setFailed] = useState<string[]>();
   useEffect(() => {
     const controller = new AbortController();
@@ -45,9 +47,13 @@ export function useCourseChecks() {
         setFailed(missing);
         return;
       }
-      setCourse(saved);
-      const result = await inspectCourse(saved, signal, missing);
-      if (!signal.aborted) setChecks(result);
+      setCourse(saved.courseData);
+      const result = await inspectCourse(saved.courseData, signal, missing);
+      if (signal.aborted) return;
+      setChecks(result);
+      // The export works without the size, so a failure only leaves it out.
+      const size = await measure.current(saved).catch(debugLogError);
+      if (!signal.aborted && size) setBytes(size);
     }
     check().catch((error) => {
       if (signal.aborted) return;
@@ -57,7 +63,7 @@ export function useCourseChecks() {
     });
     return () => controller.abort();
   }, []);
-  return { course, checks, failed };
+  return { course, checks, failed, bytes };
 }
 
 /** Gives the step that shows a slide, or nothing if it cannot be opened. */

@@ -30,6 +30,9 @@ interface PackageLinks {
   pending: { au: CourseAU; blockId: string }[];
 }
 
+/** A course as it is saved, and whether its package needs the text editor. */
+export type SavedCourse = { courseData: CourseData; includeEditor: boolean };
+
 export const usePublishActions = (
   fsInstance: GitFS,
   repoAccessObject: RepoAccessObject | null,
@@ -50,8 +53,10 @@ export const usePublishActions = (
     (state: RootState) => state.courseBuilder.fileChanges,
   );
   const retry = useRef<PackageLinks>();
+  const player = useRef<Promise<Pick<Response, 'blob'>>>();
   const clearExport = useCallback(() => {
     retry.current = undefined;
+    player.current = undefined;
   }, []);
   useLayoutEffect(
     () => clearExport,
@@ -70,6 +75,22 @@ export const usePublishActions = (
       fsInstance,
     ],
   );
+
+  /** Loads the player once for the size and the export of one dialog. */
+  const loadPlayer = (download: () => Promise<Pick<Response, 'blob'>>) => {
+    const load = async () => {
+      const response = await download();
+      if ('ok' in response && !response.ok)
+        throw new Error('Player unavailable');
+      const blob = await response.blob();
+      return { blob: async () => blob };
+    };
+    player.current ??= load().catch((error) => {
+      player.current = undefined;
+      throw error;
+    });
+    return player.current;
+  };
 
   const handleDownloadCmi5Zip = async (
     req: DownloadCmi5Type,
@@ -96,7 +117,7 @@ export const usePublishActions = (
       let saved: CourseData | undefined;
       if (previous === links) {
         // Another program can edit the course while this form stays open.
-        saved = await readSavedCourse();
+        saved = (await readSavedCourse())?.courseData;
         if (
           retry.current === links &&
           JSON.stringify(saved) !== JSON.stringify(links.source)
@@ -112,7 +133,8 @@ export const usePublishActions = (
           // and let the builder report any export error.
           if (isRangeEnabled)
             links.source =
-              saved ?? (await readSavedCourse().catch(() => undefined));
+              saved ??
+              (await readSavedCourse().catch(() => undefined))?.courseData;
           const buildResult = await window.ipc.cmi5Build(
             join(r.fileSystemType, r.repoName),
             currentCourse.basePath,
@@ -137,7 +159,7 @@ export const usePublishActions = (
           if (!downloadCmi5Zip) throw Error('Download cmi5 zip is not defined');
           await fsInstance.withBuildFolder(async (buildFolder) => {
             await fsInstance.downloadCmi5PlayerIfNeeded(
-              downloadCmi5Zip,
+              () => loadPlayer(downloadCmi5Zip),
               buildFolder,
             );
             await fsInstance.buildCmi5Course(
@@ -224,22 +246,43 @@ export const usePublishActions = (
     return previous === links ? 'linked' : links.saved;
   };
 
-  /** Reads the saved course as an export does. */
+  /** Reads the saved course as an export does, and tells what its package needs. */
   const readSavedCourse = async (
     reportMissingSlide?: (message: string) => void,
-  ): Promise<CourseData | undefined> => {
+  ): Promise<SavedCourse | undefined> => {
     if (!currentCourse) return undefined;
-    const { courseData } = await fsInstance.readCourseWithoutMedia(
+    return fsInstance.readCourseWithoutMedia(
       getRepoAccess(repoAccessObject),
       currentCourse.basePath,
       reportMissingSlide,
     );
-    return courseData;
+  };
+
+  /**
+   * Tells how many bytes an export of the saved course has. The desktop app
+   * packs its files, so only a finished package has a size there.
+   */
+  const measurePackage = async ({
+    courseData,
+    includeEditor,
+  }: SavedCourse): Promise<number | undefined> => {
+    if (!currentCourse || !downloadCmi5Zip || fsInstance.isElectron)
+      return undefined;
+    return fsInstance.measurePackage(
+      getRepoAccess(repoAccessObject),
+      currentCourse.basePath,
+      () => loadPlayer(downloadCmi5Zip),
+      {
+        lessons: courseData.blocks.flatMap(({ aus }) => aus).length,
+        includeEditor,
+      },
+    );
   };
 
   return {
     clearExport,
     readSavedCourse,
+    measurePackage,
     handleDownloadCmi5Zip,
   };
 };
