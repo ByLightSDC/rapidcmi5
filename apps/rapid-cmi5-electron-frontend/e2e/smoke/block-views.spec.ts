@@ -475,3 +475,21 @@ test('a layout box keeps its dimensions and text after Apply', async ({
   expect(body).toContain('height="160px"');
   expect(body).toContain('Map');
 });
+
+test('a table without a border stays unchanged on Apply', async ({ page }) => {
+  await openSlide(
+    page,
+    'Intro\n\n| Day | Role |\n| --- | --- |\n| Friday | Guide |\n\nOutro',
+  );
+  await editor(page).getByRole('button', { name: 'Table settings' }).click();
+  await page.getByRole('menuitem', { name: 'Block properties' }).click();
+  await page.getByRole('button', { name: 'Edit Table Styles' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'Border width' }),
+  ).toHaveValue('0');
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Save Files', exact: true }),
+  ).toBeDisabled();
+});
