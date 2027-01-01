@@ -5,14 +5,10 @@ import { ExtraProps } from 'react-markdown';
 import reactPlayer from 'react-player';
 import Button from '@mui/material/Button';
 
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-
-//this is syntax theme
-import { okaidia } from 'react-syntax-highlighter/dist/cjs/styles/prism'; //jest doesnt support esm
-
 import CollapsibleThing, { type LookupState } from './CollapsibleThing';
 import CollapsibleTOC from './CollapsibleTOC';
 import { tocClass } from './authorAttributes';
+import { CodeText } from '../mdx/plugins/code/CodeText';
 import MDMuiAlert from './components/MDMuiAlert';
 import { linkVariable } from './rehypeLinkColours';
 
@@ -49,6 +45,10 @@ const extractAttributes = (node: any) => {
   }
   return attributes;
 };
+
+/** The label of a code tag can hold other elements, which are no text to highlight. */
+export const isCodeBlock = (children: unknown): children is string =>
+  typeof children === 'string' && children.includes('\n');
 
 /** The attributes of a table or a column, which have only been passed on beside a style. */
 const styledAttributes = ({
@@ -226,25 +226,15 @@ export const customMarkdownParser = (
     },
 
     code: (props: any) => {
-      const { children, className, node, ...rest } = props;
-      const match = /language-(\w+)/.exec(className || '');
+      const { children, className } = props;
 
-      // The label of a code tag can hold other elements, which are no text to highlight.
-      const isMultiLine =
-        typeof children === 'string' && children.includes('\n');
-
-      return isMultiLine ? (
-        <SyntaxHighlighter
-          language={match ? match[1] : 'en'}
-          PreTag="div"
-          //REF children={String(children).replace(/\n$/, "")}
-          children={children}
-          {...props}
-          showLineNumbers={true}
-          style={okaidia}
+      return isCodeBlock(children) ? (
+        <CodeText
+          code={children.replace(/\n$/, '')}
+          language={/language-(\S+)/.exec(className)?.[1] ?? ''}
         />
       ) : (
-        <code {...props} style={okaidia} className="inline-code">
+        <code {...props} className="inline-code">
           {children}
         </code>
       );

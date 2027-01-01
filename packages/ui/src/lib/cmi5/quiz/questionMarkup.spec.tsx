@@ -19,12 +19,6 @@ jest.mock('animejs/lib/anime', () => ({
   default: jest.fn(jest.requireActual<typeof anime>('animejs/lib/anime')),
 }));
 
-// The shared setup puts an empty object in the place of the highlighter.
-jest.mock('react-syntax-highlighter', () => ({
-  __esModule: true,
-  Prism: Reflect.get(globalThis, 'realMarkdown').Highlighter,
-}));
-
 type NamedPlugin = { name: string };
 
 // The converter passes a stand-in with the name of the package for each plugin, and gets

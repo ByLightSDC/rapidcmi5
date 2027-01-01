@@ -3,8 +3,6 @@ import { productTokens } from './tokens';
 
 /** CodeMirror draws completion lists and diagnostics in both source and block editors. */
 export const codeVariables = {
-  '--rc-inline-code-ink': '#eeeeee',
-  '--rc-inline-code-background': '#272822',
   '--rc-language-width': '140px',
   '--rc-language-height': `${formLayout.shortControlHeight}px`,
   '--rc-code-tooltip': productTokens.surface.light.panel,
