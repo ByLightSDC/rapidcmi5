@@ -3,6 +3,7 @@ import { Check, ClipboardPaste, Copy, Pencil, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import {
   Menu,
+  ListItemIcon,
   MenuItem,
   TextField,
   IconButton,
@@ -11,6 +12,20 @@ import {
 } from '@mui/material';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
+
+/** A row that asks something is no menu item until it has its answer. */
+const rowInEdit = {
+  display: 'flex',
+  alignItems: 'center',
+  px: 2,
+  py: 0.75,
+  outline: 'none',
+};
+
+/** A held Enter would also answer what the row asks next. */
+const holdEnter = (event: React.KeyboardEvent) => {
+  if (event.key === 'Enter') ignoreUntilReleased(event.nativeEvent);
+};
 
 interface FileContextMenuProps {
   anchorEl: HTMLElement | null;
@@ -67,20 +82,21 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
       PaperProps={{
         onClick: (e: React.MouseEvent<HTMLDivElement, MouseEvent>) =>
           e.stopPropagation(),
-        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) =>
-          e.stopPropagation(),
+        // Only Escape goes on, because the menu closes on it.
+        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+          if (e.key !== 'Escape') e.stopPropagation();
+        },
       }}
     >
-      {/* Rename Option */}
-      <MenuItem
-        onClick={(e) => e.stopPropagation()} // Prevent click propagation
-      >
-        {isRenaming ? (
+      {isRenaming ? (
+        <Box component="li" role="none" tabIndex={-1} sx={rowInEdit}>
           <TextField
             size="small"
             value={newName}
+            slotProps={{ htmlInput: { 'aria-label': 'Name' } }}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key === 'Escape') return;
               e.stopPropagation();
               if (e.key === 'Enter') {
                 // The button that opened the menu can get the focus back while the key is
@@ -92,99 +108,78 @@ const FileContextMenu: React.FC<FileContextMenuProps> = ({
             }}
             autoFocus
           />
-        ) : (
-          `Rename "${element.name}"`
-        )}
-        <IconButton
-          sx={{ '&:focus': { outline: 'none' } }}
-          size="small"
-          onKeyDown={(e) => {
-            if (isRenaming && e.key === 'Enter') {
-              ignoreUntilReleased(e.nativeEvent);
-            }
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            isRenaming ? handleRenameSubmit() : setIsRenaming(true);
-          }}
-        >
-          {isRenaming ? (
+          <IconButton
+            sx={{ '&:focus': { outline: 'none' } }}
+            size="small"
+            aria-label="Save name"
+            onKeyDown={holdEnter}
+            onClick={handleRenameSubmit}
+          >
             <EditorIcon as={Check} small data-testid="CheckIcon" />
-          ) : (
-            <EditorIcon as={Pencil} small data-testid="EditIcon" />
-          )}
-        </IconButton>
-      </MenuItem>
-      {/* Copy Option */}
-      <MenuItem
-        onClick={(e) => {
-          e.stopPropagation();
-          handleCopy(element);
-        }}
-      >
-        Copy
-        <IconButton sx={{ '&:focus': { outline: 'none' } }} size="small">
-          <EditorIcon as={Copy} small />
-        </IconButton>
-      </MenuItem>
-      {/* Paste Option (only in folder)*/}
-      {element.isBranch && (
-        <MenuItem
-          onClick={(e) => {
-            e.stopPropagation();
-            handlePaste(element);
-          }}
-        >
-          Paste
-          <IconButton sx={{ '&:focus': { outline: 'none' } }} size="small">
-            <EditorIcon as={ClipboardPaste} small />
           </IconButton>
+        </Box>
+      ) : (
+        <MenuItem onKeyDown={holdEnter} onClick={() => setIsRenaming(true)}>
+          <ListItemIcon>
+            <EditorIcon as={Pencil} small data-testid="EditIcon" />
+          </ListItemIcon>
+          Rename "{element.name}"
         </MenuItem>
       )}
-      {/* Delete Confirmation */}
-      <MenuItem
-        onClick={(e) => e.stopPropagation()} // Prevent click propagation
-      >
-        {isDeleting ? (
-          <Box display="flex" alignItems="center" gap={1}>
+      <MenuItem onClick={() => handleCopy(element)}>
+        <ListItemIcon>
+          <EditorIcon as={Copy} small />
+        </ListItemIcon>
+        Copy
+      </MenuItem>
+      {/* Only a folder can take a copy. */}
+      {element.isBranch && (
+        <MenuItem onClick={() => handlePaste(element)}>
+          <ListItemIcon>
+            <EditorIcon as={ClipboardPaste} small />
+          </ListItemIcon>
+          Paste
+        </MenuItem>
+      )}
+      {isDeleting ? (
+        <Box component="li" role="none" tabIndex={-1} sx={rowInEdit}>
+          <Box
+            display="flex"
+            alignItems="center"
+            gap={1}
+            // The menu would close on Tab, which leads from one answer to the other.
+            onKeyDown={(e) => {
+              if (e.key === 'Tab') e.stopPropagation();
+            }}
+          >
             <Typography variant="body2">Delete "{element.name}"?</Typography>
             <IconButton
               sx={{ '&:focus': { outline: 'none' } }}
               size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDelete(element);
-              }}
+              aria-label="Delete"
+              onClick={() => handleDelete(element)}
               color="error"
             >
               <EditorIcon as={Check} small data-testid="CheckIcon" />
             </IconButton>
             <IconButton
-              sx={{ '&:focus': { outline: 'none' } }}
               size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsDeleting(false);
-              }}
+              aria-label="Cancel"
+              autoFocus
+              onClick={() => setIsDeleting(false)}
             >
               <EditorIcon as={X} small />
             </IconButton>
           </Box>
-        ) : (
-          <>
-            Delete "{element.name}"
-            <IconButton
-              size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsDeleting(true);
-              }}
-            >
-              <EditorIcon as={Trash2} small data-testid="DeleteIcon" />
-            </IconButton>
-          </>
-        )}
-      </MenuItem>
+        </Box>
+      ) : (
+        <MenuItem onKeyDown={holdEnter} onClick={() => setIsDeleting(true)}>
+          <ListItemIcon>
+            <EditorIcon as={Trash2} small data-testid="DeleteIcon" />
+          </ListItemIcon>
+          Delete "{element.name}"
+        </MenuItem>
+      )}
     </Menu>
   );
 };
