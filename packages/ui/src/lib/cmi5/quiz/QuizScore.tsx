@@ -76,14 +76,6 @@ export function QuizScore({
             value={100}
             sx={{ color: 'var(--rc-subtle)' }}
           />
-          {hasPassMark && (
-            <CircularProgress
-              variant="determinate"
-              size={activityLayout.scoreDiameter}
-              value={passMark}
-              color="primary"
-            />
-          )}
           {score > 0 && (
             <CircularProgress
               variant="determinate"

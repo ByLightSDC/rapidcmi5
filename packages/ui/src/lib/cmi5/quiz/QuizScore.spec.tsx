@@ -28,6 +28,16 @@ describe('QuizScore', () => {
     );
   });
 
+  it('draws only the earned score over the track', () => {
+    render(<QuizScore quiz={{ ...quiz, passingScore: 80 }} score={0} />);
+    expect(
+      screen
+        .getAllByRole('progressbar', { hidden: true })
+        .map((ring) => ring.getAttribute('aria-valuenow')),
+    ).toEqual(['100']);
+    expect(screen.getByText('Required score: 80%')).toBeTruthy();
+  });
+
   it('shows no result for a quiz without a passing mark', () => {
     const { passingScore: _, ...unmarked } = quiz;
     render(<QuizScore quiz={unmarked as QuizContent} score={50} />);
