@@ -29,6 +29,7 @@ export interface Request extends Review {
   answer: string;
   outline?: LessonOutline;
   course?: boolean;
+  previousLesson?: number;
   words?: string;
   number?: number;
   markdown?: string;
@@ -37,11 +38,12 @@ export interface Request extends Review {
 // A pull can briefly close the file. Only an explicit rename carries a chat to another folder.
 export function useConversationKey(
   source: RootState['courseBuilder']['courseSource'],
+  renamedFrom?: string,
 ) {
   const last = useRef<{ repoPath: string; basePath: string; key: number }>();
   const previous = last.current;
   if (!source) return previous?.key ?? 0;
-  const { repoPath, basePath, renamedFrom } = source;
+  const { repoPath, basePath } = source;
   const same =
     previous &&
     previous.repoPath === repoPath &&
@@ -106,7 +108,9 @@ export function useLesson() {
     [written, plan],
   );
   const [reviews, setReviews] = useState<Record<number, Review>>({});
-  const [changing, change] = useState<number>();
+  const [changing, setChanging] = useState<{ slide: number; steps: boolean }>();
+  const change = (slide?: number, steps = false) =>
+    setChanging(slide === undefined ? undefined : { slide, steps });
   const [target, restrict] = useState<number | 'question'>();
   const [protectedSlides, protect] = useState<number[]>([]);
   const actions = useApplyLesson();
@@ -249,7 +253,8 @@ export function useLesson() {
       }
     },
     reviews,
-    changing,
+    changing: changing?.slide,
+    addingSteps: changing?.steps,
     change,
     target,
     restrict,

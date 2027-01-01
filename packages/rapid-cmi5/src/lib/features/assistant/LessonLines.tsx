@@ -47,12 +47,18 @@ export function LessonLines({
         draft.slides.map(({ problems }, i) =>
           problems.length ? (
             <Box key={i} sx={chatLayout.notice}>
-              <span>
+              <Box sx={{ minWidth: 0 }}>
                 Slide {i + 1}
-                {lessonName && ' of ' + lessonName}, {plan.slides[i].title}.{' '}
-                {problems.join(' ')}
-                {(reviews[i]?.failures ?? 0) >= 2 && ' Two attempts failed.'}
-              </span>
+                {lessonName && ' of ' + lessonName}, {plan.slides[i].title}, is
+                not ready.
+                {(reviews[i]?.failures ?? 0) >= 2 &&
+                  ' The assistant tried twice.'}
+                {/* The assistant gets these words as well, so they can name parts of Markdown. */}
+                <details>
+                  <summary>Details</summary>
+                  {problems.join(' ')}
+                </details>
+              </Box>
               <Button size="small" disabled={!canAsk} onClick={() => retry(i)}>
                 Try again
               </Button>

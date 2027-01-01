@@ -32,7 +32,6 @@ export function useLessonFlow({
 }: FlowOptions) {
   const [draft, setDraft] = useState('');
   const [intake, setIntake] = useState<Intake>({});
-  const [addingSteps, setAddingSteps] = useState(false);
   const { turns, ask, clear, question } = chat;
   const last = turns.at(-1);
   const plan = lesson?.plan;
@@ -55,7 +54,7 @@ export function useLessonFlow({
     assistant &&
     last?.state !== 'working' &&
     !lesson?.busy &&
-    (!isLost || !!plan || !!run?.stage);
+    (!isLost || !!plan || (!!run?.stage && !run.settled));
   const begin = (step: 'lesson' | 'course') => {
     setIntake({ step });
     setDraft(step === 'lesson' ? 'Build a lesson on ' : 'Build a course on ');
@@ -149,9 +148,8 @@ export function useLessonFlow({
     }
     const index = lesson?.changing;
     if (lesson && lesson.draft && index !== undefined) {
-      const brief = addingSteps ? text : lesson.brief;
-      if (addingSteps) lesson.setBrief(text);
-      setAddingSteps(false);
+      const brief = lesson.addingSteps ? text : lesson.brief;
+      if (lesson.addingSteps) lesson.setBrief(text);
       lesson.restrict(index);
       lesson.resume(false);
       lesson.change(undefined);
@@ -213,7 +211,6 @@ export function useLessonFlow({
     if (!lesson?.draft || !plan) return;
     lesson.restrict(index);
     lesson.resume(index === undefined);
-    lesson.change(undefined);
     const action = drop
       ? 'Leave the question out'
       : index === undefined
@@ -246,14 +243,15 @@ export function useLessonFlow({
     focus();
   };
   const askOther = (id: AssistantId) => {
+    if (!last) return;
+    const retry = conversation.resume();
     choose(id);
     clear();
-    if (last && !lesson?.draft && (!run?.stage || run.stage === 'plan'))
-      ask(id, last.message, undefined, last.prompt);
+    if (lesson?.draft) lesson.resume(lesson.target === undefined);
+    ask(id, last.message, retry, last.prompt);
     focus();
   };
   const restart = () => {
-    setAddingSteps(false);
     if (run?.turn) run.setTurn(undefined);
     if (
       run?.stage &&
@@ -305,8 +303,7 @@ export function useLessonFlow({
     restart,
     labIndex,
     addSteps: () => {
-      setAddingSteps(true);
-      lesson?.change(labIndex);
+      lesson?.change(labIndex, true);
       focus();
     },
     step: intake.step,
@@ -353,12 +350,7 @@ export function useCourseConversation(
     edit?: string,
   ) => {
     if (!run || !assistant) return;
-    const { id, prompt } = run.startLesson(
-      index,
-      target,
-      edit,
-      run.changing?.steps,
-    );
+    const { id, prompt } = run.startLesson(index, target, edit);
     chat.leave();
     chat.ask(assistant, { text }, id, prompt);
   };
@@ -366,6 +358,14 @@ export function useCourseConversation(
     if (run?.stage === 'plan' && last && last.state !== 'working')
       run.finishPlan(last.state === 'finished');
   }, [run, last]);
+  const interrupted = useRef<CourseRun['turn']>();
+  const resume = () => {
+    const turn = interrupted.current;
+    if (!run || !turn || turn.id !== last?.id) return;
+    const item = run.items[turn.index];
+    if (!item?.session || item.applied || item.declined) return;
+    return run.startLesson(turn.index, turn.target).id;
+  };
   const step = useRef<string>();
   useEffect(() => {
     if (
@@ -377,16 +377,17 @@ export function useCourseConversation(
     )
       return;
     step.current = last.id;
+    interrupted.current = last.state === 'failed' ? run.turn : undefined;
     const { index, target } = run.turn;
     run.setTurn(undefined);
-    if (target !== undefined) {
-      if (run.items.every(doneWriting)) run.setStage('ready');
+    if (
+      target !== undefined ||
+      last.state !== 'finished' ||
+      !doneWriting(run.items[index])
+    )
       return;
-    }
-    if (last.state !== 'finished' || !doneWriting(run.items[index])) return;
     const next = run.items.findIndex((item) => !doneWriting(item));
-    if (next === -1) run.setStage('ready');
-    else write(next, '');
+    if (next >= 0) write(next, '');
   });
   const begin = (text: string, selected?: string) => {
     if (!run) return;
@@ -409,6 +410,8 @@ export function useCourseConversation(
     } else if (run.changing) {
       const at = run.changing;
       write(at.lesson, text, at.slide, text);
+      if (at.steps) run.patch(at.lesson, { brief: text });
+      run.change(undefined);
     } else {
       const at = run.selected;
       const slide = at && run.items[at.lesson].draft?.slides[at.slide];
@@ -440,6 +443,7 @@ export function useCourseConversation(
       : undefined;
   return {
     input,
+    resume,
     write,
     activity,
     course,

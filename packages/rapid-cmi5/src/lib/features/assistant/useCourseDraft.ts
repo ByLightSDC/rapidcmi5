@@ -38,8 +38,39 @@ export const doneWriting = (item: PlanItem) =>
   !!item.draft?.slides.every(
     (slide, i) => slide.markdown || (item.reviews[i]?.failures ?? 0) >= 2,
   );
+type Proposal = { outline: LessonOutline; previousLesson?: number };
+
+function revisePlan(sent: PlanItem[], proposed: Proposal[]): PlanItem[] {
+  const available = new Set(sent);
+  const take = (item?: PlanItem) =>
+    item && available.delete(item) ? item : undefined;
+  const matches = proposed.map(({ previousLesson }) =>
+    previousLesson ? take(sent[previousLesson - 1]) : undefined,
+  );
+  proposed.forEach(({ outline }, i) => {
+    matches[i] ??= take(
+      sent.find(
+        (item) => available.has(item) && item.outline.title === outline.title,
+      ),
+    );
+  });
+  return proposed.map(({ outline }, i) => {
+    // A reply without lesson numbers can still rename lessons in place.
+    const previous =
+      matches[i] ??
+      (sent.length === proposed.length ? take(sent[i]) : undefined);
+    return {
+      outline,
+      lab: previous?.lab,
+      placeholder: previous?.placeholder,
+      omitted: [],
+      reviews: {},
+    };
+  });
+}
+
 type Options = Parameters<typeof createLessonDraft>[0];
-type Stage = 'length' | 'plan' | 'writing' | 'ready';
+type Stage = 'length' | 'plan' | 'writing';
 type Turn = { id: string; index: number; target?: number; finished: number[] };
 export type CourseRun = ReturnType<typeof useCourseDraft>;
 export function useCourseDraft(
@@ -58,7 +89,7 @@ export function useCourseDraft(
     steps?: boolean;
   }>();
   const [starter, setStarter] = useState<CourseAU>();
-  const collecting = useRef<LessonOutline[]>();
+  const collecting = useRef<{ sent: PlanItem[]; proposed: Proposal[] }>();
   const close = () => {
     for (const item of items) item.session?.close();
     setItems([]);
@@ -84,33 +115,20 @@ export function useCourseDraft(
   };
   const plan = (instruction: string) => {
     if (stage === 'length') setRequest(request + '\n' + instruction);
-    collecting.current = [];
+    collecting.current = { sent: items, proposed: [] };
     setStage('plan');
     return coursePlanPrompt(request, instruction, items);
   };
   const typedPlan = (text: string) => {
-    collecting.current = [];
+    collecting.current = { sent: [], proposed: [] };
     setRequest(text);
     setStage('plan');
   };
   const finishPlan = (complete: boolean) => {
-    const proposed = collecting.current;
+    const reply = collecting.current;
     collecting.current = undefined;
-    if (!complete || !proposed?.length) return;
-    setItems((before) =>
-      proposed.map((outline) => {
-        const previous = before.find(
-          (item) => item.outline.title === outline.title,
-        );
-        return {
-          outline,
-          lab: previous?.lab,
-          placeholder: previous?.placeholder,
-          omitted: [],
-          reviews: {},
-        };
-      }),
-    );
+    if (complete && reply?.proposed.length)
+      setItems(revisePlan(reply.sent, reply.proposed));
   };
   const receive = async (request: Request): Promise<DraftAnswer> => {
     const { outline } = request;
@@ -118,7 +136,11 @@ export function useCourseDraft(
       const parsed = LessonOutlineSchema.parse({ ...outline, lab: undefined });
       const problems = outlineProblems(parsed);
       if (problems.length) return { isError: true, text: problems.join(' ') };
-      (collecting.current ??= []).push(parsed);
+      collecting.current ??= { sent: items, proposed: [] };
+      collecting.current.proposed.push({
+        outline: parsed,
+        previousLesson: request.previousLesson,
+      });
       return {
         text: 'Added to the course plan. Propose the next lesson now, or finish if all lessons are planned.',
       };
@@ -157,12 +179,7 @@ export function useCourseDraft(
     if (draft && item.draft) draft.slides = item.draft.slides.slice();
     return session;
   };
-  const startLesson = (
-    index: number,
-    target?: number,
-    edit?: string,
-    steps = false,
-  ) => {
+  const startLesson = (index: number, target?: number, edit?: string) => {
     collecting.current = undefined;
     const item = items[index];
     const session = item.session ?? open(item);
@@ -176,11 +193,9 @@ export function useCourseDraft(
         outline: item.outline,
         slides: current.slides.slice(),
       },
-      ...(steps && edit ? { brief: edit } : {}),
     });
     setTurn({ id, index, target, finished: finishedSlides(item) });
     setStage('writing');
-    change(undefined);
     const prompt = courseLessonPrompt(
       request,
       items,
@@ -256,7 +271,10 @@ export function useCourseDraft(
     };
   };
   return {
-    stage,
+    stage:
+      stage === 'writing' && !turn && items.every(doneWriting)
+        ? 'ready'
+        : stage,
     typedPlan,
     finishPlan,
     accepted,
@@ -282,12 +300,9 @@ export function useCourseDraft(
     undo,
     view,
     close,
-    settled:
-      (stage === 'writing' || stage === 'ready') &&
-      items.every((i) => i.applied || i.declined),
+    settled: stage === 'writing' && items.every((i) => i.applied || i.declined),
     pending:
       stage === 'plan' ||
-      ((stage === 'writing' || stage === 'ready') &&
-        items.some((i) => !i.applied && !i.declined)),
+      (stage === 'writing' && items.some((i) => !i.applied && !i.declined)),
   };
 }

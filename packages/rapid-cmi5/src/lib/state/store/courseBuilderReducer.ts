@@ -44,7 +44,6 @@ export type CourseSandbox = {
 
 /** The folder of the project and of the course that the editor holds. */
 export type CourseSource = {
-  renamedFrom?: string;
   repoPath: string;
   basePath: string;
 };
@@ -60,6 +59,7 @@ export type CourseBuilderState = {
   outline?: string;
   // Where the course data was read from. Nothing is saved to another place.
   courseSource: CourseSource | null;
+  renamedFrom?: string;
   // Why the files of the selected course cannot be shown, while the editor is empty
   closedMessage?: string;
   // Why a save could replace files that the editor does not know. Only a read
@@ -349,10 +349,11 @@ export const courseBuilderSlice = createSlice({
         /** The slides that are empty because they have no file. */
         missingSlides?: string[];
         outline?: string;
+        renamedFrom?: string;
       }>,
     ) => {
-      const { courseData, source, missingSlides } = action.payload;
-      replaceCourse(state, courseData, source, missingSlides);
+      const { courseData, source, missingSlides, renamedFrom } = action.payload;
+      replaceCourse(state, courseData, source, missingSlides, renamedFrom);
       state.outline = action.payload.outline;
     },
     /**
@@ -1050,7 +1051,9 @@ function replaceCourse(
   courseData: CourseData,
   source: CourseSource | null,
   missingSlides: string[] = [],
+  renamedFrom?: string,
 ) {
+  state.renamedFrom = renamedFrom;
   state.courseData = courseData;
   state.courseSource = source;
   state.lastSaveFailed = undefined;

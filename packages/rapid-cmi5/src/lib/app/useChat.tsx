@@ -81,7 +81,10 @@ export function useChat({
   const courseId = useSelector(
     (state: RootState) => state.courseBuilder.courseData.courseId,
   );
-  const courseKey = useConversationKey(source);
+  const renamedFrom = useSelector(
+    (state: RootState) => state.courseBuilder.renamedFrom,
+  );
+  const courseKey = useConversationKey(source, renamedFrom);
   const earlierCourse = useRef(courseKey);
   const pending = writing.course.pending
     ? 'suggested lessons for “' + (course || 'New course') + '”'
@@ -92,7 +95,6 @@ export function useChat({
     if (earlierCourse.current !== courseKey) {
       writing.close();
       writing.course.close();
-      writing.clearApplied();
       earlierCourse.current = courseKey;
     }
   }, [courseKey, writing]);
