@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { DirectiveEditorProps, directivesPlugin } from '@mdxeditor/editor';
 import { blocksCompletion } from '@rapid-cmi5/cmi5-build-common';
+import { Typography } from '@mui/material';
 import { useReaderSession } from '../../ReaderSession';
 
 // MDX node positions refer to the text actually imported into this editor.
@@ -68,12 +69,16 @@ export function PlaybackNotice({ reason, block }: Failure) {
   }, [index, reason, onError]);
 
   return (
-    <span role="status" aria-busy={blocked && record === 'pending'}>
+    <Typography
+      component="span"
+      role="status"
+      aria-busy={blocked && record === 'pending'}
+    >
       This part of the slide could not be shown.
       {blocked &&
         record === 'known' &&
         ' You cannot complete this lesson until it is repaired.'}
-    </span>
+    </Typography>
   );
 }
 

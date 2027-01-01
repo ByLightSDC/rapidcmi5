@@ -807,6 +807,8 @@ describe('Reading a lesson', () => {
         .querySelector('main [role="status"]')
         ?.getAttribute('aria-busy'),
     ).toBe('false');
+    const notice = container.querySelector('main [role="status"]');
+    expect(notice && getComputedStyle(notice).fontFamily).toBeTruthy();
   });
 
   [
