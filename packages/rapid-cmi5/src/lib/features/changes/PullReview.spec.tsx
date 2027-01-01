@@ -572,6 +572,29 @@ it('shows both titles of a slide when they differ', async () => {
   });
 });
 
+it('asks for the email again when the stored one cannot be used', async () => {
+  git.currentGitConfig = {
+    authorName: 'Me',
+    authorEmail: 'me@example',
+    remoteRepoUrl: '',
+  };
+  await show({ ...open, items: [] });
+  await click('Review the result');
+  const email = screen.getByRole('textbox', { name: 'Email' });
+  await click('Apply decisions');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Enter an email address such as name@example.com.',
+  );
+  expect(git.handleApplyReview).not.toHaveBeenCalled();
+  fireEvent.change(email, { target: { value: 'me@example.com' } });
+  await click('Apply decisions');
+  expect(git.handleApplyReview).toHaveBeenCalledWith(
+    expect.objectContaining({
+      author: { name: 'Me', email: 'me@example.com' },
+    }),
+  );
+});
+
 it('asks for the name again when Apply goes on after a restart', async () => {
   git.currentGitConfig = { authorName: '', authorEmail: '', remoteRepoUrl: '' };
   await show({ ...open, status: 'halfway' });

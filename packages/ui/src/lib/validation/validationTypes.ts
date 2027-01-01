@@ -1,4 +1,5 @@
-import { descriptionRegex, emailRegex, nameRegex } from './validationRegex';
+import { emailRegex } from '@rapid-cmi5/cmi5-build-common';
+import { descriptionRegex, nameRegex } from './validationRegex';
 
 /*
  Validation TYPE definitions

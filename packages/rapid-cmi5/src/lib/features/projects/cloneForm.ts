@@ -1,8 +1,5 @@
-import {
-  emailProblem,
-  NewProjectPlace,
-  optionalNameProblem,
-} from './newProjectForm';
+import { emailProblem } from '@rapid-cmi5/cmi5-build-common';
+import { NewProjectPlace, optionalNameProblem } from './newProjectForm';
 import { safeText } from './projectLocation';
 import { projectFolderName, projectNameProblem } from './projectName';
 import { branchProblem, checkRemoteUrl, serverOf } from './remoteUrl';

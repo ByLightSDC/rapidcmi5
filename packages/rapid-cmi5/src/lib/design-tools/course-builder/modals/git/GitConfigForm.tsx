@@ -16,7 +16,7 @@ import Grid from '@mui/material/Grid2';
 
 import { UseFormReturn } from 'react-hook-form';
 
-import { NAME_GROUP_OPT } from '@rapid-cmi5/ui';
+import { EMAIL_GROUP_OPT, NAME_GROUP_OPT } from '@rapid-cmi5/ui';
 import { useContext } from 'react';
 import { Alert, Typography } from '@mui/material';
 import { setGitConfigModalId } from '../../../../state/dialogs/constants';
@@ -50,6 +50,7 @@ export function GitConfigForm({
         ? yup.string().strict()
         : GIT_URL_GROUP(false).resolve({ value }),
     ),
+    authorEmail: EMAIL_GROUP_OPT,
     username: NAME_GROUP_OPT,
   });
 

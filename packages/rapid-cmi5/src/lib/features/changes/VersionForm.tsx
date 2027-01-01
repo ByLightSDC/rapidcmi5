@@ -1,8 +1,8 @@
+import { emailProblem } from '@rapid-cmi5/cmi5-build-common';
 import { visuallyHidden } from '@mui/utils';
 import { Alert, Button, Link, Stack, Tooltip, Typography } from '@mui/material';
 import {
   DESCRIPTION_GROUP,
-  EMAIL_BASE,
   NAME_GROUP_OPT,
   TextFieldMainUi,
   controlSizes,
@@ -21,6 +21,7 @@ import { errorMessage } from '../../services/git/gitErrors';
 import type { Fact, ProjectFacts } from '../../services/git/projectFacts';
 import { useRC5Prompts } from '../../state/dialogs/useRC5Prompts';
 import { ChangesPanelContext, type CommitDraft } from './ChangesPanelContext';
+import { storedAuthor } from './storedAuthor';
 import { GitContext } from '../../state/session/GitContext';
 import { dateTimeText } from '../../shared/dateText';
 import { fsType } from '../../services/storage/repository';
@@ -144,8 +145,12 @@ export function VersionForm({
     setDraft(next);
     if (savedDraft?.current === draft) savedDraft.current = next;
   }, [draft, latest, savedDraft, waiting]);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const stored = storedAuthor(currentGitConfig);
+  const [typedName, setName] = useState<string>();
+  const [typedEmail, setEmail] = useState<string>();
+  const name = typedName ?? currentGitConfig.authorName ?? '';
+  const email = typedEmail ?? currentGitConfig.authorEmail ?? '';
+  const [addressProblem, setAddressProblem] = useState<string>();
   const [invalid, setInvalid] = useState('');
   const [problem, setProblem] = useState('');
   const [saved, setSaved] = useState<string>();
@@ -177,8 +182,10 @@ export function VersionForm({
     facts?.unpushed.kind === 'known' ? facts.unpushed.value : undefined;
   const save = async () => {
     if (!reviewed || off || submitting.current) return;
-    const authorName = currentGitConfig.authorName || name.trim();
-    const authorEmail = currentGitConfig.authorEmail || email.trim();
+    const { name: authorName, email: authorEmail } = stored ?? {
+      name: name.trim(),
+      email: email.trim(),
+    };
     if (!message.trim() || !DESCRIPTION_GROUP.isValidSync(message)) {
       setInvalid(
         message.trim()
@@ -191,8 +198,12 @@ export function VersionForm({
     if (
       !authorName ||
       !NAME_GROUP_OPT.isValidSync(authorName) ||
-      !EMAIL_BASE.regex.test(authorEmail)
+      !authorEmail ||
+      emailProblem(authorEmail)
     ) {
+      setAddressProblem(
+        authorEmail ? emailProblem(authorEmail) : 'Enter your email.',
+      );
       setProblem('Check your name and email address.');
       return;
     }
@@ -200,6 +211,7 @@ export function VersionForm({
     setBusy(true);
     setSaved(undefined);
     setProblem('');
+    setAddressProblem(undefined);
     try {
       const outcome = await handleCommit(
         {
@@ -238,6 +250,7 @@ export function VersionForm({
   return (
     <Stack
       component="form"
+      noValidate
       aria-label="Commit changes"
       data-covers={frame?.covers}
       sx={reviewLayout.footer}
@@ -273,7 +286,7 @@ export function VersionForm({
           setSaved(undefined);
         }}
       />
-      {!currentGitConfig.authorName && (
+      {!stored && (
         <TextFieldMainUi
           stacked
           id={hint + '-name'}
@@ -285,7 +298,7 @@ export function VersionForm({
           onChange={setName}
         />
       )}
-      {!currentGitConfig.authorEmail && (
+      {!stored && (
         <TextFieldMainUi
           stacked
           id={hint + '-email'}
@@ -295,7 +308,12 @@ export function VersionForm({
           label="Email"
           required
           defaultValue={email}
-          onChange={setEmail}
+          error={!!addressProblem}
+          helperText={addressProblem}
+          onChange={(value: string) => {
+            setEmail(value);
+            setAddressProblem(undefined);
+          }}
         />
       )}
       <Tooltip

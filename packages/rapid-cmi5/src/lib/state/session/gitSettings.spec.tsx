@@ -175,6 +175,22 @@ describe.each(['picked folder', 'desktop'])('Git settings in a %s', (host) => {
     expect(email).toHaveProperty('placeholder', 'name@example.com');
   });
 
+  it('refuses a mistyped email and keeps the one of the project', async () => {
+    const { project, save } = await showSettings();
+    const email = screen.getByTestId('field-authorEmail');
+    fireEvent.change(email, { target: { value: 'editor@example' } });
+    fireEvent.blur(email);
+    await screen.findByText('Enter an email address such as name@example.com.');
+    expect(save).toHaveProperty('disabled', true);
+    fireEvent.change(email, { target: { value: ' new@example.com ' } });
+    await waitFor(() => expect(save).toHaveProperty('disabled', false));
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await git.getConfig({ ...project, path: 'user.email' })).toBe(
+      'new@example.com',
+    );
+  });
+
   it('saves Project Settings with the displayed upstream URL before origin', async () => {
     const { project, save } = await showSettings();
     fireEvent.click(save);

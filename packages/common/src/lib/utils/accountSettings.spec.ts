@@ -38,6 +38,18 @@ describe('checkGitAuthor', () => {
       },
     });
   });
+
+  it.each(['ada', 'ada@example', 'Ada <ada@example.com>', '"a>b"@example.com'])(
+    'refuses "%s" as an email',
+    (authorEmail) => {
+      expect(checkGitAuthor({ authorName: 'Ada', authorEmail })).toEqual({
+        problems: {
+          authorName: undefined,
+          authorEmail: 'Enter an email address such as name@example.com.',
+        },
+      });
+    },
+  );
 });
 
 describe('checkGitAccount', () => {

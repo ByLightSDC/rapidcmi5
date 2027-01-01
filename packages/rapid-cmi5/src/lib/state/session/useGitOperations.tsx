@@ -15,9 +15,10 @@ import {
   PushType,
 } from '../dialogs/CourseBuilderApiTypes';
 import type { GitConfigType } from '../../services/git/types';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import {
   addRepo,
+  currentRepoAccessObjectSel,
   fsType,
   removeRepo,
   RepoAccessObject,
@@ -47,6 +48,7 @@ export const useGitOperations = (
   const [isPerformingOperation, setIsPerformingOperation] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
+  const store = useStore<RootState>();
   const { developerTools } = useRapidCmi5Opts();
   const gitOperator = useGitOperator(fsInstance, repoAccessObject);
 
@@ -157,6 +159,15 @@ export const useGitOperations = (
     const r: RepoAccessObject = getRepoAccess(repoAccessObject);
 
     await gitOperator.setGitAuthor(r, req);
+    // Another project can be opened while the author is stored.
+    if (currentRepoAccessObjectSel(store.getState()) === r) {
+      const { authorName, authorEmail } = req;
+      setCurrentGitConfig((current) => ({
+        ...current,
+        authorName,
+        authorEmail,
+      }));
+    }
 
     return gitOperator.gitCommit(
       r,

@@ -3,6 +3,7 @@ import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
+import { emailProblem } from '@rapid-cmi5/cmi5-build-common';
 import {
   ButtonModalCancelUi,
   ButtonModalMainUi,
@@ -56,8 +57,8 @@ function OpenCommitAuthorDialog({
   const nameProblem = name.trim()
     ? optionalNameProblem(name)
     : 'Enter your name.';
-  const emailProblem = email.trim()
-    ? optionalNameProblem(email)
+  const addressProblem = email.trim()
+    ? emailProblem(email.trim())
     : 'Enter your email.';
 
   const submit = (event: FormEvent) => {
@@ -65,7 +66,7 @@ function OpenCommitAuthorDialog({
     setSubmitted(true);
     if (nameProblem) {
       nameRef.current?.focus();
-    } else if (emailProblem) {
+    } else if (addressProblem) {
       emailRef.current?.focus();
     } else if (!answeredRef.current) {
       answeredRef.current = true;
@@ -115,8 +116,8 @@ function OpenCommitAuthorDialog({
             label="Author email"
             required
             defaultValue={email}
-            error={submitted && Boolean(emailProblem)}
-            helperText={submitted ? emailProblem : undefined}
+            error={submitted && Boolean(addressProblem)}
+            helperText={submitted ? addressProblem : undefined}
             isClearable={false}
             isFullWidth
             onChange={setEmail}
