@@ -99,6 +99,7 @@ export function CreateLessonForm({
             required
             label="Lesson Name"
             readOnly={false}
+            submitOnEnter
           />
         </Grid>
       </>

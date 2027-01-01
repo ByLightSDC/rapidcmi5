@@ -37,6 +37,7 @@ export type tFormControlTextFieldProps = {
   maxRows?: number;
   multiline?: boolean;
   placeholder?: string;
+  /** Enter submits the form, which a form that saves by itself must not do. */
   sxProps?: any;
 };
 
@@ -147,8 +148,8 @@ export function FormControlTextField({
                     }}
                     onKeyDown={(event) => {
                       if (
-                        !submitOnEnter &&
                         !multiline &&
+                        !submitOnEnter &&
                         event.code === 'Enter'
                       ) {
                         // prevent enter from causing submit of form...
