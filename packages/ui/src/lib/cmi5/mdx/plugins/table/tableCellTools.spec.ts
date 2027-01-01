@@ -36,7 +36,7 @@ const places: [string, (content: string) => string][] = [
 type Page = { container: HTMLElement; getMarkdown: () => string };
 
 const fieldOf = ({ container }: Page, text: string) => {
-  const field = [...container.querySelectorAll(`td ${EDITABLE}`)].find(
+  const field = Array.from(container.querySelectorAll(`td ${EDITABLE}`)).find(
     (element) => element.textContent === text,
   );
   if (!(field instanceof HTMLElement)) throw new Error(`No cell with ${text}`);

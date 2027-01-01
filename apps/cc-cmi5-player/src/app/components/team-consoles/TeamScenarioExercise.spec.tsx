@@ -1,4 +1,3 @@
-import { useContext } from 'react';
 import { act, render } from '@testing-library/react';
 import { Topic } from '@rapid-cmi5/range-data-access';
 import { logger } from '../../debug';
@@ -6,8 +5,8 @@ import { AuManagerContext } from '../../session/AuManager';
 import { sendScenarioEventVerb } from '../../utils/LmsStatementManager';
 import { ConsoleProvider } from '../scenario/console/ConsoleContext';
 import {
-  TeamScenarioContext,
   TeamScenarioContextProvider,
+  useTeamScenario,
 } from './TeamScenarioContext';
 import TeamScenarioExercise from './TeamScenarioExercise';
 
@@ -58,7 +57,7 @@ globalThis.structuredClone ??= (value) => JSON.parse(JSON.stringify(value));
 // The lesson panel feeds grader updates through the context, so the tests take the same route.
 let setUpdates: (id: string, data: unknown[], topic: Topic) => void;
 function ContextProbe() {
-  setUpdates = useContext(TeamScenarioContext).setUpdates;
+  setUpdates = useTeamScenario().setUpdates;
   return null;
 }
 

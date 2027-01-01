@@ -49,7 +49,7 @@ const loaded = {
 const display = (changes: Partial<Console> = {}): Console => ({
   uuid: 'display',
   name: 'Display',
-  protocol: 'RDP',
+  protocol: 'rdp',
   status: 'Ready',
   url: 'https://console.example.com/',
   details: { connectionId: 'one', connectionType: 'c' },
@@ -78,7 +78,7 @@ function Lab({
           id,
           name: id,
           kind: 'machine',
-          protocol: 'RDP',
+          protocol: 'rdp',
           popup: {} as (typeof usual.consoles)[number]['popup'],
         })),
         inSight: new Set(inSight),
@@ -110,7 +110,7 @@ describe('the lists of a lab', () => {
       <Lab
         containers={[{ uuid: 'b', name: 'Service' }]}
         consolesOf={(owner) => [
-          display({ protocol: owner === 'a' ? 'RDP' : 'SSH' }),
+          display({ protocol: owner === 'a' ? 'rdp' : 'ssh' }),
         ]}
       />,
     );
@@ -276,13 +276,12 @@ describe('the console button', () => {
   ])(
     'uses the type once when the console is named %s',
     (name, protocol, type) => {
+      // The service can send a protocol that the client does not list or one in
+      // another casing, so the value of the row is set on the console as it is.
+      const named = display({ name });
+      Reflect.set(named, 'protocol', protocol);
       render(
-        <Lab
-          consoles={[
-            display({ name, protocol }),
-            display({ uuid: 'second', name: 'Other' }),
-          ]}
-        />,
+        <Lab consoles={[named, display({ uuid: 'second', name: 'Other' })]} />,
       );
       const first = screen.getAllByRole('button')[0];
       expect(first.textContent).toBe(type);
@@ -360,7 +359,7 @@ describe('the console button', () => {
   });
 
   it.each<[string, Partial<Console>, string[]]>([
-    ['their protocol', { protocol: 'SSH' }, ['Display RDP', 'Display SSH']],
+    ['their protocol', { protocol: 'ssh' }, ['Display RDP', 'Display SSH']],
     ['their name', { name: 'Second' }, ['Display RDP', 'Second RDP']],
   ])('tells two consoles apart by %s', (_case, changes, labels) => {
     render(

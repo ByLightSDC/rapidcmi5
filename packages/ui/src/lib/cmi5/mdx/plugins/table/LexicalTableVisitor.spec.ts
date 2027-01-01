@@ -1,4 +1,5 @@
 import { toHtml } from 'hast-util-to-html';
+import type { Handler } from 'mdast-util-to-hast';
 import { cellToHastOptions } from './cellContents';
 import { LexicalTableVisitor } from './LexicalTableVisitor';
 import { MdastJsxTableVisitor } from './MdastJsxTableVisitor';
@@ -10,7 +11,8 @@ jest.mock('./TableNode', () => ({
 
 beforeEach(() => jest.mocked(toHtml).mockReturnValue(''));
 
-const handlers = cellToHastOptions.handlers ?? {};
+const handlers: Record<string, Handler | undefined> =
+  cellToHastOptions.handlers ?? {};
 const state = { all: (node: { children: unknown[] }) => node.children };
 const jsx = (name: string, attributes: object[] = []) => ({
   type: 'mdxJsxTextElement',

@@ -1,11 +1,11 @@
-import { useContext, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { DevopsApiClient } from '@rapid-cmi5/range-api-client';
 import { Topic } from '@rapid-cmi5/range-data-access';
 import { AuManagerContext } from '../../session/AuManager';
 import {
-  TeamScenarioContext,
   TeamScenarioContextProvider,
+  useTeamScenario,
 } from './TeamScenarioContext';
 
 jest.mock('@rapid-cmi5/range-api-client', () => ({
@@ -38,7 +38,7 @@ it('shares discovery and scores early completions against the full catalog', asy
     async (_range, _uuid, name) => ({ data: { data: [{ uuid: name }] } }),
   );
   const submitScore = jest.fn();
-  const { result } = renderHook(() => useContext(TeamScenarioContext), {
+  const { result } = renderHook(() => useTeamScenario(), {
     wrapper: ({ children }) => (
       <AuManagerContext.Provider value={{ submitScore } as any}>
         <TeamScenarioContextProvider isEnabled>

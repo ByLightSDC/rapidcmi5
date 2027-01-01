@@ -298,7 +298,10 @@ describe('a lost connection', () => {
   });
 
   it('is not tried by itself after a refused login', async () => {
-    const refused = { error: 'The login did not work.', isRefused: true };
+    const refused: ConsoleStatus = {
+      error: 'The login did not work.',
+      isRefused: true,
+    };
     render(<Lesson />);
     await open('Workstation', false);
     for (let opened = 1; opened <= 2; opened += 1) {

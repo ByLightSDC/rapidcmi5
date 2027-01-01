@@ -1,5 +1,5 @@
 import { ReactNode, useContext, useLayoutEffect, useState } from 'react';
-import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { createTheme, ThemeProvider, Theme } from '@mui/material/styles';
 import {
   act,
   cleanup,
@@ -22,8 +22,8 @@ jest.mock(
   () => jest.requireActual('../testSupport/controls').controls,
 );
 
-const theme = createTheme({
-  button: { iconColor: 'rgb(1, 2, 3)' },
+const theme = createTheme({}, {
+  button: { iconColor: 'rgb(1, 2, 3)', gradient: '' },
   nav: {
     fill: '',
     icon: '',
@@ -40,7 +40,7 @@ const theme = createTheme({
     tabHover: '',
     tabPanel: '',
   },
-});
+} satisfies Partial<Theme>);
 
 const slides: SlideEntry[] = [
   { title: 'Welcome', result: 'passed' },

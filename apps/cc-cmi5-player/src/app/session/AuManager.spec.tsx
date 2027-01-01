@@ -982,7 +982,7 @@ describe('AuManager', () => {
 
   describe('when the stored session cannot be used', () => {
     const failStorage = (method: 'getItem' | 'setItem') => {
-      const original: (...args: string[]) => unknown =
+      const original: (...args: string[]) => string | null | void =
         Storage.prototype[method];
       jest.spyOn(Storage.prototype, method).mockImplementation(function (
         this: Storage,

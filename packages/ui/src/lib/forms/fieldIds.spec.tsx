@@ -279,7 +279,7 @@ it.each([
 
 it('names the help button for the field it explains', () => {
   function Topic() {
-    const { control } = useForm({ defaultValues: { topic: '' } });
+    const { control } = useForm<FieldValues>({ defaultValues: { topic: '' } });
     return (
       <FormControlTextField
         name="topic"

@@ -74,6 +74,9 @@ function written(theme: Theme) {
       return { variant, fontFamily, fontSize, fontWeight, color };
     },
   );
+  // The shared theme adds two text colours that the palette type of MUI lacks.
+  const text: typeof palette.text & { hint?: string; interactable?: string } =
+    palette.text;
   return leaves(
     {
       sections: Object.fromEntries(
@@ -90,8 +93,8 @@ function written(theme: Theme) {
           primary: palette.text.primary,
           secondary: palette.text.secondary,
           disabled: palette.text.disabled,
-          hint: palette.text.hint,
-          interactable: palette.text.interactable,
+          hint: text.hint,
+          interactable: text.interactable,
         },
         background: palette.background,
         divider: palette.divider,

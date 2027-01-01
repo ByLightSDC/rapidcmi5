@@ -25,31 +25,35 @@ const plain = 'rgb(90, 90, 90)';
 const paper = 'rgb(1, 2, 3)';
 
 const themeWith = (shouldColorTabIndicator: boolean) =>
-  createTheme({
-    palette: {
-      success: { main: 'rgb(0, 100, 0)' },
-      error: { main: 'rgb(200, 0, 0)' },
-      primary: { main: 'rgb(0, 0, 200)', contrastText: white },
-      background: { paper },
+  createTheme(
+    {
+      palette: {
+        success: { main: 'rgb(0, 100, 0)' },
+        error: { main: 'rgb(200, 0, 0)' },
+        primary: { main: 'rgb(0, 0, 200)', contrastText: white },
+        background: { paper },
+      },
     },
-    button: { iconColor: '' },
-    nav: {
-      fill: '',
-      icon: '',
-      currentTabIndicator: '',
-      deselectedTab: '',
-      deselectedTabText: plain,
-      deselectedTabBorder: '',
-      selectedTab: '',
-      selectedTabBorder: '',
-      selectedTabText: '',
-      shouldColorTabIndicator,
-      progressBar: '',
-      progressBarFill: '',
-      tabHover: '',
-      tabPanel: '',
-    },
-  });
+    {
+      button: { iconColor: '', gradient: '' },
+      nav: {
+        fill: '',
+        icon: '',
+        currentTabIndicator: '',
+        deselectedTab: '',
+        deselectedTabText: plain,
+        deselectedTabBorder: '',
+        selectedTab: '',
+        selectedTabBorder: '',
+        selectedTabText: '',
+        shouldColorTabIndicator,
+        progressBar: '',
+        progressBarFill: '',
+        tabHover: '',
+        tabPanel: '',
+      },
+    } satisfies Partial<Theme>,
+  );
 
 function Frame({
   theme = themeWith(true),

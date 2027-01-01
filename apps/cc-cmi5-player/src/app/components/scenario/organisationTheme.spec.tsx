@@ -108,7 +108,7 @@ const allBases: typeof bases = [
 
 const readyConsole: ComponentProps<typeof ConsoleButton>['rangeOSConsole'] = {
   details: { connectionId: 'one', connectionType: 'c' },
-  protocol: 'SSH',
+  protocol: 'ssh',
   url: 'console',
 };
 /** Opening a machine is the main action. The others are drawn like Try again. */
@@ -123,9 +123,7 @@ const consoleAction = (
     machine={kind}
     place={place}
     rangeOSConsole={
-      kind === 'main'
-        ? readyConsole
-        : { ...readyConsole, rangeContainer: { name: kind } }
+      kind === 'main' ? readyConsole : { ...readyConsole, rangeContainer: kind }
     }
   />
 );
