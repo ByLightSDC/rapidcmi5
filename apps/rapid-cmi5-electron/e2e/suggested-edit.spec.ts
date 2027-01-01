@@ -404,9 +404,9 @@ test('Take back in Edit Markdown gives the bytes of the file, also when another 
       if (view === 'Preview') {
         const lesson = window.getByRole('dialog', { name: 'Lesson preview' });
         await expect(lesson.getByText('Port', { exact: true })).toBeAttached();
-        await lesson
-          .getByRole('button', { name: 'Back to editor', includeHidden: true })
-          .press('Enter');
+        // The only slide passes the lesson at once, and that message takes the keys.
+        await window.getByRole('button', { name: 'Keep reviewing' }).click();
+        await lesson.getByRole('button', { name: 'Back to editor' }).click();
         // Preview returns to the source, where it was opened.
         await expect(sourceOf(window)).toContainText('__Port__');
       } else await expect(slide).toHaveText('Portonetwo');
