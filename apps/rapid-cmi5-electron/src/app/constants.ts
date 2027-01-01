@@ -10,6 +10,7 @@ export const pageTasks = [
   'slide:suggest',
   'slide:read',
   'course:outline',
+  'lesson:draft',
 ] as const;
 export type PageTask = (typeof pageTasks)[number];
 

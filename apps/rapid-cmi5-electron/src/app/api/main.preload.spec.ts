@@ -32,6 +32,7 @@ const tasks = [
   'slide:suggest',
   'slide:read',
   'course:outline',
+  'lesson:draft',
 ];
 
 beforeAll(async () => {

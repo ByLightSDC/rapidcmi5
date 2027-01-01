@@ -10,6 +10,8 @@ import { registerGetDirectiveFormat } from './getDirectiveFormat';
 import { registerGetOutline } from './getOutline';
 import { registerReadSlide } from './readSlide';
 
+import { registerLessonTools } from './lesson';
+
 const tools = {
   rc5_ping: registerPing,
   rc5_list_projects: registerListProjects,
@@ -21,13 +23,17 @@ const tools = {
   rc5_update_current_slide: registerUpdateCurrentSlide,
   rc5_get_directive_format: registerGetDirectiveFormat,
 };
-export type ToolName = keyof typeof tools;
+export type ToolName =
+  | keyof typeof tools
+  | 'rc5_propose_outline'
+  | 'rc5_write_slide';
 
 const isTool = (name: string): name is ToolName => name in tools;
 
 /** Gives a server all tools, or those that the policy of the context names. */
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
   const { policy } = ctx;
+  if (policy?.lesson) registerLessonTools(server, policy.lesson);
   for (const [name, register] of Object.entries(tools)) {
     const tool = register(server, ctx);
     if (!policy || !isTool(name)) continue;

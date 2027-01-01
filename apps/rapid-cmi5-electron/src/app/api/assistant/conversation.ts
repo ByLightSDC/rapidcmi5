@@ -8,6 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import { z } from 'zod/v4';
 import type { McpContext, ToolPolicy } from '../mcp/context';
+import { askEditor } from '../mcp/rendererBridge';
 import { startMcp } from '../mcp/main';
 import { createPassword, directEnvironment } from '../mcp/toolAccess';
 import { readOutline } from '../mcp/tools/getOutline';
@@ -188,9 +189,26 @@ export class Conversation {
     return this.answer?.isAsked && !this.answer.isStopped ? this.answer : null;
   }
 
+  private async draft(payload: Record<string, unknown>) {
+    const answer = this.current();
+    if (!answer) return { isError: true, text: STOPPED };
+    const reply = await askEditor(this.parts.tools, 'lesson:draft', {
+      ...payload,
+      answer: answer.id,
+    });
+    if (answer !== this.current()) return { isError: true, text: STOPPED };
+    return z
+      .object({ text: z.string(), isError: z.boolean().optional() })
+      .parse(reply);
+  }
+
   /** Decides about each use of a tool, and tells the author about it. */
   private readonly policy: ToolPolicy = {
     tools: chatTools,
+    lesson: {
+      propose: (outline) => this.draft({ outline }),
+      write: (number, markdown) => this.draft({ number, markdown }),
+    },
     use: async (tool, run) => {
       const answer = this.current();
       const refuse = (text: string) => ({

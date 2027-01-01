@@ -508,3 +508,16 @@ it('offers to look at the course while no slide is open', async () => {
   expect(screen.getByText('This course')).toBeInTheDocument();
   expect(button('Check the course for mistakes')).toBeInTheDocument();
 });
+
+it('waits for a topic and sends the chosen length with the lesson request', async () => {
+  const { user, sent } = await open();
+  await user.click(button('Write a lesson'));
+  expect(box()).toHaveFocus();
+  expect(box()).toHaveValue('Build a lesson on ');
+  await user.keyboard('rain for gardeners{Enter}');
+  expect(sent()).toHaveLength(0);
+  await user.click(button('About 20 minutes'));
+  expect(sent()).toHaveLength(1);
+  expect(JSON.stringify(sent())).toContain('rain for gardeners');
+  expect(JSON.stringify(sent())).toContain('About 20 minutes');
+});

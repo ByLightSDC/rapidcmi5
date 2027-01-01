@@ -14,6 +14,8 @@ import { chatLayout, ToolButton } from '@rapid-cmi5/ui';
 import { Plus, X } from 'lucide-react';
 import { ChatTurn, problemText } from './ChatTurn';
 import type { ChatEdit, ChatTurn as Turn } from './chatTurns';
+import { LessonPlan } from './LessonPlan';
+import { useLessonRequests, type Lesson } from './useLesson';
 import { MessageBox } from './MessageBox';
 import { useAssistantChat } from './useAssistantChat';
 import { useInstalledAssistants } from './useInstalledAssistants';
@@ -93,6 +95,8 @@ function NothingInstalled({ onLook }: { onLook: () => void }) {
 
 export interface AssistantChatProps {
   api: AssistantApi;
+  lesson?: Lesson;
+  course?: string;
   /** A hidden chat keeps its conversation. */
   isOpen: boolean;
   /** The slide that is open. Two slides can have the same title, but not the same key. */
@@ -112,6 +116,8 @@ export interface AssistantChatProps {
  */
 export function AssistantChat({
   api,
+  lesson,
+  course,
   isOpen,
   slide,
   edit,
@@ -124,7 +130,7 @@ export function AssistantChat({
     api,
     isOpen,
   );
-  const { turns, ask, stop, clear } = useAssistantChat(api, edit);
+  const { turns, ask, stop, clear, question } = useAssistantChat(api, edit);
   const { hasSelection, take, giveBack } = useSlideSelection(
     isOpen,
     slide?.mark,
@@ -136,6 +142,9 @@ export function AssistantChat({
 
   const last = turns[turns.length - 1];
   const isWorking = last?.state === 'working';
+  useLessonRequests(lesson, isWorking ? last.answer : undefined);
+  const [request, setRequest] = useState<string>();
+  const plan = lesson?.plan;
   const isMissing = installed?.length === 0 && !last;
 
   useEffect(() => {
@@ -147,7 +156,7 @@ export function AssistantChat({
   useLayoutEffect(() => {
     const element = log.current;
     if (element && isAtEnd.current) element.scrollTop = element.scrollHeight;
-  }, [turns, draft, isOpen, installed]);
+  }, [turns, draft, isOpen, installed, plan, lesson?.draft]);
 
   // An answer is read aloud once, when it is complete.
   const [announcement, setAnnouncement] = useState('');
@@ -183,12 +192,36 @@ export function AssistantChat({
     ? installed?.find(({ id, problem }) => id !== assistant?.id && !problem)
     : undefined;
 
-  const start = (text: string) => {
+  const start = (text: string, prompt?: string) => {
     if (!text.trim() || !canAsk) return;
     choose(assistant.id);
     isAtEnd.current = true;
-    const selection = take();
-    ask(assistant.id, { text: text.trim(), ...(selection && { selection }) });
+    if (
+      !request &&
+      !plan &&
+      /\b(build|write|make|create)\b.*\blesson\b/i.test(text) &&
+      !/\b(lab|minutes?|hours?|mins?)\b/i.test(text)
+    ) {
+      setRequest(text);
+      question(text, 'How long should the lesson take?');
+    } else {
+      const selection = request || plan ? undefined : take();
+      const task = request
+        ? request + '\nDuration: ' + text + '\nPropose the plan now.'
+        : plan && !lesson?.draft
+          ? 'Revise this plan with rc5_propose_outline: ' +
+            JSON.stringify(plan) +
+            '\n' +
+            text
+          : undefined;
+      ask(
+        assistant.id,
+        { text: text.trim(), ...(selection && { selection }) },
+        undefined,
+        prompt ?? task,
+      );
+      setRequest(undefined);
+    }
     if (text === draft) setDraft('');
     box.current?.focus();
   };
@@ -215,6 +248,7 @@ export function AssistantChat({
       if (last.message.selection) giveBack();
     }
     clear();
+    setRequest(undefined);
     box.current?.focus();
   };
 
@@ -246,7 +280,7 @@ export function AssistantChat({
         }}
       >
         {isMissing && <NothingInstalled onLook={look} />}
-        {!last && limit && (
+        {!last && !plan && limit && (
           <Box sx={chatLayout.start}>
             <Typography component="h3" variant="h3" sx={chatLayout.heading}>
               What should we work on?
@@ -256,6 +290,15 @@ export function AssistantChat({
                 ? 'I can see this slide and the rest of the course.'
                 : 'Open a slide to get suggestions on it.'}
             </Box>
+            <ButtonBase
+              sx={chatLayout.row}
+              onClick={() => {
+                setDraft('Build a lesson on ');
+                box.current?.focus();
+              }}
+            >
+              Write a lesson
+            </ButtonBase>
             {starters.map((text) => (
               <ButtonBase
                 key={text}
@@ -288,6 +331,33 @@ export function AssistantChat({
             })}
           />
         ))}
+        {request &&
+          ['About 20 minutes', 'About 40 minutes', 'You decide'].map(
+            (choice) => (
+              <ButtonBase
+                key={choice}
+                sx={chatLayout.row}
+                onClick={() => start(choice)}
+              >
+                {choice}
+              </ButtonBase>
+            ),
+          )}
+        {lesson && plan && !lesson.draft && canAsk && (
+          <LessonPlan
+            plan={plan}
+            onEdit={lesson.setPlan}
+            onWrite={() => {
+              const result = lesson.approve(plan);
+              if (result.isError) return question('Write it', result.text);
+              start(
+                'Write it',
+                'The author approves this exact plan. It is already in the editor. Write every slide now with rc5_write_slide, without proposing again.\n' +
+                  JSON.stringify(plan),
+              );
+            }}
+          />
+        )}
       </Box>
       <Box role="status" sx={visuallyHidden}>
         {announcement}
@@ -304,12 +374,22 @@ export function AssistantChat({
             box.current?.focus();
           }}
           isWorking={isWorking}
+          placeholder={
+            request
+              ? 'Or type your answer'
+              : plan && !lesson?.draft
+                ? 'Or say what should change'
+                : undefined
+          }
           context={
-            !slide
-              ? 'This course'
-              : hasSelection
-                ? 'Selected text'
-                : 'This slide'
+            (request || plan || draft.startsWith('Build a lesson on ')) &&
+            course
+              ? course
+              : !slide
+                ? 'This course'
+                : hasSelection
+                  ? 'Selected text'
+                  : 'This slide'
           }
           assistants={installed ?? []}
           assistant={assistant}

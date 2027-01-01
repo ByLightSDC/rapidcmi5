@@ -98,11 +98,12 @@ export function useAssistantChat(api: AssistantApi, edit: ChatEdit | null) {
     assistant: AssistantId,
     message: AssistantMessage,
     id: string = crypto.randomUUID(),
+    prompt?: string,
   ) => {
     const now = talk.current;
     dispatch({ type: 'ask', id, message, at: Date.now() });
-    deliver(now, assistant, message, id).catch((error) =>
-      giveUp(now, notSent, error),
+    deliver(now, assistant, prompt ? { text: prompt } : message, id).catch(
+      (error) => giveUp(now, notSent, error),
     );
   };
 
@@ -119,5 +120,7 @@ export function useAssistantChat(api: AssistantApi, edit: ChatEdit | null) {
     dispatch({ type: 'clear' });
   };
 
-  return { turns, ask, stop, clear };
+  const question = (request: string, text: string) =>
+    dispatch({ type: 'question', id: crypto.randomUUID(), request, text });
+  return { turns, ask, stop, clear, question };
 }

@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useToaster } from '@rapid-cmi5/ui';
+import { useLesson } from '../features/assistant/useLesson';
 import { AssistantChat } from '../features/assistant/AssistantChat';
 import { SuggestedSlide } from '../features/assistant/SuggestedSlide';
 import { RC5Context } from '../state/course/RC5Context';
@@ -43,6 +44,10 @@ export function useChat({
   /** Lies over the slide while a suggestion waits there. */
   suggestedSlide: ReactNode;
 } {
+  const writing = useLesson();
+  const course = useSelector(
+    (state: RootState) => state.courseBuilder.courseData.courseTitle,
+  );
   const dispatch = useDispatch();
   const notify = useToaster();
   const { saveSlide } = useContext(RC5Context);
@@ -147,6 +152,8 @@ export function useChat({
       content: ({ covers, hasRail }) => (
         <AssistantChat
           api={assistant}
+          lesson={writing}
+          course={course}
           isOpen={isOpen}
           slide={
             isSlideShown ? { mark, key: slideKeyOf(source, shown) } : undefined

@@ -52,6 +52,7 @@ export type ChatAction =
   | { type: 'ask'; id: string; message: AssistantMessage; at: number }
   | { type: 'taken'; id: string; answer: string }
   | { type: 'heard'; event: AssistantEvent; at: number }
+  | { type: 'question'; id: string; request: string; text: string }
   | { type: 'stop' }
   | { type: 'fail'; problem: AssistantProblem; isOver: boolean }
   | { type: 'edit'; edit: ChatEdit | null }
@@ -140,6 +141,21 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     turns: turns.map((turn) => (turn.id === id ? next(turn) : turn)),
   });
   switch (action.type) {
+    case 'question': {
+      const turn = newTurn(action.id, { text: action.request }, 0);
+      return {
+        ...state,
+        turns: [
+          ...turns,
+          {
+            ...turn,
+            state: 'finished',
+            activity: undefined,
+            text: action.text,
+          },
+        ],
+      };
+    }
     case 'ask': {
       const { id, message, at } = action;
       const earlier = turns.filter((turn) => turn.id !== id);

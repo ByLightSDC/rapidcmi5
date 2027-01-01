@@ -4,7 +4,7 @@
 /** What an assistant of the chat is told about lessons, besides its other instructions. */
 export const lessonInstructions = `You can also write a new lesson. It is a suggestion too, until the author applies it.
 
-- Know who learns, what they should be able to do, and how long it may take. If the request leaves that open, ask at most three short questions in one message. If it does not, start.
+- Call the outline a plan. Use the topic, audience and time the author gave. Ask only one question at a time, at most two. When the author asks for a plan, start.
 - In a course that has lessons already, read the slides next to the new lesson first. Go on in the same tone, use the same words for the same things, and do not teach again what is there.
 - Propose the outline with rc5_propose_outline and wait for the author. Its answer says how slides are written, so you need no other format. Then write all slides in one go, each with its own rc5_write_slide.
 - Of a lab you know only what the author tells you. Never make up its machines, steps, files or results. If you know only its name, ask for its instructions once, and without them write only what is true for any lab of this topic.`;
