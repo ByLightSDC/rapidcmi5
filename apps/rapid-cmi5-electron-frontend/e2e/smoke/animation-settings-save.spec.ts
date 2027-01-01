@@ -284,9 +284,7 @@ const cases: Case[] = [
     before: readable,
     edit: async (page) => {
       const row = await openAnimation(page, 3);
-      await press(
-        row.getByLabel('Clear Animation (unwrap content)').getByRole('button'),
-      );
+      await press(row.getByLabel('Clear animation').getByRole('button'));
       await expect(animations(page)).toHaveCount(2);
     },
     list: (entries) => entries.slice(0, 2),
@@ -326,9 +324,7 @@ const cases: Case[] = [
     before: readable,
     edit: async (page) => {
       const row = await openAnimation(page, 1);
-      await press(
-        row.getByLabel('Clear Animation (unwrap content)').getByRole('button'),
-      );
+      await press(row.getByLabel('Clear animation').getByRole('button'));
       await expect(animations(page)).toHaveCount(2);
       await undoUntil(() => expect(animations(page)).toHaveCount(3), page);
       await append(page, 'Outro', '!');
@@ -439,4 +435,26 @@ test('the library offers one prompt and describes the effect and trigger', async
   await expect(panel).toContainText('Fade in');
   await expect(panel).toContainText('When the slide opens');
   await expect(panel).not.toContainText(/Cannot move|fadeIn|onSlideOpen/);
+});
+
+test('an animation shows its label and explains invalid timing', async ({
+  page,
+}) => {
+  await openSlide(
+    page,
+    trip(
+      [entry(1, 'boat') + '\n    targetLabel: "Paragraph: Lake"'],
+      ['# Trip', 'Intro', animated('boat', 'Lake'), 'Outro'],
+    ),
+  );
+  const row = await openAnimation(page, 1);
+  await expect(
+    row.getByRole('button', { name: /Paragraph: Lake/ }),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await row.getByRole('spinbutton', { name: /Duration/ }).fill('-3');
+  await expect(row.getByText('Enter 0.1 to 10 seconds')).toBeVisible();
+  await expect(editor(page).locator('h1 + p')).toHaveCSS(
+    'border-bottom-style',
+    'solid',
+  );
 });

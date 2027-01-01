@@ -325,7 +325,7 @@ export const suggestedSlideLayout = {
     '& section > h1:first-of-type': {
       '& + p, & + [data-change-line] > p': {
         ...readingLayout.preview[
-          '& > h1:first-child + p:not(:has(img, video, audio))'
+          '& > h1:first-of-type + p:not(:has(img, video, audio))'
         ],
         marginBlockEnd: 'var(--rc-lead-gap)',
       },

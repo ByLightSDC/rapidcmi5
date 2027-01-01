@@ -257,6 +257,7 @@ export function AnimationPreview() {
           <span>
             <IconButton
               size="small"
+              aria-label="Play animations"
               onClick={handlePlay}
               disabled={!hasEnabledAnimations || isPlaying}
               color="primary"
@@ -270,6 +271,7 @@ export function AnimationPreview() {
           <span>
             <IconButton
               size="small"
+              aria-label="Stop playback"
               onClick={handleStop}
               disabled={!isPlaying}
               color="error"
@@ -283,6 +285,7 @@ export function AnimationPreview() {
           <span>
             <IconButton
               size="small"
+              aria-label="Reset animations"
               onClick={handleReset}
               disabled={!hasAnimations}
               color="default"

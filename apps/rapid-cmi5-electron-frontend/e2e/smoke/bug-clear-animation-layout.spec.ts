@@ -100,7 +100,7 @@ for (const { name, text, clear } of [
         .click();
       const remove = page
         .locator('#animation-library')
-        .getByLabel('Clear Animation (unwrap content)')
+        .getByLabel('Clear animation')
         .locator('button');
       await expect(remove).toBeVisible();
       const removeButton = await remove.elementHandle();

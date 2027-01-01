@@ -8,7 +8,7 @@ import {
   animDeletePortalTargets$,
 } from '@rapid-cmi5/ui';
 import { ChevronDown } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Stack,
   Typography,
@@ -148,26 +148,19 @@ export function AnimationItem({ animation }: Props) {
     });
   };
 
-  const handleDurationChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    console.log('⏱️ Duration change event:', event.target.value);
-    const value = parseFloat(event.target.value);
-    if (!isNaN(value) && value >= 0.1 && value <= 10) {
-      console.log('⏱️ Updating duration to:', value);
-      updateAnim({
-        id: animation.id,
-        updates: { duration: value },
-      });
-    }
-  };
-
-  const handleDelayChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseFloat(event.target.value);
-    if (!isNaN(value) && value >= 0 && value <= 10) {
-      updateAnim({
-        id: animation.id,
-        updates: { delay: value },
-      });
-    }
+  const [invalidTime, setInvalidTime] = useState<{
+    duration?: string;
+    delay?: string;
+  }>({});
+  const changeTime = (field: 'duration' | 'delay', text: string) => {
+    const value = Number(text);
+    const min = field === 'duration' ? 0.1 : 0;
+    const valid = text !== '' && value >= min && value <= 10;
+    setInvalidTime((previous) => ({
+      ...previous,
+      [field]: valid ? undefined : text,
+    }));
+    if (valid) updateAnim({ id: animation.id, updates: { [field]: value } });
   };
 
   const handleToggleExpand = () => {
@@ -192,19 +185,6 @@ export function AnimationItem({ animation }: Props) {
     }
   };
 
-  // Keep select menus above the high-zindex drawer paper so they stay clickable
-  const selectMenuProps = useMemo(
-    () => ({
-      MenuProps: {
-        disablePortal: true,
-        PaperProps: {
-          sx: { zIndex: 1700 },
-        },
-      },
-    }),
-    [],
-  );
-
   // Get primary effect to display in summary
   const primaryEffect =
     animation.entranceEffect && animation.entranceEffect !== EntranceEffect.NONE
@@ -213,8 +193,8 @@ export function AnimationItem({ animation }: Props) {
         ? animation.exitEffect
         : EntranceEffect.NONE;
 
-  // UX: always show a simple label; targetLabel still kept in data/markdown.
-  const displayLabel = 'Animation';
+  const selectMenuProps = { MenuProps: { sx: { zIndex: 'tooltip' } } };
+  const displayLabel = animation.targetLabel?.trim() || 'Animation';
 
   return (
     <Paper
@@ -249,6 +229,8 @@ export function AnimationItem({ animation }: Props) {
           }}
         >
           <IconButton
+            aria-label={`${animation.order}. ${displayLabel}`}
+            aria-expanded={isExpanded}
             size="small"
             sx={{
               transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
@@ -277,8 +259,8 @@ export function AnimationItem({ animation }: Props) {
           >
             <Stack direction="column" spacing={1}>
               {/* Entrance Effect Selector */}
-              <Typography variant="caption">Entrance</Typography>
               <SelectorMainUi
+                label="Entrance"
                 value={animation.entranceEffect || EntranceEffect.NONE}
                 optionsAlt={entrances}
                 onSelect={handleEntranceChange}
@@ -289,8 +271,8 @@ export function AnimationItem({ animation }: Props) {
               />
 
               {/* Exit Effect Selector */}
-              <Typography variant="caption">Exit</Typography>
               <SelectorMainUi
+                label="Exit"
                 value={animation.exitEffect || ExitEffect.NONE}
                 optionsAlt={exits}
                 onSelect={handleExitChange}
@@ -301,8 +283,8 @@ export function AnimationItem({ animation }: Props) {
               />
 
               {/* Trigger Selector */}
-              <Typography variant="caption">Trigger</Typography>
               <SelectorMainUi
+                label="Trigger"
                 value={animation.trigger}
                 optionsAlt={triggers}
                 onSelect={handleTriggerChange}
@@ -318,8 +300,16 @@ export function AnimationItem({ animation }: Props) {
                   label="Duration (s)"
                   type="number"
                   size="small"
-                  value={animation.duration}
-                  onChange={handleDurationChange}
+                  value={invalidTime.duration ?? animation.duration}
+                  onChange={(event) =>
+                    changeTime('duration', event.target.value)
+                  }
+                  error={invalidTime.duration !== undefined}
+                  helperText={
+                    invalidTime.duration !== undefined
+                      ? 'Enter 0.1 to 10 seconds'
+                      : undefined
+                  }
                   onKeyDown={handleFieldKeyDown}
                   inputProps={{ min: 0.1, max: 10, step: 0.1 }}
                   sx={{ flex: 1 }}
@@ -328,8 +318,14 @@ export function AnimationItem({ animation }: Props) {
                   label="Delay (s)"
                   type="number"
                   size="small"
-                  value={animation.delay}
-                  onChange={handleDelayChange}
+                  value={invalidTime.delay ?? animation.delay}
+                  onChange={(event) => changeTime('delay', event.target.value)}
+                  error={invalidTime.delay !== undefined}
+                  helperText={
+                    invalidTime.delay !== undefined
+                      ? 'Enter 0 to 10 seconds'
+                      : undefined
+                  }
                   onKeyDown={handleFieldKeyDown}
                   inputProps={{ min: 0, max: 10, step: 0.1 }}
                   sx={{ flex: 1 }}

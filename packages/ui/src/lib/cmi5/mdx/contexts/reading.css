@@ -92,7 +92,7 @@
 .mdxeditor-root-contenteditable
   > div
   > [data-lexical-editor]
-  > h1:first-child
+  > h1:first-of-type
   + p:not(:has(img, video, audio, [data-lexical-decorator])) {
   color: var(--rc-lead-ink);
   font-size: var(--rc-lead-size);
@@ -232,7 +232,7 @@ main[data-reading-column] .mdxeditor-root-contenteditable {
     border-radius: var(--rc-learner-image-radius);
   }
 
-  & > div > [data-lexical-editor] > h1:first-child + p:has(img) {
+  & > div > [data-lexical-editor] > h1:first-of-type + p:has(img) {
     margin-top: var(--rc-prose-gap);
   }
 }
@@ -299,4 +299,19 @@ main[data-reading-column] .mdxeditor-root-contenteditable {
 .mdxeditor-root-contenteditable audio + div button[aria-expanded] {
   min-height: var(--rc-control-height);
   color: var(--rc-link);
+}
+
+.mdxeditor-root-contenteditable p > [data-lexical-decorator]:has(video) {
+  display: block;
+}
+
+.mdxeditor-root-contenteditable li[role='checkbox'] {
+  --accentSolid: var(--rc-action);
+  --accentBorder: var(--rc-action);
+  --baseBase: var(--rc-action-text);
+
+  &::before,
+  &::after {
+    margin-block-start: calc((1lh - var(--spacing-4)) / 2);
+  }
 }

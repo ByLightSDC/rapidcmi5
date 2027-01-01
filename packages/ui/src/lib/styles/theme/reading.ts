@@ -27,7 +27,7 @@ export const readingLayout = {
     },
     '& > h2': { fontSize: 'var(--rc-learner-heading)' },
     '& > h3': { fontSize: 'var(--rc-learner-subheading)' },
-    '& > h1:first-child + p:not(:has(img, video, audio))': {
+    '& > h1:first-of-type + p:not(:has(img, video, audio))': {
       color: 'var(--rc-lead-ink)',
       fontSize: 'var(--rc-lead-size)',
       lineHeight: 'var(--rc-lead-leading)',

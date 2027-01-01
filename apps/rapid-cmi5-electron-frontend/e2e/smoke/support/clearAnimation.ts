@@ -225,7 +225,7 @@ export async function press(control: Locator) {
 export async function clearAnimation(
   page: Page,
   order: number,
-  label = 'Clear Animation (unwrap content)',
+  label = 'Clear animation',
 ) {
   const row = await openAnimation(page, order);
   await press(row.getByLabel(label).getByRole('button'));
