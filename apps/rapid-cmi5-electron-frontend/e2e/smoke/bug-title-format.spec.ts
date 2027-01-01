@@ -132,7 +132,7 @@ test('formatting typed into empty titles is saved and reopened', async ({
   await button(page, 'Back to editor').click();
   await expect(titleFields(page)).toHaveCount(2);
   await save(page);
-  expect(await readProjectFile(page, slidePath)).toBe(slide('title', 'author'));
+  expect(await readProjectFile(page, slidePath)).toBe(source);
 
   await formatTitle(page, 0);
   await formatTitle(page, 1);

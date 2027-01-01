@@ -128,8 +128,6 @@ test('a hidden tip in another spelling survives edits elsewhere and two saves', 
   page,
 }) => {
   const saved = await saveAroundTip(page, otherTip);
-  // The author's quotes, escapes, fences and tags in a block they cannot see are rewritten on save.
-  test.fail(true, 'A block the editor cannot show is written in its spelling.');
   expect(saved).toBe(['Intro first', otherTip, 'Outro last'].join('\n\n'));
 });
 
@@ -165,11 +163,6 @@ test('a hidden tip in another spelling survives a cut and paste', async ({
   page,
 }) => {
   const saved = await saveAfterClipboard(page, otherTip);
-  // The author's spelling of a block they cannot see is rewritten when the block is pasted.
-  test.fail(
-    true,
-    'A pasted block the editor cannot show is written in its spelling.',
-  );
   expect(saved).toBe(['Intro first', otherTip, 'Outro'].join('\n\n'));
 });
 
@@ -197,11 +190,6 @@ test('a hidden tip in another spelling survives a delete and undo', async ({
   page,
 }) => {
   const saved = await saveAfterUndo(page, otherTip);
-  // The author's spelling of a block they cannot see is rewritten when an undo brings it back.
-  test.fail(
-    true,
-    'A restored block the editor cannot show is written in its spelling.',
-  );
   expect(saved).toBe(['Intro first', otherTip, 'Outro'].join('\n\n'));
 });
 

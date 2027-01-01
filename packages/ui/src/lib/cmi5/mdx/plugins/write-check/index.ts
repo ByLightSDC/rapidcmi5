@@ -1,6 +1,7 @@
 import { createEmptyHistoryState } from '@lexical/react/LexicalHistoryPlugin.js';
 import {
   addImportVisitor$,
+  addToMarkdownExtension$,
   createRootEditorSubscription$,
   historyState$ as slideHistory$,
   exportLexicalTreeToMdast,
@@ -34,6 +35,7 @@ import { withLineFeeds } from '../../util/lineFeeds';
 import { showHeader } from '../diff-source/savedHeader';
 import { sourceView$ } from '../diff-source/vars';
 import { historyState$ } from '../history/vars';
+import { keepContainers } from './keptContainers';
 import {
   createTextReplacement,
   ReplaceResult,
@@ -207,9 +209,12 @@ export const writeCheckPlugin = realmPlugin<{
 
     realm.pub(slideTitle$, params.slideTitle);
     realm.pub(addImportVisitor$, MdastImportCheckVisitor);
+    const containers = keepContainers(realm, () => slideMarkdownOptions(realm));
+    realm.pub(addToMarkdownExtension$, containers.extension);
 
     realm.sub(setMarkdown$, (text) => {
       loadText = text;
+      containers.read(text);
       // The editor skips a load of the text it last wrote. After a refused edit
       // it shows something else, so it has to load that text after all.
       if (
