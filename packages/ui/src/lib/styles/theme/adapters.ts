@@ -56,6 +56,7 @@ export function cssVariables(t: ProductTokens, mode: ProductMode) {
     '--rc-action-hover': c.hover,
     '--rc-action-pressed': c.pressed,
     '--rc-success': c.success,
+    '--rc-suggestion-width': '3px',
     '--rc-success-fill': c.successFill,
     '--rc-critical': c.critical,
     '--rc-warning': c.warning,

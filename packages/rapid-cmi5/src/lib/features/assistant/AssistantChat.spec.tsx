@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppNotificationsProvider } from '@rapid-cmi5/ui';
 import { AssistantChat, type AssistantChatProps } from './AssistantChat';
+import { LessonNotices } from './LessonNotices';
 import type { ChatEdit } from './chatTurns';
 import { bothAssistants, fakeAssistants } from './test/fakeAssistants';
 
@@ -523,4 +524,33 @@ it('waits for a topic and sends the chosen length with the lesson request', asyn
   expect(sent()).toHaveLength(1);
   expect(JSON.stringify(sent())).toContain('rain for gardeners');
   expect(JSON.stringify(sent())).toContain('About 20 minutes');
+});
+
+it('names the lesson beside a check and links to the kept slide after Apply', async () => {
+  const user = userEvent.setup();
+  const showApplied = jest.fn();
+  const lessonName = 'How DNS finds the server';
+  const { container } = render(
+    <LessonNotices
+      lessonName={lessonName}
+      reviews={{ 2: { verify: 'The resolver uses a local cache.' } }}
+      kept={[0, 2]}
+      omitted={[1]}
+      applied={{
+        auName: lessonName,
+        dirPath: 'dns',
+        slides: [
+          { slideTitle: 'First', filepath: 'dns/first.md' },
+          { slideTitle: 'Cache', filepath: 'dns/cache.md' },
+        ],
+      }}
+      show={jest.fn()}
+      showApplied={showApplied}
+    />,
+  );
+  expect(container).toHaveTextContent(
+    'Please check slide 2 of How DNS finds the server.',
+  );
+  await user.click(screen.getByRole('button', { name: 'slide 2' }));
+  expect(showApplied).toHaveBeenCalledWith('dns/cache.md');
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -10,6 +10,33 @@ import {
   outlineProblems,
   type LessonOutline,
 } from '@rapid-cmi5/cmi5-build-common';
+
+export function PlanRow({
+  index,
+  title,
+  goal,
+  detail,
+  onEdit,
+}: {
+  index: number;
+  title: string;
+  goal: string;
+  detail?: ReactNode;
+  onEdit: () => void;
+}) {
+  return (
+    <Box sx={chatLayout.planRow}>
+      <span>{index + 1}</span>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <ButtonBase onClick={onEdit}>
+          {title}
+          <span>{goal}</span>
+        </ButtonBase>
+        {detail && <Box>{detail}</Box>}
+      </Box>
+    </Box>
+  );
+}
 
 interface PlanProps {
   plan: LessonOutline;
@@ -101,22 +128,16 @@ export function LessonPlan({ plan, onEdit, onWrite }: PlanProps) {
             </Box>
           </Box>
         ) : (
-          <ButtonBase key={i} sx={chatLayout.row} onClick={() => edit(i)}>
-            <Box component="span" sx={chatLayout.hint}>
-              {i + 1}
-            </Box>
-            <Box component="span" sx={{ flex: 1 }}>
-              {slide.title || 'Slide title'}
-              <Box component="span" display="block" sx={chatLayout.hint}>
-                {slide.goal}
-              </Box>
-            </Box>
-            {slide.practice && (
-              <Box component="span" sx={chatLayout.hint}>
-                {slide.practice === 'quiz' ? 'Quiz' : 'Lab'}
-              </Box>
-            )}
-          </ButtonBase>
+          <PlanRow
+            key={i}
+            index={i}
+            title={slide.title || 'Slide title'}
+            goal={slide.goal}
+            detail={
+              slide.practice && (slide.practice === 'quiz' ? 'Quiz' : 'Lab')
+            }
+            onEdit={() => edit(i)}
+          />
         );
       })}
       <Box sx={chatLayout.choices}>

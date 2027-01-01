@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { SparkleIcon } from '../../shared/SparkleIcon';
 import { flushSync } from 'react-dom';
 import {
   Alert,
@@ -247,7 +248,8 @@ function ProjectActions({
       </Button>
       {onBuildCourse && (
         <Button
-          variant="text"
+          variant="outlined"
+          startIcon={<SparkleIcon size={layout.actionIcon} />}
           disabled={isOff || !canStart}
           onClick={onBuildCourse}
         >

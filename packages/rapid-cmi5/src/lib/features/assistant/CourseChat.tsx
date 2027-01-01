@@ -1,3 +1,5 @@
+import { PlanRow } from './LessonPlan';
+import { LessonLines } from './LessonLines';
 import { useState } from 'react';
 import { Box, Button, ButtonBase, TextField } from '@mui/material';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
@@ -96,27 +98,33 @@ function CoursePlan({
                 </Box>
               </Box>
             ) : (
-              <ButtonBase sx={chatLayout.row} onClick={() => edit(i)}>
-                <span>{i + 1}</span>
-                <Box component="span" sx={{ display: 'grid' }}>
-                  <strong>{outline.title}</strong>
-                  <span>{outline.goal}</span>
-                  <Box component="span" sx={chatLayout.hint}>
+              <PlanRow
+                index={i}
+                title={outline.title}
+                goal={outline.goal}
+                onEdit={() => edit(i)}
+                detail={
+                  <>
                     {outline.slides.length}{' '}
                     {outline.slides.length === 1 ? 'slide' : 'slides'}
                     {outline.slides.some((s) => s.practice === 'quiz')
                       ? ', quiz'
                       : ''}
-                  </Box>
-                </Box>
-              </ButtonBase>
-            )}
-            {labSlide && (
-              <ButtonBase sx={chatLayout.row} onClick={pick}>
-                Lab ·{' '}
-                {lab?.name ??
-                  (placeholder ? 'Leave a place for the lab' : 'Choose a lab')}
-              </ButtonBase>
+                    {labSlide && (
+                      <>
+                        ,{' '}
+                        <ButtonBase onClick={pick}>
+                          {lab
+                            ? 'lab “' + lab.name + '”'
+                            : placeholder
+                              ? 'Leave a place for the lab'
+                              : 'Choose a lab'}
+                        </ButtonBase>
+                      </>
+                    )}
+                  </>
+                }
+              />
             )}
             {search === i && (
               <>
@@ -157,6 +165,7 @@ function CoursePlan({
       })}
       <Button
         size="small"
+        sx={{ alignSelf: 'flex-start' }}
         startIcon={<Plus />}
         onClick={() => {
           setItems([
@@ -198,6 +207,7 @@ function CoursePlan({
       ) : (
         <Button
           size="small"
+          sx={{ alignSelf: 'flex-start' }}
           variant="contained"
           onClick={onWrite}
           disabled={
@@ -249,13 +259,19 @@ export function CourseChat({
       </>
     );
   if (stage === 'plan')
-    return !working && items.length ? (
-      <CoursePlan
-        run={run}
-        conversation={conversation}
-        onWrite={() => write(0, 'Write it')}
-        onSettings={onSettings}
-      />
+    return items.length ? (
+      <Box
+        component="fieldset"
+        disabled={working}
+        sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
+      >
+        <CoursePlan
+          run={run}
+          conversation={conversation}
+          onWrite={() => write(0, 'Write it')}
+          onSettings={onSettings}
+        />
+      </Box>
     ) : null;
   const next = items.findIndex((item) => !doneWriting(item));
   const remaining = items.flatMap((item, i) =>
@@ -311,25 +327,21 @@ export function CourseChat({
               </Button>
             </Box>
           );
-        if (!finished.length) return null;
-        const ready = doneWriting(item) && turn?.index !== i;
+        if (!item.draft) return null;
         const title = item.outline.title;
         const lab = item.outline.slides.findIndex((s) => s.practice === 'lab');
-        const notices = (
-          <LessonNotices
-            plan={item.applied ? undefined : item.outline}
-            reviews={item.reviews}
-            kept={keptSlides(item)}
-            omitted={item.omitted}
-            applied={item.applied}
-            show={(index) => onShow(index, i)}
-            showApplied={showApplied}
-          />
-        );
         if (item.applied)
           return (
             <Box key={i}>
-              {notices}
+              <LessonNotices
+                lessonName={items.length > 1 ? title : undefined}
+                reviews={item.reviews}
+                kept={keptSlides(item)}
+                omitted={item.omitted}
+                applied={item.applied}
+                show={(index) => onShow(index, i)}
+                showApplied={showApplied}
+              />
               <Box sx={chatLayout.suggestion} data-settled>
                 <span>{title}</span>
                 <span>Applied</span>
@@ -338,49 +350,40 @@ export function CourseChat({
           );
         return (
           <Box key={i}>
-            {notices}
-            <Box sx={chatLayout.suggestion}>
-              <span>
-                {title}
-                {!ready
-                  ? ', ' +
-                    finished.length +
-                    (finished.length === 1 ? ' slide' : ' slides')
-                  : ''}
-              </span>
-              {ready && (
-                <Button
-                  size="small"
-                  disabled={busy}
-                  onClick={() => {
-                    item.session?.close();
-                    patch(i, { declined: true, session: undefined });
-                    if (run.changing?.lesson === i) run.change(undefined);
-                    if (run.selected?.lesson === i) run.select(undefined);
-                  }}
-                >
-                  Decline
-                </Button>
-              )}
-              <Button size="small" onClick={() => onShow(finished[0], i)}>
-                Show
-              </Button>
-            </Box>
-            {ready && (
-              <Button
-                size="small"
-                disabled={busy || !keptSlides(item).length}
-                onClick={() => run.apply([i])}
-              >
-                Apply lesson
-              </Button>
-            )}
+            <LessonLines
+              lessonName={items.length > 1 ? title : undefined}
+              draft={item.draft}
+              reviews={item.reviews}
+              finished={finished}
+              kept={keptSlides(item)}
+              omitted={item.omitted}
+              writing={turn?.index === i}
+              busy={busy}
+              canAsk={!working && !busy}
+              show={(index) => onShow(index, i)}
+              retry={(index, drop) =>
+                write(
+                  i,
+                  drop ? 'Leave the question out' : 'Try again',
+                  index,
+                  drop
+                    ? 'Leave the faulty question out and keep the other questions.'
+                    : undefined,
+                )
+              }
+              decline={() => {
+                item.session?.close();
+                patch(i, { declined: true, session: undefined });
+                if (run.changing?.lesson === i) run.change(undefined);
+                if (run.selected?.lesson === i) run.select(undefined);
+              }}
+            />
             {stage === 'ready' &&
               lab >= 0 &&
               !item.omitted.includes(lab) &&
               !item.brief && (
                 <Box sx={chatLayout.answer}>
-                  What do learners do in “
+                  In {title}, what do learners do in “
                   {item.lab?.name ?? item.outline.slides[lab].title}”?
                   <Button
                     size="small"
@@ -396,7 +399,7 @@ export function CourseChat({
           </Box>
         );
       })}
-      {run.undoable.map(({ lessons }) => (
+      {run.undoable.map((lessons) => (
         <Button
           key={lessons[0].dirPath}
           size="small"
@@ -429,6 +432,7 @@ export function CourseChat({
       {!working && remaining.length > 1 && (
         <Button
           disabled={busy}
+          sx={{ alignSelf: 'flex-start' }}
           variant="contained"
           size="small"
           onClick={() => run.apply(remaining)}

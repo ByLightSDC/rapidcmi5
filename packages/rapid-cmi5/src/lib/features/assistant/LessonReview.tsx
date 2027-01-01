@@ -223,23 +223,22 @@ export function LessonBar({
             Change
           </Button>
         )}
-        {(!course || finished.length === lesson.plan?.slides.length) &&
-          (!working || canApplyWhileWriting) && (
-            <Button
-              variant="contained"
-              size="small"
-              disabled={lesson.busy || !lesson.kept.length}
-              onClick={lesson.apply}
-            >
-              {lesson.kept.length !== lesson.plan?.slides.length
-                ? 'Apply ' +
-                  lesson.kept.length +
-                  (lesson.kept.length === 1 ? ' slide' : ' slides')
-                : course
-                  ? 'Apply lesson'
-                  : 'Apply all'}
-            </Button>
-          )}
+        {(!working || canApplyWhileWriting) && (
+          <Button
+            variant="contained"
+            size="small"
+            disabled={lesson.busy || !lesson.kept.length}
+            onClick={lesson.apply}
+          >
+            {lesson.kept.length !== lesson.plan?.slides.length
+              ? 'Apply ' +
+                lesson.kept.length +
+                (lesson.kept.length === 1 ? ' slide' : ' slides')
+              : course
+                ? 'Apply lesson'
+                : 'Apply all'}
+          </Button>
+        )}
       </Box>
     </Box>
   );

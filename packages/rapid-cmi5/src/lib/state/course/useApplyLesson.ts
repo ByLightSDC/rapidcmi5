@@ -250,7 +250,9 @@ export function useApplyLesson() {
   return {
     applied,
     clearApplied,
-    undoable: groups.filter((group) => unchanged(group, blocks)),
+    undoable: groups
+      .filter((group) => unchanged(group, blocks))
+      .map((group) => group.lessons),
     apply,
     applyMany,
     undo,

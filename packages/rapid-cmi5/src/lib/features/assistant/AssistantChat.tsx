@@ -1,3 +1,4 @@
+import { LessonLines } from './LessonLines';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -379,13 +380,12 @@ export function AssistantChat({
             onSettings={() => onLabSettings?.()}
           />
         )}
-        {lesson && !run?.stage && (lesson.draft || lesson.applied) && (
+        {lesson?.applied && !run?.stage && !lesson.draft && (
           <LessonNotices
-            plan={lesson.draft ? lesson.plan : undefined}
-            reviews={lesson.draft ? lesson.reviews : lesson.previous?.reviews}
-            kept={lesson.draft ? lesson.kept : (lesson.previous?.kept ?? [])}
+            reviews={lesson.previous?.reviews}
+            kept={lesson.previous?.kept ?? []}
             omitted={lesson.omitted}
-            applied={lesson.draft ? undefined : lesson.applied}
+            applied={lesson.applied}
             show={(index) => onShowLesson?.(index)}
             showApplied={onShowApplied}
           />
@@ -434,69 +434,26 @@ export function AssistantChat({
                 >
                   Continue
                 </Button>
-                {!count && (
-                  <Button size="small" onClick={lesson.decline}>
-                    Decline
-                  </Button>
-                )}
               </Box>
             )}
-            {!isWorking &&
-              lesson.draft.slides.map(({ problems }, i) =>
-                problems.length ? (
-                  <Box key={i} sx={chatLayout.notice}>
-                    <span>
-                      Slide {i + 1}, {plan.slides[i].title}.{' '}
-                      {problems.join(' ')}
-                      {(lesson.reviews[i]?.failures ?? 0) >= 3 &&
-                        ' I tried to fix it twice.'}
-                    </span>
-                    <Button
-                      size="small"
-                      disabled={!canAsk}
-                      onClick={() => continueLesson(i)}
-                    >
-                      Try again
-                    </Button>
-                    {plan.slides[i].practice === 'quiz' && (
-                      <Button
-                        size="small"
-                        disabled={!canAsk}
-                        onClick={() => continueLesson(i, true)}
-                      >
-                        Leave the question out
-                      </Button>
-                    )}
-                  </Box>
-                ) : null,
-              )}
             {isWorking && (
               <Box sx={chatLayout.hint}>
                 You can read finished slides while I write.
               </Box>
             )}
-            {count > 0 && (
-              <Box sx={chatLayout.suggestion}>
-                <span>
-                  {plan.title}
-                  {isWorking
-                    ? ', ' + count + (count === 1 ? ' slide' : ' slides')
-                    : ''}
-                </span>
-                {!isWorking && (
-                  <Button
-                    size="small"
-                    disabled={lesson.busy}
-                    onClick={lesson.decline}
-                  >
-                    Decline
-                  </Button>
-                )}
-                <Button size="small" onClick={() => onShowLesson?.()}>
-                  Show
-                </Button>
-              </Box>
-            )}
+            <LessonLines
+              draft={lesson.draft}
+              reviews={lesson.reviews}
+              finished={lesson.finished}
+              kept={lesson.kept}
+              omitted={lesson.omitted}
+              writing={isWorking}
+              busy={lesson.busy}
+              canAsk={!!canAsk}
+              retry={continueLesson}
+              decline={lesson.decline}
+              show={(i) => onShowLesson?.(i)}
+            />
           </>
         )}
         {labSearch !== undefined && lesson && (
