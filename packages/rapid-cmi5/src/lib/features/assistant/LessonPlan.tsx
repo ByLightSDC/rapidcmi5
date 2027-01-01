@@ -4,7 +4,13 @@ import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
 import TextField from '@mui/material/TextField';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { chatLayout, ToolButton, ToolbarButton } from '@rapid-cmi5/ui';
+import { isEqual } from 'lodash';
+import {
+  chatLayout,
+  ModalDialog,
+  ToolButton,
+  ToolbarButton,
+} from '@rapid-cmi5/ui';
 import {
   LessonOutlineSchema,
   outlineProblems,
@@ -38,14 +44,73 @@ export function PlanRow({
   );
 }
 
+export function PlanActions({
+  changed,
+  onDiscard,
+  onWrite,
+  disabled,
+}: {
+  changed: boolean;
+  onDiscard: () => void;
+  onWrite?: () => void;
+  disabled: boolean;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Box sx={chatLayout.choices}>
+      {onWrite && (
+        <Button
+          variant="contained"
+          size="small"
+          disabled={disabled}
+          onClick={onWrite}
+        >
+          Write it
+        </Button>
+      )}
+      <Button
+        size="small"
+        variant="text"
+        onClick={() => (changed ? setConfirm(true) : onDiscard())}
+      >
+        Discard plan
+      </Button>
+      {confirm && (
+        <ModalDialog
+          title="Discard this plan and your changes?"
+          buttons={['Cancel', 'Discard']}
+          dialogProps={{ open: true }}
+          maxWidth="xs"
+          handleAction={(index) => {
+            setConfirm(false);
+            if (index === 1) onDiscard();
+          }}
+        />
+      )}
+    </Box>
+  );
+}
+
 interface PlanProps {
+  visible: boolean;
+  labName?: string;
+  onDiscard: () => void;
   plan: LessonOutline;
   onEdit: (plan: LessonOutline) => void;
   onWrite: () => void;
 }
 
-export function LessonPlan({ plan, onEdit, onWrite }: PlanProps) {
+export function LessonPlan({
+  plan,
+  labName,
+  visible,
+  onEdit,
+  onWrite,
+  onDiscard,
+}: PlanProps) {
   const [editing, edit] = useState<number>();
+  const [original] = useState({ plan, labName });
+  if (!visible) return null;
   const { slides } = plan;
   const problems = outlineProblems(plan);
   const setSlides = (next: typeof slides) => onEdit({ ...plan, slides: next });
@@ -155,18 +220,14 @@ export function LessonPlan({ plan, onEdit, onWrite }: PlanProps) {
       <Box component="p" sx={chatLayout.hint}>
         {problems[0] || 'Nothing changes until you apply the lesson.'}
       </Box>
-      <Box>
-        <Button
-          variant="contained"
-          size="small"
-          disabled={
-            !!problems.length || !LessonOutlineSchema.safeParse(plan).success
-          }
-          onClick={onWrite}
-        >
-          Write it
-        </Button>
-      </Box>
+      <PlanActions
+        changed={!isEqual(original, { plan, labName })}
+        onWrite={onWrite}
+        onDiscard={onDiscard}
+        disabled={
+          !!problems.length || !LessonOutlineSchema.safeParse(plan).success
+        }
+      />
     </Box>
   );
 }

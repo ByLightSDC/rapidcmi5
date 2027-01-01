@@ -176,6 +176,7 @@ export function AssistantChat({
     tryAgain,
     askOther,
     restart,
+    discardPlan,
     labIndex,
     addSteps,
     step,
@@ -378,6 +379,7 @@ export function AssistantChat({
           <CourseChat
             run={run}
             conversation={conversation}
+            onDiscard={discardPlan}
             busy={!!lesson?.busy}
             working={isWorking}
             showApplied={onShowApplied}
@@ -522,8 +524,15 @@ export function AssistantChat({
               Lab · {labName ?? 'Choose a lab'}
             </ButtonBase>
           )}
-        {lesson && plan && !lesson.draft && canAsk && !step && (
-          <LessonPlan plan={plan} onEdit={lesson.setPlan} onWrite={write} />
+        {lesson && plan && !lesson.draft && (
+          <LessonPlan
+            visible={!!canAsk && !step}
+            labName={labName}
+            onDiscard={discardPlan}
+            plan={plan}
+            onEdit={lesson.setPlan}
+            onWrite={write}
+          />
         )}
       </Box>
       <Box role="status" sx={visuallyHidden}>

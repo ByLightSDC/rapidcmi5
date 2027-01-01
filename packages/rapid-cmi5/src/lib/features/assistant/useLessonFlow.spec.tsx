@@ -1,4 +1,4 @@
-import { act, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { AppNotificationsProvider, defaultCourseData } from '@rapid-cmi5/ui';
 import { CourseChat } from './CourseChat';
 import { AssistantChat } from './AssistantChat';
@@ -462,6 +462,7 @@ it.each(['stopped', 'declined', 'applied in part', 'left out'])(
       <CourseChat
         run={run()}
         conversation={result.current.flow.conversation}
+        onDiscard={result.current.flow.discardPlan}
         working={false}
         busy={false}
         onShow={jest.fn()}
@@ -548,6 +549,59 @@ it('does not take a slide edit for the lab steps of a single lesson', async () =
   await act(async () => result.current.flow.start('Use a shorter title'));
   expect(result.current.lesson.brief).toBeUndefined();
 });
+
+it.each(['lesson', 'course'])(
+  'discards an unwritten %s and asks only after edits',
+  async (kind) => {
+    const { result } = setup();
+    const propose = () =>
+      act(() => {
+        const { lesson } = result.current;
+        if (kind === 'lesson') lesson.setPlan(outline);
+        else {
+          lesson.course.setItems([{ outline, omitted: [], reviews: {} }]);
+          lesson.course.setStage('plan');
+          lesson.course.accept(true);
+        }
+      });
+    propose();
+    const { api } = fakeAssistants();
+    const page = () => (
+      <AppNotificationsProvider>
+        <AssistantChat
+          api={api}
+          isOpen
+          lesson={result.current.lesson}
+          edit={null}
+          onShowEdit={jest.fn()}
+        />
+      </AppNotificationsProvider>
+    );
+    const view = render(page());
+    const click = (name: string) =>
+      fireEvent.click(view.getByRole('button', { name }));
+    await view.findByRole('button', { name: 'Write it' });
+    click('New chat');
+    click('Discard plan');
+    view.rerender(page());
+    expect(view.getByText('Write a lesson')).toBeTruthy();
+    expect(view.queryByRole('dialog')).toBeNull();
+
+    propose();
+    view.rerender(page());
+    click(kind === 'lesson' ? 'Add slide' : 'Add lesson');
+    view.rerender(page());
+    click('Discard plan');
+    click('Cancel');
+    expect(
+      view.getByLabelText(kind === 'lesson' ? 'Slide title' : 'Lesson title'),
+    ).toBeTruthy();
+    click('Discard plan');
+    click('Discard');
+    view.rerender(page());
+    expect(view.getByText('Build a course')).toBeTruthy();
+  },
+);
 
 it('asks for a course topic without offering slide edits in a new project', async () => {
   const { result } = setup();
