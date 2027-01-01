@@ -18,6 +18,7 @@ import { FileDrawer } from '../design-tools/rapidcmi5_mdx/drawers/FileDrawer';
 import { GitDrawer } from '../design-tools/rapidcmi5_mdx/drawers/GitDrawer';
 import { LessonDrawer } from '../design-tools/rapidcmi5_mdx/drawers/LessonDrawer';
 import { ErrorBoundary } from '../design-tools/rapidcmi5_mdx/editors/ErrorBoundary';
+import { SlideCoveredContext } from '../design-tools/rapidcmi5_mdx/editors/CourseReadLock';
 import RC5FileEditor from '../design-tools/rapidcmi5_mdx/editors/RC5FileEditor';
 import RC5GitEditor from '../design-tools/rapidcmi5_mdx/editors/RC5GitEditor';
 import RC5VisualEditor from '../design-tools/rapidcmi5_mdx/editors/RC5VisualEditor';
@@ -62,6 +63,7 @@ import type {
 import { useFileStep, useLeaveStep } from './leaveStep';
 import { describeProject } from './projectLocationText';
 import { gitIndicator } from './Rail';
+import { useChat } from './useChat';
 import { useCourseMenu } from './useCourseMenu';
 import { WorkspaceFrame } from './WorkspaceFrame';
 import { hasDeveloperTools, type PanelTool } from './workspaceTools';
@@ -210,6 +212,13 @@ export function ProjectWorkspace({
     return leave(viewOf[tool]);
   };
 
+  const { frame, suggestedSlide } = useChat({
+    host,
+    isSlideShown:
+      activeTool === 'outline' && lessonSlides.length > 0 && !hiddenMessage,
+    showSlides: () => showTool('outline'),
+  });
+
   const panels: Record<PanelTool, JSX.Element | null> = {
     outline: <LessonDrawer key={outline.key} expansion={outline.expansion} />,
     files: <FileDrawer />,
@@ -344,10 +353,14 @@ export function ProjectWorkspace({
               setPanelOpen(false);
             }}
             panel={panels[activeTool]}
+            {...frame}
           >
             {(activeTool === 'outline' || waitingField) && (
               <Box sx={{ display: waitingField ? 'none' : 'contents' }}>
-                {editors.outline}
+                <SlideCoveredContext.Provider value={!!suggestedSlide}>
+                  {editors.outline}
+                </SlideCoveredContext.Provider>
+                {suggestedSlide}
               </Box>
             )}
             {activeTool !== 'outline' && editors[activeTool]}

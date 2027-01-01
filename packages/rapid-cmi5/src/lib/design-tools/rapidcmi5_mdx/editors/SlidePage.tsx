@@ -24,7 +24,6 @@ import {
   ContentsButton,
   courseReading,
   learnerLayout,
-  useCoursePresentation,
   dialogLayout,
   ToolButton,
   readingLayout,
@@ -139,20 +138,65 @@ export const sourceFooterPlugin = realmPlugin({
   },
 });
 
+/** The paper of the open slide, which says above the text where the slide is. */
+export function SlideBody({
+  isEditing = false,
+  children,
+}: {
+  isEditing?: boolean;
+  children: ReactNode;
+}) {
+  const course = useSelector(courseDataCache);
+  const { mode } = useTheme().palette;
+  const { reading, paper } = courseReading(
+    mode,
+    course?.courseTheme?.[mode]?.palette,
+  );
+  const block = useSelector(currentBlock);
+  const lesson = useSelector(currentAu);
+  const slide = useSelector(currentSlideNum);
+  const name = course?.blocks?.[block]?.aus?.[lesson]?.auName;
+  const wideCourse = resolveLessonThemeCSS(course?.courseTheme)?.maxWidth;
+  return (
+    <Box
+      className="slide-body"
+      data-editing={isEditing || undefined}
+      data-course-width={wideCourse || undefined}
+      sx={{
+        ...reading,
+        backgroundColor: paper,
+        '--rc-learner-heading-inset': 'var(--rc-row)',
+        [learnerLayout.narrow.query]: {
+          '--rc-learner-title': learnerLayout.narrow.title + 'px',
+          '--rc-prose-gutter': learnerLayout.narrow.columnInset / 2 + 'px',
+        },
+        [learnerLayout.phone.query]: {
+          '--rc-learner-title': learnerLayout.phone.title + 'px',
+          '--rc-learner-heading': learnerLayout.phone.heading,
+          '--rc-prose-gutter': learnerLayout.phone.columnInset / 2 + 'px',
+        },
+      }}
+    >
+      <div className="slide-caption">
+        <span>Slide {slide + 1}</span>
+        {name && (
+          <>
+            <i aria-hidden="true" />
+            {name}
+          </>
+        )}
+      </div>
+      {children}
+    </Box>
+  );
+}
+
 /** The slide context and navigation sit outside the editable Markdown. */
 export function SlidePage({
   entries,
   editor,
   children,
 }: Sections & { children: ReactNode }) {
-  const course = useSelector(courseDataCache);
-  const { rc5Theme } = useCoursePresentation();
-  const { mode } = useTheme().palette;
-  const { reading, paper } = courseReading(mode, rc5Theme[mode]?.palette);
-  const block = useSelector(currentBlock);
-  const lesson = useSelector(currentAu);
-  const slide = useSelector(currentSlideNum);
-  const name = course?.blocks?.[block]?.aus?.[lesson]?.auName;
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const panels = useWorkspacePanels();
   const hidden = usePageHidden();
@@ -164,7 +208,6 @@ export function SlidePage({
   useLayoutEffect(() => {
     setNarrow?.(narrow);
   }, [narrow, setNarrow]);
-  const wideCourse = resolveLessonThemeCSS(course?.courseTheme)?.maxWidth;
   const first = entries[0];
   const hasTitle =
     first?.[2] === 'h1' &&
@@ -173,34 +216,7 @@ export function SlidePage({
 
   return (
     <div className="slide-page" ref={ref}>
-      <Box
-        className="slide-body"
-        data-editing={!readOnly ? true : undefined}
-        data-course-width={wideCourse || undefined}
-        sx={{
-          ...reading,
-          backgroundColor: paper,
-          '--rc-learner-heading-inset': 'var(--rc-row)',
-          [learnerLayout.narrow.query]: {
-            '--rc-learner-title': learnerLayout.narrow.title + 'px',
-            '--rc-prose-gutter': learnerLayout.narrow.columnInset / 2 + 'px',
-          },
-          [learnerLayout.phone.query]: {
-            '--rc-learner-title': learnerLayout.phone.title + 'px',
-            '--rc-learner-heading': learnerLayout.phone.heading,
-            '--rc-prose-gutter': learnerLayout.phone.columnInset / 2 + 'px',
-          },
-        }}
-      >
-        <div className="slide-caption">
-          <span>Slide {slide + 1}</span>
-          {name && (
-            <>
-              <i aria-hidden="true" />
-              {name}
-            </>
-          )}
-        </div>
+      <SlideBody isEditing={!readOnly}>
         {children}
         {!hidden && !readOnly && (
           <div className="slide-end">
@@ -229,7 +245,7 @@ export function SlidePage({
           </div>
         )}
         {!hidden && <SlideNavigation />}
-      </Box>
+      </SlideBody>
       {!hidden &&
         panels?.contents.open &&
         panels.contents.narrow === narrow &&

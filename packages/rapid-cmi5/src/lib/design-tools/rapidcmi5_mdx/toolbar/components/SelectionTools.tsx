@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Paper, Popper, Stack, useTheme } from '@mui/material';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
@@ -8,6 +8,7 @@ import {
   getNearestEditorFromDOMNode,
 } from 'lexical';
 import { useEditorPreferences } from '../../../../app/useEditorPreferences';
+import { SlideCoveredContext } from '../../editors/CourseReadLock';
 import { BoldItalicUnderlineToggles } from './BoldItalicUnderlineToggles';
 import { HighlightSplitButton } from './HighlightSplitButton';
 import { InsertLink } from './InsertLink';
@@ -35,6 +36,7 @@ type Target = { range: Range; pane: Element };
 export function SelectionTools() {
   const [editor] = useLexicalComposerContext();
   const { formattingOnSelection } = useEditorPreferences();
+  const isCovered = useContext(SlideCoveredContext);
   const [target, setTarget] = useState<Target | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const theme = useTheme();
@@ -121,7 +123,7 @@ export function SelectionTools() {
     };
   }, [editor, formattingOnSelection]);
 
-  if (!formattingOnSelection || !target) return null;
+  if (!formattingOnSelection || isCovered || !target) return null;
   const { pane, range } = target;
   // Formatting can replace the text node that held the start of the selection.
   const selectionRect = () => {

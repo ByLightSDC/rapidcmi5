@@ -42,7 +42,7 @@ export function RapidCmi5Wrapper() {
     closeAiPanel,
     toggleTerminalPanel,
     setTerminalOpen,
-    waitingEdit,
+    suggestedEdit,
     setSuggestedEdit,
   } = useAppUi();
   const { preference, choose } = useAppearance();
@@ -73,10 +73,19 @@ export function RapidCmi5Wrapper() {
   );
 
   const [project, setProject] = useState<OpenProject | null>(null);
-  // Recent projects has no workspace frame to hide a running terminal.
+  // Recent projects has no workspace frame to hide the panels of Developer tools.
   useEffect(() => {
-    if (!project && !developerTools && terminalOpen) setTerminalOpen(false);
-  }, [project, developerTools, terminalOpen, setTerminalOpen]);
+    if (project || developerTools) return;
+    if (terminalOpen) setTerminalOpen(false);
+    if (aiOpen) closeAiPanel();
+  }, [
+    project,
+    developerTools,
+    terminalOpen,
+    setTerminalOpen,
+    aiOpen,
+    closeAiPanel,
+  ]);
 
   const [editorActions, setEditorActions] = useState<EditorActions | null>(
     null,
@@ -154,6 +163,8 @@ export function RapidCmi5Wrapper() {
         onProjectChange={setProject}
         onEditorActionsChange={setEditorActions}
         onSuggestedEditChange={isElectron ? setSuggestedEdit : undefined}
+        suggestedEdit={suggestedEdit}
+        assistant={isElectron ? window.assistantApi : undefined}
         terminal={{
           available: isElectron,
           open: terminalOpen,
@@ -165,7 +176,6 @@ export function RapidCmi5Wrapper() {
           enabled: true,
           open: aiOpen,
           thinking: aiThinking,
-          hasSuggestedEdit: waitingEdit !== null,
           toggle: toggleAiPanel,
           hide: closeAiPanel,
         }}

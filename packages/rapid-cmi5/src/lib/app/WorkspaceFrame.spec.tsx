@@ -103,8 +103,8 @@ describe('which tools the rail and the course menu show', () => {
         'Course outline',
         'Project Files',
         'Changes',
-        'AI Tools',
         'Source Control',
+        'AI Tools',
         'Terminal',
       ],
     ],
@@ -115,15 +115,15 @@ describe('which tools the rail and the course menu show', () => {
         'Course outline',
         'Project Files',
         'Changes',
-        'AI Tools',
         'Source Control',
+        'AI Tools',
         'Terminal',
       ],
     ],
     [
-      'desktop without Developer tools, where AI Tools stays',
-      { desktop: true, developerTools: false },
-      ['Course outline', 'Project Files', 'Changes', 'AI Tools'],
+      'desktop without Developer tools, where the chat stays',
+      { desktop: true, developerTools: false, hasChat: true },
+      ['Course outline', 'Project Files', 'Changes', 'AI chat'],
     ],
     [
       'desktop with AI Tools switched off',
@@ -270,16 +270,20 @@ describe('the rail', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('names a suggested edit that waits, also while the assistant works', () => {
-    render(
-      <Subject
-        options={{ desktop: true, aiThinking: true, aiHasEdit: true }}
-      />,
-    );
-    expect(
-      screen.getByRole('button', { name: 'AI Tools, 1 suggested edit' }),
-    ).toHaveTextContent('1');
-  });
+  it.each([
+    ['waiting', 'AI Tools, 1 suggested edit'],
+    ['elsewhere', 'AI Tools, 1 suggested edit'],
+    ['stale', 'AI Tools, working'],
+    ['applied', 'AI Tools, working'],
+  ] as const)(
+    'tells about a suggested edit that is %s while the assistant works',
+    (editState, name) => {
+      render(
+        <Subject options={{ desktop: true, aiThinking: true, editState }} />,
+      );
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    },
+  );
 
   it('keeps focus on AI Tools and the terminal, and lets both be open', async () => {
     render(<Subject />);
@@ -492,20 +496,18 @@ describe('switching Developer tools off', () => {
     ).toHaveFocus();
   });
 
-  it('hides an open terminal, and leaves the other tools alone', async () => {
+  it('hides the open panels of the developer tools', async () => {
     const { rerender } = render(<Subject />);
     await userEvent.click(screen.getByRole('button', { name: 'AI Tools' }));
     await userEvent.click(screen.getByRole('button', { name: 'Terminal' }));
     rerender(<Subject options={{ desktop: true, developerTools: false }} />);
-    expect(screen.getByRole('button', { name: 'AI Tools' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
     rerender(<Subject />);
-    expect(screen.getByRole('button', { name: 'Terminal' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    for (const name of ['AI Tools', 'Terminal']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    }
   });
 });
 

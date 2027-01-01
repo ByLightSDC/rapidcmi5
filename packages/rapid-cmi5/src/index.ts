@@ -1,7 +1,7 @@
 // Loads the theme types for every project that compiles the editor from source.
 import type {} from './theme';
 
-export { editingAreaMinWidth } from './lib/app/shellLayout';
+export { KeptPanel } from './lib/app/KeptPanel';
 export {
   useEditorPreferences,
   saveEditorPreferences,

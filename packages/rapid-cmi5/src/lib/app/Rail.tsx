@@ -39,9 +39,8 @@ interface RailProps {
   onSettings: () => void;
   onShortcuts: () => void;
   git: GitIndicator;
-  aiThinking: boolean;
-  /** A suggested edit waits for the author. */
-  aiHasEdit?: boolean;
+  /** What the tools of the assistant do while their panels are hidden. */
+  assistant?: Partial<Record<WorkspaceToolId, 'working' | 'suggests'>>;
   /** The project is still opening, so no tool can be chosen. */
   disabled?: boolean;
   /** The control whose action is running. */
@@ -92,8 +91,7 @@ export function Rail({
   onSettings,
   onShortcuts,
   git,
-  aiThinking,
-  aiHasEdit = false,
+  assistant = {},
   disabled = false,
   pending,
   registerControl,
@@ -137,10 +135,10 @@ export function Rail({
 
   const details = (tool: WorkspaceTool) => {
     if (tool.id === 'source-control') return sourceControl(git);
-    if (tool.id === 'ai' && aiHasEdit) {
+    if (assistant[tool.id] === 'suggests') {
       return { label: `${tool.label}, 1 suggested edit`, badge: 1 };
     }
-    if (tool.id === 'ai' && aiThinking) {
+    if (assistant[tool.id] === 'working') {
       return { label: `${tool.label}, working`, badge: '…' };
     }
     return { label: tool.label };

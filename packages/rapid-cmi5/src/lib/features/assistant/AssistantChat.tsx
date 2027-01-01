@@ -1,0 +1,329 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
+import GlobalStyles from '@mui/material/GlobalStyles';
+import Typography from '@mui/material/Typography';
+import { visuallyHidden } from '@mui/utils';
+import type {
+  AssistantApi,
+  AssistantId,
+  AssistantInfo,
+} from '@rapid-cmi5/cmi5-build-common';
+import { chatLayout, ToolButton } from '@rapid-cmi5/ui';
+import { Plus, X } from 'lucide-react';
+import { ChatTurn, problemText } from './ChatTurn';
+import type { ChatEdit, ChatTurn as Turn } from './chatTurns';
+import { MessageBox } from './MessageBox';
+import { useAssistantChat } from './useAssistantChat';
+import { useInstalledAssistants } from './useInstalledAssistants';
+import { useSlideSelection } from './useSlideSelection';
+
+const limits: Record<AssistantId, string> = {
+  codex:
+    'The assistant suggests edits here. Commands that you always allow in Codex can still change files.',
+  claude:
+    'The assistant suggests edits here. What you ask and the slides it reads go to Claude.',
+};
+const packages: Record<AssistantId, string> = {
+  claude: '@anthropic-ai/claude-code',
+  codex: '@openai/codex',
+};
+
+const slideStarters = [
+  'Make this slide easier to read',
+  'Write three quiz questions about it',
+  'Check this lesson for mistakes',
+];
+const courseStarters = [
+  'What is missing in this course?',
+  'Check the course for mistakes',
+];
+const askAgainText = 'The slide has changed. Suggest it again.';
+
+/** How far from the end the author can be and still follow it, in pixels. */
+const endReach = 24;
+
+function NothingInstalled({ onLook }: { onLook: () => void }) {
+  const id = useId();
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  return (
+    <Box sx={chatLayout.missing}>
+      <Typography component="h3" variant="h3" sx={chatLayout.heading}>
+        No assistant found
+      </Typography>
+      <Box component="p" sx={chatLayout.hint}>
+        The chat works with Claude or Codex when one of them is installed on
+        this computer.
+      </Box>
+      <Box sx={chatLayout.choices}>
+        <Button size="small" variant="contained" onClick={onLook}>
+          Check again
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          aria-expanded={isHelpOpen}
+          aria-controls={id}
+          onClick={() => setIsHelpOpen(!isHelpOpen)}
+        >
+          How to install
+        </Button>
+      </Box>
+      <Box
+        id={id}
+        hidden={!isHelpOpen}
+        sx={{ ...chatLayout.answer, ...chatLayout.help }}
+      >
+        <p>
+          Run one of these commands in a terminal and sign in there. Then choose
+          Check again.
+        </p>
+        {Object.values(packages).map((name) => (
+          <pre key={name}>
+            <code>
+              npm install -g <span>{name}</span>
+            </code>
+          </pre>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+export interface AssistantChatProps {
+  api: AssistantApi;
+  /** A hidden chat keeps its conversation. */
+  isOpen: boolean;
+  /** The slide that is open. Two slides can have the same title, but not the same key. */
+  slide?: { mark: number; key: string };
+  /** The edit that waits on a slide or was applied there. */
+  edit: ChatEdit | null;
+  /** Brings the author to the suggested edit. */
+  onShowEdit: () => void;
+  onWorkingChange?: (isWorking: boolean) => void;
+  /** Hides the chat. It is given only while no other way to do that is in sight. */
+  onHide?: () => void;
+}
+
+/**
+ * The chat with an assistant that suggests edits. It knows the assistants only
+ * through the given connection, so any host that has one can show it.
+ */
+export function AssistantChat({
+  api,
+  isOpen,
+  slide,
+  edit,
+  onShowEdit,
+  onWorkingChange,
+  onHide,
+}: AssistantChatProps) {
+  const titleId = useId();
+  const { installed, assistant, look, choose } = useInstalledAssistants(
+    api,
+    isOpen,
+  );
+  const { turns, ask, stop, clear } = useAssistantChat(api, edit);
+  const { hasSelection, take, giveBack } = useSlideSelection(
+    isOpen,
+    slide?.mark,
+  );
+  const [draft, setDraft] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const isAtEnd = useRef(true);
+
+  const last = turns[turns.length - 1];
+  const isWorking = last?.state === 'working';
+  const isMissing = installed?.length === 0 && !last;
+
+  useEffect(() => {
+    if (isOpen) box.current?.focus();
+  }, [isOpen, isMissing]);
+  useEffect(() => onWorkingChange?.(isWorking), [isWorking, onWorkingChange]);
+
+  // The conversation follows its end, unless the author reads further up.
+  useLayoutEffect(() => {
+    const element = log.current;
+    if (element && isAtEnd.current) element.scrollTop = element.scrollHeight;
+  }, [turns, draft, isOpen, installed]);
+
+  // An answer is read aloud once, when it is complete.
+  const [announcement, setAnnouncement] = useState('');
+  const announced = useRef<string>();
+  useEffect(() => {
+    if (!last) return setAnnouncement('');
+    const news = [last.id, last.state, last.problem?.message].join();
+    if (news === announced.current) return;
+    announced.current = news;
+    const answers = log.current?.querySelectorAll('[data-answer]');
+    const parts = isWorking
+      ? []
+      : [
+          last.text && answers?.[answers.length - 1]?.textContent,
+          last.suggestion && 'It suggests a change of the slide.',
+          last.state === 'stopped' && 'Stopped.',
+          last.problem && problemText(last.problem),
+        ];
+    setAnnouncement(parts.filter(Boolean).join(' '));
+  }, [last, isWorking]);
+
+  // The assistant of a new conversation would not know what was said in this one.
+  const isLost =
+    last?.isOver &&
+    (turns.length > 1 || last.problem?.kind === 'connectionLost');
+  const canAsk = assistant && !isWorking && !isLost;
+  // Only these failures are about the account, so the other assistant can still answer.
+  const isRefused =
+    last?.state === 'failed' &&
+    (last.problem?.kind === 'notSignedIn' ||
+      last.problem?.kind === 'limitReached');
+  const other = isRefused
+    ? installed?.find(({ id, problem }) => id !== assistant?.id && !problem)
+    : undefined;
+
+  const start = (text: string) => {
+    if (!text.trim() || !canAsk) return;
+    choose(assistant.id);
+    isAtEnd.current = true;
+    const selection = take();
+    ask(assistant.id, { text: text.trim(), ...(selection && { selection }) });
+    if (text === draft) setDraft('');
+    box.current?.focus();
+  };
+  const tryAgain = () => {
+    if (!last || !canAsk) return;
+    isAtEnd.current = true;
+    ask(assistant.id, last.message, last.id);
+    box.current?.focus();
+  };
+  /** Asks the same in a new chat, because the other assistant does not know this one. */
+  const askOther = ({ id }: AssistantInfo, { message }: Turn) => {
+    choose(id);
+    isAtEnd.current = true;
+    clear();
+    ask(id, message);
+    box.current?.focus();
+  };
+  const restart = () => {
+    // A message that nobody answered goes back to the box.
+    const isAnswered =
+      last?.state === 'finished' || last?.text || last?.suggestion;
+    if (last && (last.state === 'failed' || !isAnswered)) {
+      setDraft([last.message.text, draft].filter(Boolean).join('\n\n'));
+      if (last.message.selection) giveBack();
+    }
+    clear();
+    box.current?.focus();
+  };
+
+  const starters = slide ? slideStarters : courseStarters;
+  const limit = assistant && limits[assistant.id];
+  return (
+    <Box component="section" aria-labelledby={titleId} sx={chatLayout.panel}>
+      <GlobalStyles styles={chatLayout.selectionStyle} />
+      <Box sx={chatLayout.header}>
+        <Typography component="h2" id={titleId} sx={chatLayout.title}>
+          Chat
+        </Typography>
+        <ToolButton compact Icon={Plus} label="New chat" onClick={restart} />
+        {onHide && (
+          <ToolButton compact Icon={X} label="Hide chat" onClick={onHide} />
+        )}
+      </Box>
+      <Box
+        ref={log}
+        role="log"
+        aria-live="off"
+        aria-label="Conversation"
+        aria-busy={!installed || isWorking}
+        tabIndex={0}
+        sx={chatLayout.log}
+        onScroll={({ currentTarget: element }) => {
+          const { scrollHeight, scrollTop, clientHeight } = element;
+          isAtEnd.current = scrollHeight - scrollTop - clientHeight < endReach;
+        }}
+      >
+        {isMissing && <NothingInstalled onLook={look} />}
+        {!last && limit && (
+          <Box sx={chatLayout.start}>
+            <Typography component="h3" variant="h3" sx={chatLayout.heading}>
+              What should we work on?
+            </Typography>
+            <Box component="p" sx={chatLayout.hint}>
+              {slide
+                ? 'I can see this slide and the rest of the course.'
+                : 'Open a slide to get suggestions on it.'}
+            </Box>
+            {starters.map((text) => (
+              <ButtonBase
+                key={text}
+                sx={chatLayout.row}
+                onClick={() => start(text)}
+              >
+                {text}
+              </ButtonBase>
+            ))}
+            <Box component="p" sx={chatLayout.limits}>
+              {limit}
+            </Box>
+          </Box>
+        )}
+        {turns.map((turn) => (
+          <ChatTurn
+            key={turn.id}
+            turn={turn}
+            openSlide={slide}
+            onShow={onShowEdit}
+            {...(turn === last && {
+              onAskAgain: canAsk ? () => start(askAgainText) : undefined,
+              onTryAgain:
+                canAsk && turn.state === 'failed' ? tryAgain : undefined,
+              onNewChat: restart,
+              other: other && {
+                name: other.name,
+                onAsk: () => askOther(other, turn),
+              },
+            })}
+          />
+        ))}
+      </Box>
+      <Box role="status" sx={visuallyHidden}>
+        {announcement}
+      </Box>
+      {!isMissing && (
+        <MessageBox
+          ref={box}
+          value={draft}
+          onChange={setDraft}
+          canSend={Boolean(canAsk)}
+          onSend={() => start(draft)}
+          onStop={() => {
+            stop();
+            box.current?.focus();
+          }}
+          isWorking={isWorking}
+          context={
+            !slide
+              ? 'This course'
+              : hasSelection
+                ? 'Selected text'
+                : 'This slide'
+          }
+          assistants={installed ?? []}
+          assistant={assistant}
+          onLook={look}
+          onChoose={(id) => {
+            if (id === assistant?.id) return;
+            choose(id);
+            restart();
+          }}
+          menuNote={[last && 'Another assistant starts a new chat.', limit]
+            .filter(Boolean)
+            .join(' ')}
+        />
+      )}
+    </Box>
+  );
+}

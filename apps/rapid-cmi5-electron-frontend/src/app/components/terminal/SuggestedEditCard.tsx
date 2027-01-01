@@ -4,31 +4,23 @@ import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { SuggestedEdit } from '@rapid-cmi5/react-editor';
-import { aiPanelLayout, getChangedLines } from '@rapid-cmi5/ui';
+import {
+  aiPanelLayout,
+  codeOf,
+  getChangedLines,
+  splitAtHidden,
+} from '@rapid-cmi5/ui';
 
 const introduction =
   'The assistant suggests edits here. Commands that you always allow in Codex can still change files.';
 
-// These characters are invisible or change the reading direction, so a text
-// could show something else than Apply puts in. Only an emoji may choose its
-// style and join its parts with two of them.
-const emoji = '[\\p{Extended_Pictographic}\\p{Emoji_Modifier}]';
-const hiddenCharacters = new RegExp(
-  `(?![\\n\\t])(?!(?<=${emoji})\\u{FE0F})` +
-    `(?!(?<=${emoji}\\u{FE0F}?)\\u{200D}\\p{Extended_Pictographic})` +
-    '([\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}\\u{2800}])',
-  'u',
-);
-
 /** Marks each character that the author would not see, and writes its code. */
 function Visible({ text }: { text: string }) {
   // The split puts the characters that it finds at the odd places.
-  const parts = text.replace(/\r\n?/g, '\n').split(hiddenCharacters);
-  return parts.map((part, index) => {
-    if (index % 2 === 0) return part;
-    const code = part.codePointAt(0)?.toString(16).toUpperCase();
-    return <mark key={index}>{`[U+${code?.padStart(4, '0')}]`}</mark>;
-  });
+  const parts = splitAtHidden(text.replace(/\r\n?/g, '\n'));
+  return parts.map((part, index) =>
+    index % 2 ? <mark key={index}>{codeOf(part)}</mark> : part,
+  );
 }
 
 const sentences = {

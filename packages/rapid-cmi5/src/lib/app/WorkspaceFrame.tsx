@@ -32,6 +32,7 @@ import type {
   HostOptions,
   OpenProject,
 } from './hostOptions';
+import { KeptPanel } from './KeptPanel';
 import type { ProjectActions } from './ProjectMenu';
 import { WritingShortcuts } from './WritingShortcuts';
 import { Rail, type GitIndicator } from './Rail';
@@ -47,6 +48,7 @@ import {
   type RegisterControl,
 } from './shellLayout';
 import {
+  chatLayout,
   PanelTitle,
   ToolButton,
   controlSizes,
@@ -75,6 +77,8 @@ export interface WorkspaceFrameProps {
     | 'settings'
     | 'terminal'
     | 'ai'
+    | 'assistant'
+    | 'suggestedEdit'
     | 'onProjectChange'
     | 'onEditorActionsChange'
   >;
@@ -97,6 +101,20 @@ export interface WorkspaceFrameProps {
   panel: ReactNode;
   /** The editing area of the active tool. */
   children: ReactNode;
+  /** The panel at the end, for a host that has assistants. */
+  chat?: {
+    open: boolean;
+    isWorking: boolean;
+    toggle: () => void;
+    content: (place: {
+      /** Whether the chat lies over the slide. */
+      covers: boolean;
+      /** Whether the rail shows, whose button hides the chat too. */
+      hasRail: boolean;
+    }) => ReactNode;
+  };
+  /** Stands at the bottom of the editing area. */
+  suggestionBar?: ReactNode;
   save?: SaveView;
   /** The step of a project that is still opening. */
   openingStep?: string;
@@ -132,6 +150,8 @@ export function WorkspaceFrame({
   onHidePanel,
   panel,
   children,
+  chat,
+  suggestionBar,
   save,
   openingStep,
   pending,
@@ -218,13 +238,21 @@ export function WorkspaceFrame({
   }, []);
 
   const isPressed = (id: WorkspaceToolId) => {
+    if (id === 'chat') return chat?.open ?? false;
     if (id === 'ai') return ai.open;
     if (id === 'terminal') return terminal.open;
     return id === activeTool && (panelVisible || !hasPanel);
   };
 
+  const waits = ['waiting', 'elsewhere'].includes(
+    host.suggestedEdit?.state ?? '',
+  );
+  const newsOf = (isWorking = false) =>
+    waits ? 'suggests' : isWorking ? 'working' : undefined;
+
   const pressTool = (id: WorkspaceToolId) => {
-    if (id === 'ai') ai.toggle();
+    if (id === 'chat') chat?.toggle();
+    else if (id === 'ai') ai.toggle();
     else if (id === 'terminal') terminal.toggle();
     else if (!isPressed(id)) showTool(id);
     else if (hasPanel) hidePanel();
@@ -268,6 +296,7 @@ export function WorkspaceFrame({
   // a value or callback that is new on every render does not start them again.
   const newest = {
     terminal,
+    ai,
     activeTool,
     showTool,
     onProjectChange,
@@ -303,9 +332,9 @@ export function WorkspaceFrame({
     hadDeveloperTools.current = developerTools;
     if (!switchedOff) return;
     const now = latest.current;
-    const lostTerminal = now.terminal.open;
-    if (lostTerminal) now.terminal.hide();
-    if (lostTerminal || now.activeTool === 'source-control') {
+    const lostPanels = [now.terminal, now.ai].filter(({ open }) => open);
+    lostPanels.forEach(({ hide }) => hide());
+    if (lostPanels.length || now.activeTool === 'source-control') {
       now.showTool('outline', true);
     }
   }, [developerTools]);
@@ -525,192 +554,220 @@ export function WorkspaceFrame({
               onSettings={() => host.settings.open()}
               onShortcuts={openShortcuts}
               git={git}
-              aiThinking={ai.thinking}
-              aiHasEdit={ai.hasSuggestedEdit}
+              assistant={{
+                chat: chat?.open ? undefined : newsOf(chat?.isWorking),
+                ai: newsOf(ai.thinking),
+              }}
               disabled={opening}
               pending={pending}
               registerControl={registerControl}
             />
           </Box>
         )}
-        <Box
-          ref={bodyRef}
-          sx={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }}
+        <PanelGroup
+          direction="horizontal"
+          style={{ position: 'relative', flex: 1, width: 'auto', minWidth: 0 }}
         >
-          <PanelGroup direction="horizontal">
-            <Panel
-              id="workspace-side-panel"
-              order={1}
-              ref={sidePanelRef}
-              collapsible
-              collapsedSize={0}
-              defaultSize={
-                inline
-                  ? Math.min(
-                      Math.max(sidePanelDefaultShare, minShare),
-                      maxShare,
-                    )
-                  : 0
-              }
-              minSize={minShare}
-              maxSize={maxShare}
-              onCollapse={() => {
-                // The author dragged it shut. A collapse of the frame itself comes after the state.
-                if (inlineNow.current) hidePanel();
-              }}
+          <Panel>
+            <Box
+              ref={bodyRef}
+              sx={{ position: 'relative', height: '100%', minWidth: 0 }}
             >
-              <Box
-                component="section"
-                data-region="panel"
-                aria-labelledby="workspace-side-panel-title"
-                onKeyDown={(event: KeyboardEvent) => {
-                  if (raised && event.key === 'Escape') hidePanel();
-                }}
-                sx={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  height: '100%',
-                  minHeight: 0,
-                  backgroundColor: 'var(--rc-outline)',
-                  visibility: panelVisible ? 'visible' : 'hidden',
-                  ...(changes && reviewLayout.panel),
-                  ...(raised && {
-                    position: 'absolute',
-                    insetBlock: 0,
-                    insetInlineStart: 0,
-                    width: changes
-                      ? '100%'
-                      : `min(100%, ${editingAreaMinWidth / 2}px)`,
-                    zIndex: 'drawer',
-                    borderInlineEnd: '1px solid var(--rc-divider)',
-                    boxShadow: 'var(--rc-shadow)',
-                  }),
-                }}
-              >
-                <PanelTitle
-                  variant={activeTool === 'files' ? 'files' : undefined}
-                  id="workspace-side-panel-title"
-                  ref={headingRef}
-                  title={
-                    changes && reviewPosition
-                      ? 'Pull review'
-                      : toolLabel(activeTool)
+              <PanelGroup direction="horizontal">
+                <Panel
+                  id="workspace-side-panel"
+                  order={1}
+                  ref={sidePanelRef}
+                  collapsible
+                  collapsedSize={0}
+                  defaultSize={
+                    inline
+                      ? Math.min(
+                          Math.max(sidePanelDefaultShare, minShare),
+                          maxShare,
+                        )
+                      : 0
                   }
-                  actions={
-                    changes && reviewPosition ? (
-                      <Box>
-                        <Box component="span" sx={reviewLayout.count}>
-                          {reviewPosition}
-                        </Box>
-                      </Box>
-                    ) : changes ? (
-                      <div ref={setPanelActions} />
-                    ) : undefined
-                  }
-                  hideButton={
-                    <ToolButton
-                      compact={activeTool === 'outline' || changes}
-                      label="Hide side panel"
-                      Icon={PanelLeftClose}
-                      onClick={hidePanel}
-                    />
-                  }
-                />
-                <Box
-                  sx={{
-                    flex: 1,
-                    minHeight: 0,
-                    overflow: 'auto',
+                  minSize={minShare}
+                  maxSize={maxShare}
+                  onCollapse={() => {
+                    // The author dragged it shut. A collapse of the frame itself comes after the state.
+                    if (inlineNow.current) hidePanel();
                   }}
                 >
-                  <ShowEditorContext.Provider value={showEditor}>
-                    {changes ? (
-                      <ChangesPanelContext.Provider
-                        value={{
-                          editor,
-                          header: panelActions,
-                          showEditor,
-                          inlineChanges,
-                          commitDraft,
-                          lastShown,
-                          saveInline: (choice) =>
-                            saveEditorPreferences({ inlineChanges: choice }),
-                          setReviewPosition,
-                          narrow: !fits,
-                          covers: raised,
-                          showList: () => showTool('changes', true),
-                        }}
-                      >
-                        {panel}
-                      </ChangesPanelContext.Provider>
-                    ) : (
-                      panel
-                    )}
-                  </ShowEditorContext.Provider>
-                </Box>
-              </Box>
-            </Panel>
-            {inline && (
-              <Box
-                component={PanelResizeHandle}
-                aria-label="Resize side panel"
-                onDragging={(dragging) => {
-                  if (dragging) resizedPanel.current = true;
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(
-                      event.key,
-                    )
-                  )
-                    resizedPanel.current = true;
-                }}
-                sx={{
-                  width: '1px',
-                  backgroundColor: 'var(--rc-divider)',
-                  '&:focus-visible, &[data-resize-handle-state="drag"]': {
-                    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                  },
-                }}
-              />
-            )}
-            <Panel id="workspace-editing-area" order={2}>
-              <Box
-                id={editorId}
-                ref={changes ? setEditor : undefined}
-                aria-hidden={(changes && raised) || undefined}
-                data-skip-target
-                role="region"
-                aria-label="Editor"
-                tabIndex={-1}
-                // A raised panel would cover what has focus here, so it goes away.
-                onFocus={() => setRaisedTool(null)}
-                sx={{
-                  height: '100%',
-                  overflow: 'auto',
-                  // The drawers of the editor have a high layer of their own, which
-                  // must stay below the menus, dialogs and side panel.
-                  isolation: 'isolate',
-                  visibility: changes && raised ? 'hidden' : 'visible',
-                  outlineOffset: 'calc(-1 * var(--rc-focus-width))',
-                  '&:focus-visible': {
-                    outline: 'var(--rc-focus-width) solid var(--rc-focus)',
-                  },
-                }}
-              >
-                <WorkspacePanelsContext.Provider
-                  value={
-                    activeTool === 'outline'
-                      ? layout
-                      : { ...layout, headerActions: null, toolbar: null }
-                  }
+                  <Box
+                    component="section"
+                    data-region="panel"
+                    aria-labelledby="workspace-side-panel-title"
+                    onKeyDown={(event: KeyboardEvent) => {
+                      if (raised && event.key === 'Escape') hidePanel();
+                    }}
+                    sx={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      height: '100%',
+                      minHeight: 0,
+                      backgroundColor: 'var(--rc-outline)',
+                      visibility: panelVisible ? 'visible' : 'hidden',
+                      ...(changes && reviewLayout.panel),
+                      ...(raised && {
+                        position: 'absolute',
+                        insetBlock: 0,
+                        insetInlineStart: 0,
+                        width: changes
+                          ? '100%'
+                          : `min(100%, ${editingAreaMinWidth / 2}px)`,
+                        zIndex: 'drawer',
+                        borderInlineEnd: '1px solid var(--rc-divider)',
+                        boxShadow: 'var(--rc-shadow)',
+                      }),
+                    }}
+                  >
+                    <PanelTitle
+                      variant={activeTool === 'files' ? 'files' : undefined}
+                      id="workspace-side-panel-title"
+                      ref={headingRef}
+                      title={
+                        changes && reviewPosition
+                          ? 'Pull review'
+                          : toolLabel(activeTool)
+                      }
+                      actions={
+                        changes && reviewPosition ? (
+                          <Box>
+                            <Box component="span" sx={reviewLayout.count}>
+                              {reviewPosition}
+                            </Box>
+                          </Box>
+                        ) : changes ? (
+                          <div ref={setPanelActions} />
+                        ) : undefined
+                      }
+                      hideButton={
+                        <ToolButton
+                          compact={activeTool === 'outline' || changes}
+                          label="Hide side panel"
+                          Icon={PanelLeftClose}
+                          onClick={hidePanel}
+                        />
+                      }
+                    />
+                    <Box
+                      sx={{
+                        flex: 1,
+                        minHeight: 0,
+                        overflow: 'auto',
+                      }}
+                    >
+                      <ShowEditorContext.Provider value={showEditor}>
+                        {changes ? (
+                          <ChangesPanelContext.Provider
+                            value={{
+                              editor,
+                              header: panelActions,
+                              showEditor,
+                              inlineChanges,
+                              commitDraft,
+                              lastShown,
+                              saveInline: (choice) =>
+                                saveEditorPreferences({
+                                  inlineChanges: choice,
+                                }),
+                              setReviewPosition,
+                              narrow: !fits,
+                              covers: raised,
+                              showList: () => showTool('changes', true),
+                            }}
+                          >
+                            {panel}
+                          </ChangesPanelContext.Provider>
+                        ) : (
+                          panel
+                        )}
+                      </ShowEditorContext.Provider>
+                    </Box>
+                  </Box>
+                </Panel>
+                {inline && (
+                  <Box
+                    component={PanelResizeHandle}
+                    aria-label="Resize side panel"
+                    onDragging={(dragging) => {
+                      if (dragging) resizedPanel.current = true;
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(
+                          event.key,
+                        )
+                      )
+                        resizedPanel.current = true;
+                    }}
+                    sx={{
+                      width: '1px',
+                      backgroundColor: 'var(--rc-divider)',
+                      '&:focus-visible, &[data-resize-handle-state="drag"]': {
+                        outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+                      },
+                    }}
+                  />
+                )}
+                <Panel
+                  id="workspace-editing-area"
+                  order={2}
+                  style={{ position: 'relative' }}
                 >
-                  {children}
-                </WorkspacePanelsContext.Provider>
-              </Box>
-            </Panel>
-          </PanelGroup>
-        </Box>
+                  <Box
+                    id={editorId}
+                    ref={changes ? setEditor : undefined}
+                    aria-hidden={(changes && raised) || undefined}
+                    data-skip-target
+                    role="region"
+                    aria-label="Editor"
+                    tabIndex={-1}
+                    // A raised panel would cover what has focus here, so it goes away.
+                    onFocus={() => setRaisedTool(null)}
+                    sx={{
+                      height: '100%',
+                      overflow: 'auto',
+                      // The drawers of the editor have a high layer of their own, which
+                      // must stay below the menus, dialogs and side panel.
+                      isolation: 'isolate',
+                      visibility: changes && raised ? 'hidden' : 'visible',
+                      outlineOffset: 'calc(-1 * var(--rc-focus-width))',
+                      '&:focus-visible': {
+                        outline: 'var(--rc-focus-width) solid var(--rc-focus)',
+                      },
+                    }}
+                  >
+                    <WorkspacePanelsContext.Provider
+                      value={
+                        activeTool === 'outline'
+                          ? layout
+                          : { ...layout, headerActions: null, toolbar: null }
+                      }
+                    >
+                      {children}
+                    </WorkspacePanelsContext.Provider>
+                  </Box>
+                  {suggestionBar}
+                </Panel>
+              </PanelGroup>
+            </Box>
+          </Panel>
+          {chat && (
+            <KeptPanel
+              label={toolLabel('chat')}
+              open={chat.open && !layout.focus.open}
+              direction="horizontal"
+              defaultSize={(chatLayout.width / window.innerWidth) * 100}
+              minSize={chatLayout.minShare}
+              maxSize={chatLayout.maxShare}
+            >
+              {(covers) => chat.content({ covers, hasRail: !railHidden })}
+            </KeptPanel>
+          )}
+        </PanelGroup>
       </Box>
       {failure && <FailureNotice failure={failure} anchorOf={controlOf} />}
     </Box>

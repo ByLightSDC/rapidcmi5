@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { useState } from 'react';
@@ -18,7 +19,11 @@ import courseBuilder, {
   handleRepoDeletion,
   startCourseRead,
 } from '../../../state/store/courseBuilderReducer';
-import { CourseLoadingStatus, CourseReadLock } from './CourseReadLock';
+import {
+  CourseLoadingStatus,
+  CourseReadLock,
+  SlideCoveredContext,
+} from './CourseReadLock';
 
 const theme = createTheme();
 const createStore = () => configureStore({ reducer: { courseBuilder } });
@@ -87,6 +92,71 @@ it.each([
   unlock();
   expect(isInert(field)).toBe(false);
 });
+
+it('locks the slide under a suggestion, but not a dialog that is open', () => {
+  const onStore = jest.fn();
+  const slide = (isCovered: boolean) => (
+    <Provider store={store}>
+      <SlideCoveredContext.Provider value={isCovered}>
+        <CourseReadLock>
+          <Field onStore={onStore} />
+          <Popper open anchorEl={document.body}>
+            <input aria-label="dialog field" />
+          </Popper>
+        </CourseReadLock>
+      </SlideCoveredContext.Provider>
+    </Provider>
+  );
+  const { rerender } = render(slide(false));
+  const field = screen.getByLabelText('field');
+  act(() => field.focus());
+
+  rerender(slide(true));
+  expect(isInert(field)).toBe(true);
+  expect(field).not.toBeVisible();
+  expect(onStore).toHaveBeenCalledTimes(1);
+  expect(isInert(screen.getByLabelText('dialog field'))).toBe(false);
+
+  rerender(slide(false));
+  expect(field).toBeVisible();
+  expect(field).toHaveFocus();
+});
+
+it.each(['mouse', 'keyboard'])(
+  'keeps the cursor when the author selects suggested text and declines by %s',
+  (way) => {
+    const slide = (isCovered: boolean) => (
+      <Provider store={store}>
+        <SlideCoveredContext.Provider value={isCovered}>
+          <CourseReadLock>
+            <div role="textbox" tabIndex={0} aria-label="slide">
+              Title
+              <p>A long line</p>
+            </div>
+          </CourseReadLock>
+        </SlideCoveredContext.Provider>
+        {isCovered && <p>Suggested text</p>}
+        <button>Bar</button>
+      </Provider>
+    );
+    const { rerender } = render(slide(false));
+    const text = screen.getByLabelText('slide');
+    const line = screen.getByText('A long line').firstChild;
+    const selection = getSelection();
+    if (!line || !selection) throw new Error('Expected a line');
+    act(() => text.focus());
+    selection.setBaseAndExtent(line, 6, line, 2);
+
+    rerender(slide(true));
+    selection.selectAllChildren(screen.getByText('Suggested text'));
+    const bar = screen.getByText('Bar');
+    if (way === 'keyboard') act(() => bar.focus());
+    rerender(slide(false));
+    expect(way === 'keyboard' ? bar : text).toHaveFocus();
+    expect([selection.anchorNode, selection.anchorOffset]).toEqual([line, 6]);
+    expect([selection.focusNode, selection.focusOffset]).toEqual([line, 2]);
+  },
+);
 
 it.each([
   ['the project is deleted', handleRepoDeletion('training')],

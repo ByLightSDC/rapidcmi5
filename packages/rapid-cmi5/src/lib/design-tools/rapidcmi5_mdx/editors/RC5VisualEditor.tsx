@@ -758,6 +758,12 @@ function SlideEditor() {
           'unchanged';
         return written === text || isShown() ? text : written;
       };
+      const toSaved = (written: string) =>
+        findStoredText(written) ??
+        injectAnimationsIntoFrontmatter(
+          written,
+          parseAnimationsFromFrontmatter(written),
+        );
       const slideEditor: SlideEditorRef = {
         flushPendingFields: () => slideFieldsRef.current?.flush(),
         getUnsavedFields: () => slideFieldsRef.current?.getUnsavedNames() ?? [],
@@ -816,16 +822,13 @@ function SlideEditor() {
         checkText: (text) => {
           const check = writeCheckRef.current;
           if (!check || !ref.current) return notReady;
-          return check.checkText(
-            writeOutNewText(text),
-            readSlide,
-            (written) =>
-              findStoredText(written) ??
-              injectAnimationsIntoFrontmatter(
-                written,
-                parseAnimationsFromFrontmatter(written),
-              ),
+          return check.checkText(writeOutNewText(text), readSlide, toSaved);
+        },
+        spellText: (text) => {
+          const written = writeCheckRef.current?.spellText(
+            writeOutFrontmatter(text),
           );
+          return written === undefined ? undefined : toSaved(written);
         },
         replaceText: async (text, isStored) => {
           const check = writeCheckRef.current;
