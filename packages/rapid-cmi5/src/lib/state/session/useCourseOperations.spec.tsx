@@ -86,6 +86,7 @@ describe('syncCurrentCourseWithGit', () => {
       changedFiles,
       courseData: saved,
       matchedSlides: {},
+      outline: '',
       steps: [],
     });
 
@@ -107,6 +108,7 @@ describe('syncCurrentCourseWithGit', () => {
       changedFiles: [],
       courseData,
       matchedSlides: {},
+      outline: '',
       steps: [],
     };
 

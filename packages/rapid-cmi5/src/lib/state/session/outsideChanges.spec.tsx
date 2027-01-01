@@ -227,10 +227,31 @@ it.each([
   expect(file(first)).toBe('mine');
 });
 
+it('checks the outline before writing slides and leaves the draft on Cancel', async () => {
+  const path = 'course/RC5.yaml';
+  await act(() => project.handleLoadCourse('course'));
+  const before = file(first);
+  const other = file(path).replace('Slide 1', 'Outside title');
+  changeOutside(path, other);
+  type('mine');
+  const end = startSave();
+  expect((await question()).textContent).toContain('Discard unsaved changes');
+  expect(file(first)).toBe(before);
+  await answer('Cancel');
+  expect(await end()).toBeInstanceOf(SaveCanceledError);
+  expect(file(path)).toBe(other);
+  expect(slides()[0].content).toBe('mine');
+  await save('Save mine');
+  expect(file(path)).not.toContain('Outside title');
+  expect(file(first)).toBe('mine');
+});
+
 it('asks nothing when only the line endings changed', async () => {
   type('one\ntwo');
   await save();
   changeOutside(first, 'one\r\ntwo');
+  const path = 'course/RC5.yaml';
+  changeOutside(path, '\uFEFF' + file(path).replace(/\n/g, '\r\n'));
   type('one\nthree');
   await save();
   expect(file(first)).toBe('one\nthree');

@@ -92,6 +92,9 @@ interface CourseListOptions extends FsContextOptions {
   mustBeComplete?: boolean;
 }
 
+// Keep the exact text of a read until the editor opens that course.
+export const readOutlines = new WeakMap<CourseData, string>();
+
 export interface GetCourseDataInFsOptions extends FsContextOptions {
   coursePath: string;
   getContents?: boolean;
@@ -132,6 +135,9 @@ export const getCourseDataInFs = async ({
           else console.warn(message);
         }),
     );
+    const outline = folderStructure.find(({ name }) => name === RC5_FILENAME);
+    if (courseData && typeof outline?.content === 'string')
+      readOutlines.set(courseData, outline.content);
     return courseData || null;
   } catch (error) {
     rethrowStall(error);
@@ -525,9 +531,11 @@ export const readRC5Meta = async (
   r: RepoAccessObject,
   fsInstance: GitFS,
   metaPath: string,
+  onRead?: (text: string) => void,
 ): Promise<CourseData | null> => {
   try {
     const navContent = await fsInstance.getFileContent(r, join(metaPath));
+    if (navContent) onRead?.(navContent.content);
     if (!navContent?.content) throw new Error('No content in metadata');
 
     const courseData = parseCourseDataYamlForEditor(navContent.content);
@@ -1083,6 +1091,7 @@ export interface ComputeCourseJsonOptions extends FsContextOptions {
   /** A move by an earlier failed attempt, which may or may not have happened. */
   pendingMove?: PendingMove;
   slideFiles?: SlideFiles;
+  outline?: string;
 }
 
 /**
@@ -1227,6 +1236,7 @@ interface SavedCourse {
   courseData: CourseData;
   steps: SaveStep[];
   keptSlides?: string[];
+  outline: string;
 }
 
 // A rename can leave the only new text beside a slide that a later save
@@ -1418,6 +1428,7 @@ const writeCourseFiles = async (
     earlierMatchedSlides = {},
     pendingMove,
     slideFiles,
+    outline,
   }: ComputeCourseJsonOptions,
   origin: CourseOrigin,
 ): Promise<SavedCourse> => {
@@ -1429,24 +1440,36 @@ const writeCourseFiles = async (
     throw Error('Course Data is null');
   }
 
-  const rc5Meta = await readRC5Meta(
-    r,
-    fsInstance,
-    join(course.basePath, RC5_FILENAME),
-  );
-
-  const metaPath = `${course.basePath}/${RC5_FILENAME}`;
+  const progress: SaveProgress = {
+    steps: [],
+    changedFiles: [...earlierChangedFiles],
+    pendingMove,
+  };
+  const metaPath = join(course.basePath, RC5_FILENAME);
+  let current: string | undefined;
+  const rc5Meta = await readRC5Meta(r, fsInstance, metaPath, (text) => {
+    current = text;
+  });
+  if (
+    outline !== undefined &&
+    current !== undefined &&
+    !(current === '' && earlierChangedFiles.includes(metaPath)) &&
+    plainText(current) !== plainText(outline)
+  ) {
+    const change = {
+      path: metaPath,
+      title: 'Course outline',
+      text: current,
+      outline: true,
+    };
+    throw new OutsideChangesError([change], progress);
+  }
 
   // An earlier attempt may have left this file half written. The editor holds the
   // whole course, so in that case the file is written again.
   if (!rc5Meta && !earlierChangedFiles.includes(metaPath)) {
     throw Error('RC5 file is empty');
   }
-  const progress: SaveProgress = {
-    steps: [],
-    changedFiles: [...earlierChangedFiles],
-    pendingMove,
-  };
   let failedSlide: PartialSaveError['failedSlide'];
   const { changedFiles, steps } = progress;
   const run: SaveRun = {
@@ -1601,13 +1624,11 @@ const writeCourseFiles = async (
     changedFiles.push(metaPath);
     // The file can be missing after a course rename that stopped halfway.
     const write = rc5Meta ? fsInstance.updateFile : fsInstance.createFile;
-    await write(
-      r,
-      metaPath,
-      stringifyCourseDataYaml(
-        stripSlideContent(editableCourseData, run.slideFiles),
-      ),
+    const text = stringifyCourseDataYaml(
+      stripSlideContent(editableCourseData, run.slideFiles),
     );
+    await write(r, metaPath, text);
+    progress.outline = text;
     if (run.leftover) throw run.leftover;
 
     return {
@@ -1616,6 +1637,7 @@ const writeCourseFiles = async (
       courseData: editableCourseData,
       steps,
       keptSlides,
+      outline: text,
     };
   } catch (err) {
     if (err instanceof OutsideChangesError) throw err;

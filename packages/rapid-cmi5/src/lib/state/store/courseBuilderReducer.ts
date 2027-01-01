@@ -56,6 +56,7 @@ export type BlockPlace = {
 };
 
 export type CourseBuilderState = {
+  outline?: string;
   // Where the course data was read from. Nothing is saved to another place.
   courseSource: CourseSource | null;
   // Why the files of the selected course cannot be shown, while the editor is empty
@@ -278,6 +279,9 @@ export const courseBuilderSlice = createSlice({
               saved[slide.filepath] = slideText(slide);
       state.savedSlides = saved;
     },
+    rememberOutline: (state, action: PayloadAction<string>) => {
+      state.outline = action.payload;
+    },
     /** Notes what a save did with the files of the slides. */
     followSlideFiles: (state, action: PayloadAction<SaveStep[]>) => {
       state.slideFiles = followSaveSteps(
@@ -301,7 +305,11 @@ export const courseBuilderSlice = createSlice({
           state,
           kept.map(({ path }) => path),
         );
-      for (const { path, text, useOther } of action.payload) {
+      for (const { path, text, useOther, outline } of action.payload) {
+        if (outline) {
+          state.outline = text;
+          continue;
+        }
         state.slideFiles[path] = text;
         if (!useOther) continue;
         for (const { aus } of state.courseData.blocks)
@@ -335,10 +343,12 @@ export const courseBuilderSlice = createSlice({
         source: CourseSource | null;
         /** The slides that are empty because they have no file. */
         missingSlides?: string[];
+        outline?: string;
       }>,
     ) => {
       const { courseData, source, missingSlides } = action.payload;
       replaceCourse(state, courseData, source, missingSlides);
+      state.outline = action.payload.outline;
     },
     /**
      * Empties the editor while the files of the selected course cannot be shown.
@@ -364,6 +374,7 @@ export const courseBuilderSlice = createSlice({
         courseData: CourseData;
         source: CourseSource;
         missingSlides?: string[];
+        outline?: string;
       }>,
     ) => {
       const { courseData, source, missingSlides } = action.payload;
@@ -395,6 +406,7 @@ export const courseBuilderSlice = createSlice({
       );
       const [auIndex, slideIndex] = places[blockIndex] ?? [0, 0];
       replaceCourse(state, courseData, source, missingSlides);
+      state.outline = action.payload.outline;
       state.currentBlockIndex = blockIndex;
       state.currentAuIndex = Math.max(auIndex, 0);
       state.currentSlideIndex = slideIndex;
@@ -474,6 +486,7 @@ export const courseBuilderSlice = createSlice({
         updateLastSlidePath(state);
       state.unstagedSavedFiles = action.payload.changedFiles;
       state.matchedSlides = action.payload.matchedSlides ?? state.matchedSlides;
+      state.outline = action.payload.outline ?? state.outline;
       state.pendingMove = action.payload.pendingMove;
       state.isSaveRefused = action.payload.isRefused;
       // There is still something to save, so leaving the course has to warn.
@@ -1153,6 +1166,7 @@ export const {
   setMatchedSlides,
   setFilesLeftToStage,
   followSlideFiles,
+  rememberOutline,
   keepSavedSlides,
   takeOutsideText,
   forgetSavedSlides,

@@ -369,8 +369,13 @@ describe('Save', () => {
       await openProject();
       await openCourse();
     };
-    const rename = async () => {
-      await run(() => git.handleRenameCourse('moved'));
+    const rename = async (changedOutside = false) => {
+      const moving = git.handleRenameCourse('moved');
+      if (changedOutside && folder === 'field')
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Save mine' }),
+        );
+      await run(() => moving);
       await openCourse('moved');
     };
 
@@ -405,7 +410,7 @@ describe('Save', () => {
 
         // The rename saves the open course first, unless no save would accept its
         // paths. Then it takes the files, which can be those of another course.
-        await rename();
+        await rename(true);
         await changeAndSave('# Changed');
 
         expect(savedId('moved')).toMatch(idAfterLoss);
