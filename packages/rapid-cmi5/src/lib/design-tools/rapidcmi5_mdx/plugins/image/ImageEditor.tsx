@@ -50,8 +50,6 @@ import {
   DEFAULT_IMAGE_LABEL_CONTENT,
   MARKER_HALF_WIDTH,
   MARKER_HALF_HEIGHT,
-  isLabelDropping$,
-  isTextDropping$,
   DEFAULT_IMAGE_TEXT_CONTENT,
   BROKEN_IMG_URI,
   imgCache,
@@ -194,6 +192,30 @@ export function ImageEditor({
     useLexicalNodeSelection(nodeKey);
   const [editor] = useLexicalComposerContext();
   const [selection, setSelection] = React.useState<BaseSelection | null>(null);
+  const [placing, setPlacing] = useState<'imageLabel' | 'imageText'>();
+  useEffect(() => {
+    if (!placing) return;
+    const cancelOutside = (event: MouseEvent) => {
+      if (
+        event.target !== imageRef.current &&
+        !(
+          event.target instanceof Node &&
+          labelsRef.current?.contains(event.target)
+        )
+      ) {
+        setPlacing(undefined);
+      }
+    };
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPlacing(undefined);
+    };
+    document.addEventListener('click', cancelOutside, true);
+    document.addEventListener('keydown', cancel, true);
+    return () => {
+      document.removeEventListener('click', cancelOutside, true);
+      document.removeEventListener('keydown', cancel, true);
+    };
+  }, [placing]);
   const [isHovered, setIsHovered] = React.useState(false);
   const [isStyleDialogOpen, setIsStyleDialogOpen] = React.useState(false);
   const [hasToolFocus, setHasToolFocus] = React.useState(false);
@@ -499,8 +521,7 @@ export function ImageEditor({
         const lineBreak = $createLineBreakNode();
         image.insertAfter(lineBreak);
         lineBreak.insertAfter(annotation);
-        if (isLabel) isLabelDropping$.value = false;
-        else isTextDropping$.value = false;
+        setPlacing(undefined);
       });
     };
 
@@ -519,12 +540,7 @@ export function ImageEditor({
           setSelected(true);
         }
 
-        if (isLabelDropping$.value && event.currentTarget) {
-          insertAnnotation('imageLabel', event);
-        }
-        if (isTextDropping$.value && event.currentTarget) {
-          insertAnnotation('imageText', event);
-        }
+        if (placing) insertAnnotation(placing, event);
         return true;
       },
       COMMAND_PRIORITY_LOW,
@@ -534,6 +550,7 @@ export function ImageEditor({
     editor,
     generateId,
     isResizing,
+    placing,
     isSelected,
     nodeKey,
     setSelected,
@@ -591,8 +608,14 @@ export function ImageEditor({
           )}
         </div>
         {!readOnly &&
-          (isFocused || isHovered || hasToolFocus || isStyleDialogOpen) && (
+          (isFocused ||
+            isHovered ||
+            hasToolFocus ||
+            isStyleDialogOpen ||
+            placing) && (
             <EditImageToolbar
+              placing={placing}
+              setPlacing={setPlacing}
               isStyleDialogOpen={isStyleDialogOpen}
               setIsStyleDialogOpen={setIsStyleDialogOpen}
               nodeKey={nodeKey}
