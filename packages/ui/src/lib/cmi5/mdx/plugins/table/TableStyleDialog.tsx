@@ -1,5 +1,5 @@
 import { tableDefaults, tablePreview } from '../../../../styles/theme/tables';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import parse from 'inline-style-parser';
 
 import { Box, Stack, FormControlLabel, Switch } from '@mui/material';
@@ -59,6 +59,63 @@ const removeUnit = (numberWithUnit: string) => {
   return unitlessNumberString;
 };
 
+function readStyle(style: string) {
+  const values = {
+    borderStyle: 'solid',
+    borderWidth: 0,
+    borderColor: String(tableDefaults.border),
+    borderRadius: 0,
+    shadowX: 0,
+    shadowY: 0,
+    shadowBlur: 0,
+    shadowColor: String(tableDefaults.border),
+  };
+  if (!style) return values;
+  const styles = parse(style);
+
+  styles.forEach((s) => {
+    if (s.type === 'declaration' && s.property && s.value) {
+      // --- Border Parsing ---
+      if (s.property === 'border-width') {
+        const numberValue = parseFloat(removeUnit(s.value));
+        values.borderWidth = numberValue;
+      } else if (s.property === 'border-color') {
+        values.borderColor = s.value;
+      } else if (s.property === 'border-style') {
+        values.borderStyle = s.value;
+      } else if (s.property === 'border-radius') {
+        const numberValue = parseFloat(removeUnit(s.value));
+        values.borderRadius = numberValue;
+      } else if (s.property === 'border') {
+        // The shorthand combines the width, style and colour.
+        const parts = s.value.split(/\s+/);
+        parts.forEach((part: string) => {
+          if (part.endsWith('px'))
+            values.borderWidth = parseFloat(removeUnit(part));
+          else if (part.startsWith('#') || part.startsWith('rgb'))
+            values.borderColor = part;
+          else if (BorderStyles.includes(part)) values.borderStyle = part;
+        });
+      }
+      // --- Shadow Parsing ---
+      else if (s.property === 'box-shadow') {
+        // Basic parser for "Xpx Ypx Blurpx Color"
+        const parts = s.value.match(
+          /(-?\d+(\.\d+)?)px\s+(-?\d+(\.\d+)?)px\s+(\d+(\.\d+)?)px\s+(.+)/,
+        );
+        if (parts) {
+          values.shadowX = parseFloat(parts[1]);
+          values.shadowY = parseFloat(parts[3]);
+          values.shadowBlur = parseFloat(parts[5]);
+          values.shadowColor = parts[7].trim();
+        }
+      }
+    }
+  });
+
+  return values;
+}
+
 export const TableStyleDialog: React.FC<TableStyleProps> = ({
   isOpen,
   style,
@@ -69,112 +126,33 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
   onContentWidthSave,
   setIsStyleDialogOpen,
 }) => {
-  // --- Border State ---
-  const [borderStyle, setBorderStyle] = useState<string>('solid');
-  const [borderWidth, setBorderWidth] = useState<number>(0);
-  const [borderColor, setBorderColor] = useState<string>(tableDefaults.border);
-  const [borderRadius, setBorderRadius] = useState<number>(0);
-
-  // --- Drop Shadow State ---
-  const [shadowX, setShadowX] = useState<number>(0);
-  const [shadowY, setShadowY] = useState<number>(0);
-  const [shadowBlur, setShadowBlur] = useState<number>(0);
-  const [shadowColor, setShadowColor] = useState<string>(tableDefaults.border);
-
-  // --- Striped Rows State ---
-  const [stripedEnabled, setStripedEnabled] = useState<boolean>(false);
-  const [stripeOddColor, setStripeOddColor] = useState<string>(
-    tableDefaults.odd,
-  );
-  const [stripeEvenColor, setStripeEvenColor] = useState<string>(
-    tableDefaults.even,
-  );
-
-  // --- Content Width State ---
+  const [initial] = useState(() => readStyle(style));
+  const [draft, setDraft] = useState(initial);
+  const {
+    borderStyle,
+    borderWidth,
+    borderColor,
+    borderRadius,
+    shadowX,
+    shadowY,
+    shadowBlur,
+    shadowColor,
+  } = draft;
+  const stripes = tableHProperties?.['data-striped'] === 'true';
+  const odd = tableHProperties?.['data-stripe-odd'] || tableDefaults.odd;
+  const even = tableHProperties?.['data-stripe-even'] || tableDefaults.even;
+  const [stripedEnabled, setStripedEnabled] = useState(stripes);
+  const [stripeOddColor, setStripeOddColor] = useState<string>(odd);
+  const [stripeEvenColor, setStripeEvenColor] = useState<string>(even);
   const [blockWidthValue, setBlockWidthValue] = useState<BlockWidthValue>(
     contentWidth ?? BLOCK_WIDTH_INHERIT,
   );
-
-  useEffect(() => {
-    setBlockWidthValue(contentWidth ?? BLOCK_WIDTH_INHERIT);
-  }, [contentWidth, isOpen]);
-
-  // Parse the style string and populate local state
-  useEffect(() => {
-    // Reset defaults
-    setBorderWidth(1);
-    setBorderStyle('solid');
-    setBorderColor(tableDefaults.border);
-    setBorderRadius(0);
-    setShadowX(0);
-    setShadowY(0);
-    setShadowBlur(0);
-    setShadowColor(tableDefaults.border);
-
-    // Parse striped rows from hProperties
-    const hp = tableHProperties || {};
-    setStripedEnabled(hp['data-striped'] === 'true');
-    setStripeOddColor(hp['data-stripe-odd'] || tableDefaults.odd);
-    setStripeEvenColor(hp['data-stripe-even'] || tableDefaults.even);
-
-    if (!style) return;
-
-    const styles = parse(style);
-
-    let foundBorder = false;
-
-    styles.forEach((s: any) => {
-      if (s.type === 'declaration') {
-        // --- Border Parsing ---
-        if (s.property === 'border-width') {
-          const numberValue = parseFloat(removeUnit(s.value));
-          setBorderWidth(numberValue);
-          foundBorder = true;
-        } else if (s.property === 'border-color') {
-          setBorderColor(s.value);
-          foundBorder = true;
-        } else if (s.property === 'border-style') {
-          setBorderStyle(s.value);
-          foundBorder = true;
-        } else if (s.property === 'border-radius') {
-          const numberValue = parseFloat(removeUnit(s.value));
-          setBorderRadius(numberValue);
-        } else if (s.property === 'border') {
-          // The shorthand combines the width, style and colour.
-          const parts = s.value.split(/\s+/);
-          parts.forEach((part: string) => {
-            if (part.endsWith('px'))
-              setBorderWidth(parseFloat(removeUnit(part)));
-            else if (part.startsWith('#') || part.startsWith('rgb'))
-              setBorderColor(part);
-            else if (BorderStyles.includes(part)) setBorderStyle(part);
-          });
-          foundBorder = true;
-        }
-        // --- Shadow Parsing ---
-        else if (s.property === 'box-shadow') {
-          // Basic parser for "Xpx Ypx Blurpx Color"
-          const parts = s.value.match(
-            /(-?\d+(\.\d+)?)px\s+(-?\d+(\.\d+)?)px\s+(\d+(\.\d+)?)px\s+(.+)/,
-          );
-          if (parts) {
-            setShadowX(parseFloat(parts[1]));
-            setShadowY(parseFloat(parts[3]));
-            setShadowBlur(parseFloat(parts[5]));
-            setShadowColor(parts[7].trim());
-          }
-        }
-      }
-    });
-
-    if (!foundBorder) setBorderWidth(1);
-  }, [style, tableHProperties]);
 
   const handleStyleSubmit = () => {
     let styleString = '';
 
     // --- Border CSS ---
-    if (borderWidth >= 0) {
+    if (borderWidth > 0) {
       styleString += `border-width: ${borderWidth}px; `;
       styleString += `border-style: ${borderStyle}; `;
       styleString += `border-color: ${borderColor}; `;
@@ -193,11 +171,21 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
       styleString += `box-shadow: ${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowColor}; `;
     }
 
-    setTableStyle(styleString);
-    setStripedRows(stripedEnabled, stripeOddColor, stripeEvenColor);
-    onContentWidthSave(
-      blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue,
-    );
+    if (
+      Object.entries(draft).some(
+        ([key, value]) => Reflect.get(initial, key) !== value,
+      )
+    )
+      setTableStyle(styleString);
+    if (
+      stripedEnabled !== stripes ||
+      (stripedEnabled && (stripeOddColor !== odd || stripeEvenColor !== even))
+    ) {
+      setStripedRows(stripedEnabled, stripeOddColor, stripeEvenColor);
+    }
+    const width =
+      blockWidthValue === BLOCK_WIDTH_INHERIT ? undefined : blockWidthValue;
+    if (width !== contentWidth) onContentWidthSave(width);
     setIsStyleDialogOpen(false);
   };
 
@@ -381,25 +369,25 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
             value={borderWidth}
             min={0}
             max={20}
-            onChange={setBorderWidth}
+            onChange={(value) => setDraft({ ...draft, borderWidth: value })}
           />
           <StyleColor
             label="Border color"
             value={borderColor}
-            onChange={setBorderColor}
+            onChange={(value) => setDraft({ ...draft, borderColor: value })}
           />
           <SelectorMainUi
             label="Border style"
             defaultValue={borderStyle}
             options={BorderStyles}
-            onSelect={setBorderStyle}
+            onSelect={(value) => setDraft({ ...draft, borderStyle: value })}
           />
           <StyleNumber
             label="Border radius"
             value={borderRadius}
             min={0}
             max={50}
-            onChange={setBorderRadius}
+            onChange={(value) => setDraft({ ...draft, borderRadius: value })}
           />
         </StylePanel>
         <StylePanel title="Drop shadow">
@@ -408,7 +396,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
             value={shadowX}
             min={-50}
             max={50}
-            onChange={setShadowX}
+            onChange={(value) => setDraft({ ...draft, shadowX: value })}
             limitInput={false}
           />
           <StyleNumber
@@ -416,7 +404,7 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
             value={shadowY}
             min={-50}
             max={50}
-            onChange={setShadowY}
+            onChange={(value) => setDraft({ ...draft, shadowY: value })}
             limitInput={false}
           />
           <StyleNumber
@@ -424,13 +412,13 @@ export const TableStyleDialog: React.FC<TableStyleProps> = ({
             value={shadowBlur}
             min={0}
             max={50}
-            onChange={setShadowBlur}
+            onChange={(value) => setDraft({ ...draft, shadowBlur: value })}
             limitInput={false}
           />
           <StyleColor
             label="Shadow color"
             value={shadowColor}
-            onChange={setShadowColor}
+            onChange={(value) => setDraft({ ...draft, shadowColor: value })}
           />
         </StylePanel>
         <StylePanel wide title="Content width">
