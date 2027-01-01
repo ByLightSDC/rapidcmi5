@@ -1,3 +1,4 @@
+import { listFiles } from 'isomorphic-git';
 import { useContext } from 'react';
 import { act, render, waitFor } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
@@ -642,6 +643,23 @@ describe('the list of changes in a committed project', () => {
       { name: 'beta/new.txt', status: 'untracked' },
       ...withStatus('deleted_unstaged'),
     ]);
+  });
+
+  it('keeps a staged draft when the course cannot be removed', async () => {
+    const draft = 'beta/draft.md';
+    await run(() => git.handleCreateFile(draft, false, 'draft'));
+    await run(() => git.handleStageAll(true));
+    const staged = () =>
+      listFiles({ fs: fs.fs, dir: disk, gitdir: disk + '.rapid-git' });
+    expect(await staged()).toContain(draft);
+    volume.unlinkSync(disk + draft);
+    jest
+      .spyOn(fs.fs.promises, 'unlink')
+      .mockRejectedValue(new Error('Access denied'));
+    await remove('beta');
+
+    expect(courses()).toContain('beta');
+    expect(await staged()).toContain(draft);
   });
 
   it('shows the files that a failed deletion removed', async () => {

@@ -1032,7 +1032,12 @@ export const GitContextProvider = (props: tProviderProps) => {
 
   const handleDeleteCourse = async (courseName: string) => {
     const r = getRepoAccess(repoAccessObject);
-    await deleteCourse(r, courseName, () => resolveDir(r, courseName));
+    await deleteCourse(r, courseName, async (isDeleted) => {
+      if (isDeleted && (await usesGit(r))) {
+        await gitOperator.removeDeletedNewFiles(r, courseName);
+      }
+      await resolveDir(r, courseName);
+    });
   };
 
   const handleLoadCourse = async (

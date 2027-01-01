@@ -1242,6 +1242,36 @@ describe.each([
     expect(readProjectFile('course/RC5.yaml')).toContain('Remote title');
   });
 
+  it('pulls after a course that was never committed is deleted', async () => {
+    await run(() =>
+      git.handleCreateCourse({
+        courseName: 'extra',
+        courseDescription: '',
+        courseId: 'https://example.com/extra',
+        firstAuName: 'Intro',
+      }),
+    );
+    // A file that the author deleted elsewhere stays for the author to tick.
+    await fs.createFile(project, 'draft.md', ownText);
+    await operations.gitStageFile(project, 'draft.md');
+    await fs.deleteFile(project, 'draft.md');
+    expect(await isomorphicGit.listFiles(repo())).toContain('extra/RC5.yaml');
+
+    await run(() => git.handleDeleteCourse('extra'));
+
+    const staged = await isomorphicGit.listFiles(repo());
+    expect(staged.filter((file) => file.startsWith('extra/'))).toEqual([]);
+    expect(staged).toContain('draft.md');
+    await run(() => git.handleStageAll(false, ['draft.md']));
+    const tip = commitRemote('remote.md', 'remote');
+    expect(await pull()).toBeNull();
+    expect(await branchTip()).toBe(tip);
+
+    // A course with a commit is deleted for the next commit to tell.
+    await run(() => git.handleDeleteCourse('other'));
+    expect(await isomorphicGit.listFiles(repo())).toContain('other/RC5.yaml');
+  });
+
   it('checks what is pushed after the course was read again', async () => {
     commitRemote(slides[0], incomingText);
     const { gitFacts } = GitOperations.prototype;

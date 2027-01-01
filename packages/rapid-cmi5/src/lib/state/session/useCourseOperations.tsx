@@ -1214,7 +1214,7 @@ export const useCourseOperations = (
   const deleteCourse = async (
     r: RepoAccessObject,
     courseName: string,
-    readStatus: () => Promise<void>,
+    readStatus: (isDeleted: boolean) => Promise<void>,
   ) => {
     debugLog('delete course');
 
@@ -1270,15 +1270,13 @@ export const useCourseOperations = (
       }
 
       // A deletion that failed can have removed a part of the files.
-      const isStatusRead =
-        !isProjectOpen() ||
-        (await readStatus().then(
-          () => true,
-          (error) => {
-            debugLogError(`No git status of ${courseName}: ${error}`);
-            return false;
-          },
-        ));
+      const isStatusRead = await readStatus(isDeleted).then(
+        () => true,
+        (error) => {
+          debugLogError(`No git status of ${courseName}: ${error}`);
+          return false;
+        },
+      );
       if (!isDeleted) throw new AuthorError(deleteCourseFailMessage);
       if (!isStatusRead) warn(gitStatusNotReadTitle, gitStatusNotReadMessage);
     };

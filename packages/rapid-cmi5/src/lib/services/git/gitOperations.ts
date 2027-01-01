@@ -1165,12 +1165,13 @@ export class GitOperations {
 
   /**
    * Takes out of the index the new files that were staged and then deleted, so
-   * that finishing a merge does not bring them back.
+   * that they do not stop a pull and a merge does not bring them back.
+   * @param folder The only folder to do this in, or the project without it.
    */
-  private removeDeletedNewFiles = async (r: RepoAccessObject) => {
+  removeDeletedNewFiles = async (r: RepoAccessObject, folder?: string) => {
     await this.gitRemoveFromIndex(
       r,
-      (await this.readStatusRows(r))
+      (await this.readStatusRows(r, folder === undefined ? folder : [folder]))
         .filter(
           ([, HEAD, WORKDIR, STAGE]) =>
             getFileStatus(HEAD, WORKDIR, STAGE) === 'added_then_deleted',
