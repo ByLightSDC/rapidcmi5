@@ -5,9 +5,11 @@ import {
 } from '@rapid-cmi5/cmi5-build-common';
 import {
   fontPresets,
+  getMermaidAlign,
   getAdmonitionColor,
   getAdmonitionIcon,
   statementFontPresets,
+  type MermaidAlign,
 } from '@rapid-cmi5/ui';
 import type { Element, Root as HtmlRoot } from 'hast';
 import type { ImageReference, Root } from 'mdast';
@@ -16,6 +18,7 @@ import type { ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import type { Plugin } from 'unified';
 import { activityCard } from './ActivityCard';
+import { ComparedDiagram } from './ComparedDiagram';
 import { quietSpaces } from './quietSpaces';
 import type { SlideComparisonProps, SlideVersion } from './SlideComparison';
 import { SlidePicture } from './SlidePicture';
@@ -166,6 +169,7 @@ export function slideMarkdown(
   const quizzes = new Map<number, ReactNode>();
   const cards = new Map<number, ReactNode>();
   const blocks = new Map<number, Block>();
+  const diagrams = new Map<number, { code: string; align: MermaidAlign }>();
   let quiet = (start: number, end: number) => slide.text.slice(start, end);
   let quietText: string | undefined;
   let unsupported = false;
@@ -181,6 +185,12 @@ export function slideMarkdown(
       if (node.type === 'imageReference') references.push(node);
       if (node.type === 'definition' && !addresses.has(node.identifier)) {
         addresses.set(node.identifier, node.url);
+      }
+      if (node.type === 'code' && node.lang === 'mermaid') {
+        diagrams.set(node.position?.start.offset ?? -1, {
+          code: node.value,
+          align: getMermaidAlign(node.meta),
+        });
       }
       if (node.type === 'textDirective') {
         node.data = { hName: 'span' };
@@ -245,6 +255,13 @@ export function slideMarkdown(
               props.style.trim(),
             );
           if (color) node.properties.style = color[1] + ': ' + color[2];
+          break;
+        }
+        case 'pre': {
+          const diagram = diagrams.get(node.position?.start.offset ?? -1);
+          if (!diagram) break;
+          node.tagName = 'figure';
+          node.children = [text(diagram.code)];
           break;
         }
         case 'ol':
@@ -346,6 +363,10 @@ export function slideMarkdown(
     div({ node, children }) {
       const block = blocks.get(node?.position?.start.offset ?? -1);
       return block ? <>{block(children)}</> : <div>{children}</div>;
+    },
+    figure({ node }) {
+      const diagram = diagrams.get(node?.position?.start.offset ?? -1);
+      return diagram ? <ComparedDiagram {...diagram} /> : null;
     },
     img({ src, alt, width }) {
       return picture(

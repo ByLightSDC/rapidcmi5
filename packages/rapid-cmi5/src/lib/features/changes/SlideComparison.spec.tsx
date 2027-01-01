@@ -8,8 +8,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { getAdmonitionIcon } from '@rapid-cmi5/ui';
+import { isOrdinary } from './ComparedDiagram';
 import type { SlideComparisonProps } from './SlideComparison';
 
 jest.mock('@rapid-cmi5/ui', () => {
@@ -20,6 +22,17 @@ jest.mock('@rapid-cmi5/ui', () => {
     getAdmonitionIcon: jest.fn(actual.getAdmonitionIcon),
   };
 });
+
+// Drawing needs a real page, so a diagram stands here with its code as the text.
+jest.mock('mermaid', () => ({
+  __esModule: true,
+  default: {
+    initialize: () => undefined,
+    render: async (_: string, code: string) => ({
+      svg: '<svg role="img"><text>' + code + '</text></svg>',
+    }),
+  },
+}));
 
 // The editor test preset replaces Markdown with a paragraph. Bundle the installed parser
 // as the editor directive specs do, keeping the test page's React and product theme.
@@ -653,9 +666,6 @@ for (const release of ['v0.28.0', 'v0.28.0-web']) {
             .map((child) => child.textContent)
             .join(' ');
           if (path === 'fixtures/blocks/text/slide-10.md') {
-            expect(region.querySelector('pre code')?.textContent).toContain(
-              'Egg --> Chick',
-            );
             expect(sourceOf(region).textContent).toContain('Egg --> Chick');
           }
           const sample = samples.get(path);
@@ -814,25 +824,80 @@ it('keeps the two whole tables inline when a new column changes the structure', 
   );
 });
 
-it('shows diagram code and marks just the changed lines', () => {
-  const diagram = (bird: string) =>
-    '```mermaid\ngraph TD\nEgg --> ' + bird + '\n```';
-  render(compare(diagram('Chick'), diagram('Gosling')));
-  expect(before().querySelector('pre code del')?.textContent?.trim()).toBe(
-    'Removed Egg --> Chick',
-  );
-  expect(current().querySelector('pre code mark')?.textContent?.trim()).toBe(
-    'Added Egg --> Gosling',
-  );
+it('draws ordinary diagrams and shows the code of the others', () => {
+  const label = (text: string) => `graph TD\nA["${text}"] --> B`;
+  const inBird = (line: string) => `classDiagram\nclass Bird {\n  ${line}\n}`;
+  const generic = '~1~img src=https:example.com/bird.png~2~';
+  const ordinary = [
+    label('Wren’s “first” ‘nest’… → 5 € or $5'),
+    label('R&D, eggs & more<br>TCP/IP, 50 %, ~10 eggs, 2 < 3'),
+    label('Bird #1 in C#; 雀、巣。'),
+    '%% The first weeks\n%%without a space\n\ngraph TD\nA --> B',
+    'graph TD\nA --> B\nstyle A fill:#fff,stroke:#333;',
+    inBird('#List~Egg~ eggs'),
+    'journey\ntitle Day\nsection Morning\nSing: 5: Wren',
+    'gitGraph\ncommit id: "one"\nbranch nest',
+  ];
+  const others = [
+    label('#60;img#62;'),
+    label('#amp;lt;'),
+    label('R&lt;D'),
+    label('R&ltD'),
+    label('ﬂ°°60¶ß'),
+    label('é#60;'),
+    label("<img src='bird.png'>"),
+    label("Bird <img src='/%%{init: {}}%%/example.com/bird.png'>"),
+    label("Bird <img srcset=', #47;/example.com/bird.png 1x'>"),
+    label('<< img src=https:example.com/bird.png >'),
+    label(`<1 <= ${generic}`),
+    inBird(`+String${generic} x`),
+    inBird(`+fly(${generic} x) int`),
+    inBird(generic),
+    `classDiagram\nBird --> Owl : ${generic}`,
+    `erDiagram\nBIRD {\n  string${generic} x\n}`,
+    `erDiagram\nBIRD {\n  string x "${generic}"\n}`,
+    'graph TD\nA --> B\nstyle A fill:url(bird.png)',
+    'graph TD\nA --> B\nstyle A fill:#fff;#47;',
+    'graph TD\nA@{ img: "bird.png" }',
+    'graph TD\nclick A href "bird"',
+    '%%{init: {"themeCSS": "svg {}"}}%%\ngraph TD\nA --> B',
+    '%% graph TD\nC4Context',
+    '---\ntitle: Birds\n---\ngraph TD\nA --> B',
+  ];
+  expect(ordinary.filter((code) => !isOrdinary(code))).toEqual([]);
+  expect(others.filter(isOrdinary)).toEqual([]);
 });
 
-it('keeps diagrams as code in the current slide file preview', () => {
-  const text = '```mermaid\ngraph TD\nEgg --> Chick\n```';
-  const view = render(
-    <SlidePreview slide={side('Current', text).slide} readFile={read} />,
+it('draws both forms of a changed diagram and compares their code on request', async () => {
+  const diagram = (bird: string) =>
+    [
+      '```mermaid',
+      'graph TD',
+      '%% The first weeks',
+      'Nest["50 % sand & clay<br/>wet/dry"] <-->|2 < 3| Egg',
+      'style Nest fill:#fff,stroke:#333;',
+      'Egg --> ' + bird,
+      '```',
+    ].join('\n');
+  // The page of this test cannot tell what is in view, so nothing waits for it.
+  const { IntersectionObserver } = window;
+  Reflect.deleteProperty(window, 'IntersectionObserver');
+  render(compare(diagram('Chick'), diagram('Gosling')));
+  for (const [region, bird] of [
+    [before(), 'Chick'],
+    [current(), 'Gosling'],
+  ] as const)
+    expect(
+      (await within(region).findByText(RegExp(bird))).closest('[inert]'),
+    ).not.toBeNull();
+  Object.assign(window, { IntersectionObserver });
+  expect(before().querySelector('del')).toBeNull();
+  fireEvent.click(within(current()).getByRole('button', { name: 'View code' }));
+  expect(before().querySelector('del')?.textContent?.trim()).toBe(
+    'Removed Egg --> Chick',
   );
-  expect(view.container.querySelector('pre code')?.textContent).toContain(
-    'Egg --> Chick',
+  expect(current().querySelector('mark')?.textContent?.trim()).toBe(
+    'Added Egg --> Gosling',
   );
 });
 
@@ -1312,9 +1377,13 @@ describe('random edits', () => {
     text.match(/[\p{L}\p{M}\p{N}_]+|[^\s\p{L}\p{M}\p{N}_]|\s+/gu) ?? [];
   // A picture counts by its file alone, and colours or numbers of a list by nothing.
   const picture = async () => null;
+  // A diagram is drawn later, so its code stands for it here.
   const drawing = (text: string) =>
     renderToStaticMarkup(
-      <SlidePreview slide={side('Slide', text).slide} readFile={picture} />,
+      <SlidePreview
+        slide={side('Slide', text.replace('```mermaid', '```text')).slide}
+        readFile={picture}
+      />,
     )
       .replace(/ [\w-]+="[^"]*"/g, '')
       .replace(/(Loading picture|in this comparison) · [^<]* · /g, '$1 · ');
@@ -1348,6 +1417,7 @@ describe('random edits', () => {
   };
 
   it('are marked in the drawing, or the slide text is open', () => {
+    const logged = jest.spyOn(console, 'error');
     let seed = 7;
     const random = (size: number) => {
       seed = (seed * 48271) % 2147483647;
@@ -1400,5 +1470,10 @@ describe('random edits', () => {
     }
     // Edits of plain words must not all end in the slide text.
     expect(closed).toBeGreaterThan(30);
+    const problems = logged.mock.calls.filter(([message]) =>
+      String(message).includes('unique "key"'),
+    );
+    logged.mockRestore();
+    expect(problems).toEqual([]);
   }, 60_000);
 });
