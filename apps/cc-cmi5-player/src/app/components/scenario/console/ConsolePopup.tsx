@@ -39,7 +39,7 @@ import './virtual-keyboard/osk.css';
 import { ConsoleWindowManager } from './ConsoleWindowManager';
 import ConnectionAttemptDisplay from './ConnectionAttemptDisplay';
 import { getTunnelErrorMessage } from './constants';
-import { isTextConsole } from '../lab/ConsoleLabel';
+import { consoleType, isTextConsole } from '../lab/ConsoleLabel';
 import { ConsoleContext } from './ConsoleContext';
 import { authIdToken, isSSOEnabled } from '@rapid-cmi5/keycloak';
 import {
@@ -68,6 +68,11 @@ const pictureFocus = {
 
 // guacamole connection settings
 const guacProtocol = 'wss';
+
+/** A connection that is not up takes what is sent and drops it without a word. */
+const isLineUp = (state: Guacamole.Tunnel.State) =>
+  state === Guacamole.Tunnel.State.OPEN ||
+  state === Guacamole.Tunnel.State.UNSTABLE;
 
 // window default size
 const DEFAULT_WINDOW_WIDTH = 800;
@@ -228,6 +233,8 @@ export function ConsolePopup(props: ConsolePopupProps) {
   const connectionUrlRef = useRef<string>(connectionUrl); //MICO??
   const [connectionCounter, setConnectionCounter] = useState<number>(-1);
   const [isConnected, setIsConnected] = useState(false);
+  // Not the same as connected, which a window without a frame keeps after a loss.
+  const [isLineOpen, setIsLineOpen] = useState(false);
   const [numConnectionAttempts, setNumConnectionAttempts] = useState(1);
   const shouldCleanupOnDismountRef = useRef(false);
   const isStoringPositionOnClose = useRef(false);
@@ -356,7 +363,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
     new Guacamole.OnScreenKeyboard(keyboardData),
   );
 
-  const tunnelRef = useRef(null);
+  const tunnelRef = useRef<Guacamole.Tunnel | null>(null);
   const guacClientRef = useRef<any>(null);
 
   /**
@@ -867,6 +874,8 @@ export function ConsolePopup(props: ConsolePopupProps) {
    * Copy the text contents of the local clipboard to the remote clipboard.
    */
   const handleLocalClipboardPaste = async () => {
+    // The next keys are for the machine, and Enter or Space must not paste again.
+    commandsRef.current.focus();
     try {
       const textFromLocalClipboard = await navigator.clipboard.readText();
 
@@ -882,6 +891,12 @@ export function ConsolePopup(props: ConsolePopupProps) {
       await sendScenarioEvent('copy_paste_change', {
         clipboardContent: 'copied text',
       });
+
+      // The line can be lost while the text is read.
+      const tunnel = tunnelRef.current;
+      if (!tunnel || !isLineUp(tunnel.state)) {
+        throw new Error('The console is not connected.');
+      }
 
       const stream = guacClientRef.current.createClipboardStream('text/plain');
       const writer = new Guacamole.StringWriter(stream);
@@ -1271,6 +1286,7 @@ export function ConsolePopup(props: ConsolePopupProps) {
 
       // Only the tunnel tells that the server ended the session normally.
       tunnel.onstatechange = (state: Guacamole.Tunnel.State) => {
+        setIsLineOpen(isLineUp(state));
         if (state === Guacamole.Tunnel.State.CLOSED) reportEnd('ended');
       };
 
@@ -1801,28 +1817,44 @@ export function ConsolePopup(props: ConsolePopupProps) {
                   </IconButton>
                 </Tooltip>
 
-                {protocol === 'RDP' && (
+                {consoleType(protocol ?? '') === 'RDP' && (
                   <Tooltip
                     arrow
+                    describeChild
                     enterDelay={500}
                     enterNextDelay={500}
-                    title="Copy to Clipboard"
+                    title="Paste"
                     slotProps={{
                       popper: {
                         style: { zIndex },
                       },
                     }}
                   >
-                    <IconButton
+                    {/* A disabled button sends no events to the tooltip. */}
+                    <Box
+                      component="span"
                       sx={{
+                        display: 'flex',
                         position: 'absolute',
                         right: isTab ? 66 : 156,
-                        color: (theme) => theme.header.buttonColor,
                       }}
-                      onClick={handleLocalClipboardPaste}
                     >
-                      <ClipboardPaste size={controlSizes.icon} />
-                    </IconButton>
+                      <IconButton
+                        aria-label="Paste"
+                        disabled={!isLineOpen}
+                        sx={{
+                          color: (theme) => theme.header.buttonColor,
+                          '&.Mui-disabled': {
+                            color: (theme) => theme.header.buttonColor,
+                            opacity: (theme) =>
+                              theme.palette.action.disabledOpacity,
+                          },
+                        }}
+                        onClick={handleLocalClipboardPaste}
+                      >
+                        <ClipboardPaste size={controlSizes.icon} />
+                      </IconButton>
+                    </Box>
                   </Tooltip>
                 )}
               </Box>

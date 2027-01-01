@@ -15,9 +15,10 @@ jest.mock('@rapid-cmi5/keycloak', () => ({
   authIdToken: () => '',
   isSSOEnabled: () => false,
 }));
+const mockToaster = jest.fn();
 jest.mock('@rapid-cmi5/ui', () => ({
   ...jest.requireActual('../../testSupport/controls').controls,
-  useToaster: () => jest.fn(),
+  useToaster: () => mockToaster,
   debugLog: jest.fn(),
   debugLogError: jest.fn(),
   debugLogSuccess: jest.fn(),
@@ -138,6 +139,7 @@ const display = () => {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockToaster.mockClear();
   // The test setup replaces it, and the popup finds its own elements with it.
   document.getElementById = Document.prototype.getElementById;
   sockets = [];
@@ -464,4 +466,71 @@ describe('the size of the console picture', () => {
       expect(sizes()).toEqual([]);
     },
   );
+});
+
+describe('the toolbar of a console without a frame', () => {
+  const open = async (protocol?: string) => {
+    render(
+      withStore(
+        <ConsoleProvider>
+          <ConsolePopup {...popup} protocol={protocol} />
+        </ConsoleProvider>,
+      ),
+    );
+    await login();
+  };
+  const paste = () => screen.getByRole('button', { name: 'Paste' });
+  const clipboard = (readText: () => Promise<string>) =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText },
+    });
+  const pasted = () =>
+    sockets[0].sent.filter((line) => /^\d\.(clipboard|blob|end),/.test(line));
+
+  it.each(['RDP', 'rdp'])(
+    'sends the clipboard to a %s machine and goes back to it',
+    async (protocol) => {
+      clipboard(async () => 'hello');
+      await open(protocol);
+      sockets[0].answer();
+      act(() => paste().focus());
+      await act(async () => {
+        fireEvent.click(paste());
+      });
+      expect(pasted()).toEqual([
+        '9.clipboard,1.0,10.text/plain;',
+        '4.blob,1.0,8.aGVsbG8=;',
+        '3.end,1.0;',
+      ]);
+      expect(display()).toHaveFocus();
+    },
+  );
+
+  it('does not paste into a connection that is lost', async () => {
+    let read: (text: string) => void = () => undefined;
+    clipboard(() => new Promise((resolve) => (read = resolve)));
+    await open('RDP');
+    expect(paste()).toBeDisabled();
+    sockets[0].answer();
+    fireEvent.click(paste());
+    sockets[0].drop(1006);
+    await act(async () => read('hello'));
+    expect(pasted()).toEqual([]);
+    expect(mockToaster.mock.calls).toEqual([
+      [
+        {
+          message: 'Local clipboard could NOT be copied to remote clipboard',
+          severity: 'error',
+        },
+      ],
+    ]);
+    expect(paste()).toBeDisabled();
+  });
+
+  it.each(['vnc', undefined])('has no Paste for %s', async (protocol) => {
+    await open(protocol);
+    expect(screen.getByLabelText('Ctrl-Alt-Del')).toBeInTheDocument();
+    expect(screen.queryAllByLabelText('Paste')).toHaveLength(0);
+  });
 });
