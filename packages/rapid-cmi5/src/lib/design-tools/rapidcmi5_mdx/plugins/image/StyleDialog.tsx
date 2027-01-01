@@ -121,8 +121,8 @@ export const StyleDialog: React.FC<StyleProps> = ({
   };
 
   // compute the transform for flipping
-  const scaleX = isFlipVertical ? -1 : 1;
-  const scaleY = isFlipHorizontal ? -1 : 1;
+  const scaleX = isFlipHorizontal ? -1 : 1;
+  const scaleY = isFlipVertical ? -1 : 1;
   const transformValue =
     isFlipHorizontal || isFlipVertical
       ? `scale(${scaleX}, ${scaleY})`
