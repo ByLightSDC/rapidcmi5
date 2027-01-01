@@ -122,6 +122,8 @@ export const blockLayout = {
   },
   minHeight: 60,
   tabHeight: `${controlSizes.target}px`,
+  videoWidth: 640,
+  videoRatio: '4 / 3',
   videoTools: '90px',
   calloutMinWidth: 100,
   avatar: { normal: 72, large: 160 },

@@ -1,3 +1,4 @@
+import { learnerLayout } from './theme/learner';
 import { blockLayout } from './theme/blocks';
 import {
   BlockPaddingEnum,
@@ -165,16 +166,27 @@ export function generateLessonThemeStyleTag(
   const widthRule = css.maxWidth
     ? `
   .${scopedClass} {
-    --content-margin: calc((100% - ${css.maxWidth}) / 2);
+    --lesson-content-width: ${css.maxWidth};
+    --content-margin: calc((100% - var(--lesson-content-width)) / 2);
+  }
+  @media ${learnerLayout.phoneWindow} {
+    .${scopedClass} {
+      --lesson-content-width: 100%;
+    }
+  }
+  .${scopedClass} .mdxeditor-root-contenteditable > div > div > a:has(img) {
+    display: block;
   }
   .${scopedClass} .mdxeditor-root-contenteditable {
     overflow: visible;
   }
   .${scopedClass} .mdxeditor-root-contenteditable > div > div > [data-lexical-decorator],
+  .${scopedClass} .mdxeditor-root-contenteditable > div > div > table,
+  .${scopedClass} .mdxeditor-root-contenteditable > div > div > a:has(img),
   .${scopedClass} .mdxeditor-root-contenteditable > div > div > video,
   .${scopedClass} .mdxeditor-root-contenteditable > div > div > audio,
   .${scopedClass} .mdxeditor-root-contenteditable > div > div > p > audio {
-    max-width: ${css.maxWidth};
+    max-width: var(--lesson-content-width);
     margin-left: auto;
     margin-right: auto;
   }
@@ -221,7 +233,7 @@ export function generateLessonThemeStyleTag(
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > h4,
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > h5,
     .${scopedClass} .mdxeditor-root-contenteditable > div > div > h6 {
-      max-width: ${css.maxWidth};
+      max-width: var(--lesson-content-width);
       margin-left: auto;
       margin-right: auto;
     }`

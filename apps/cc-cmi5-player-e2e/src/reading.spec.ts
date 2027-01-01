@@ -6,6 +6,40 @@ const reading = {
   text: 'First paragraph.\n\n## More\n\nRead on.',
 };
 
+test('a video and an inserted table fit the reading column on a phone', async ({
+  page,
+  openLesson,
+}) => {
+  await page.route('https://www.youtube.com/**', (route) =>
+    route.fulfill({ body: '' }),
+  );
+  await openLesson({
+    ...reading,
+    courseTheme: { contentWidth: 'medium' },
+    text: [
+      'Read on.',
+      '::youtube{#abcdefghijk}',
+      '<table class="rc5-table"><thead><tr><th>Lake</th></tr></thead><tbody><tr><td>Garda</td></tr></tbody></table>',
+    ].join('\n\n'),
+  });
+  const frame = page.getByTitle('YouTube video player');
+  const column = page.locator('p').filter({ hasText: 'Read on.' });
+  const table = page.getByRole('table');
+  await expect(frame).toBeVisible();
+  await expect(table).toBeVisible();
+  const width = async (part: typeof column) =>
+    part.evaluate((element) => element.getBoundingClientRect().width);
+  expect.soft(await width(table)).toBeCloseTo(await width(column), 0);
+  expect.soft(await width(frame)).toBeLessThanOrEqual(640);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect.soft(await width(column)).toBeGreaterThan(280);
+  expect.soft(await width(frame)).toBeCloseTo(await width(column), 0);
+  expect((await frame.boundingBox())?.height).toBeCloseTo(
+    (await width(frame)) * 0.75,
+    0,
+  );
+});
+
 test('the lesson introduces the centered slide and its heading occurs once', async ({
   page,
   openLesson,
