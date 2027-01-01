@@ -70,16 +70,19 @@ type PreviewLesson = ReturnType<typeof previewLessons>[number];
 type Visit = ReturnType<typeof visitLesson>;
 type Reading = ReturnType<typeof useReadingSettings>;
 
-const readerStyles = {
+const readerStyles = (mode: Reading['mode']) => ({
   // The editor baseline changes the browser defaults used by the player.
   ':where([data-reader], [data-reader] *)': {
     '&, &::before, &::after': { boxSizing: 'content-box' },
   },
-  // The messages stay above the controls of the slide, as in the player.
+  // Dialogs, menus and tooltips open in the body. They read the colours of the
+  // lesson there, as in the player, and not those of the editor.
   body: {
+    ...cssVariables(productTokens, mode),
+    // The messages stay above the controls of the slide, as in the player.
     '--rc-message-bottom': `${learnerLayout.footer + learnerLayout.lab.statusHeight + productTokens.space.page}px`,
   },
-};
+});
 
 function Summary({
   slides,
@@ -343,7 +346,7 @@ function Screen({
       courseTheme={courseTheme}
       orgTheme={orgTheme}
     >
-      <GlobalStyles styles={readerStyles} />
+      <GlobalStyles styles={readerStyles(reading.mode)} />
       <Box
         ref={root}
         role="dialog"
@@ -351,7 +354,6 @@ function Screen({
         aria-modal="true"
         aria-label="Lesson preview"
         sx={{
-          ...cssVariables(productTokens, reading.mode),
           position: 'fixed',
           inset: 0,
           zIndex: (theme) => theme.zIndex.drawer - 1,
