@@ -121,7 +121,10 @@ import {
   renameCourseInFs,
   slugifyPath,
 } from '../../services/course/useCourseOperationsUtils';
-import { isInside } from '../../services/course/saveProgress';
+import {
+  isInside,
+  withSlideDeletions,
+} from '../../services/course/saveProgress';
 import {
   AuthorError,
   SaveCanceledError,
@@ -794,7 +797,7 @@ export const useCourseOperations = (
         if (!courseSource || editor.courseSource !== courseSource)
           throw new SaveCanceledError();
         const run = {
-          editor,
+          editor: { ...editor, courseOperations: withSlideDeletions(editor) },
           fsInstance,
           repo: courseSource.repoPath,
           slideFiles: new Map(Object.entries(editor.slideFiles ?? {})),
@@ -1368,7 +1371,7 @@ export const useCourseOperations = (
           r,
           fsInstance,
           course: { basePath, courseData: editor.courseData },
-          courseOperationsSet: editor.courseOperations,
+          courseOperationsSet: withSlideDeletions(editor),
           editedSlides,
           earlierChangedFiles: editor.unstagedSavedFiles,
           earlierMatchedSlides: editor.matchedSlides,

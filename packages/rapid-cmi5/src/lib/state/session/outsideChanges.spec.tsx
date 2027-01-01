@@ -20,6 +20,7 @@ import { Provider } from 'react-redux';
 import courseBuilder, {
   addASlide,
   changeViewMode,
+  deleteSlide,
   isDisplayDirty,
   missingSlidePath,
   lastSaveFailed,
@@ -72,7 +73,8 @@ const Probe = () => {
 
 const state = () => store.getState() as RootState;
 const slides = () => state().courseBuilder.courseData.blocks[0].aus[0].slides;
-const file = (path: string) => volume.readFileSync(disk + path, 'utf8');
+const file = (path: string) =>
+  volume.readFileSync(disk + path, 'utf8').toString();
 /** Changes a file as another program does. */
 const changeOutside = (path: string, text: string) =>
   volume.writeFileSync(disk + path, text);
@@ -398,6 +400,41 @@ it('keeps inline text when only the course file has it', async () => {
   await save();
   await act(() => project.handleLoadCourse('course'));
   expect(slides()[0].content).toBe('kept');
+});
+
+it('keeps an outside edit in a deleted lesson and removes the other slide', async () => {
+  const path = 'course/RC5.yaml';
+  const course = parseCourseDataYamlForEditor(file(path));
+  const { aus } = course.blocks[0];
+  aus.push({
+    ...aus[0],
+    auName: 'Next',
+    dirPath: 'course/next',
+    slides: [{ slideTitle: 'Next', filepath: 'course/next/next.md' }],
+  });
+  volume.mkdirSync(disk + 'course/next');
+  changeOutside('course/next/next.md', 'next');
+  changeOutside(path, stringifyCourseDataYaml(course));
+  await act(() => project.handleLoadCourse('course'));
+  act(() => actions.deleteLesson(0));
+  changeOutside(second, 'outside');
+  await save('Use the other text');
+  expect(file(second)).toBe('outside');
+  expect(volume.existsSync(disk + first)).toBe(false);
+  expect(parseCourseDataYamlForEditor(file(path)).blocks[0].aus).toHaveLength(
+    1,
+  );
+});
+
+it('asks before removing a slide changed outside the editor', async () => {
+  changeOutside(second, 'outside');
+  act(() => {
+    store.dispatch(deleteSlide({ lessonIndex: 0, slideIndex: 1 }));
+  });
+  expect(await save('Cancel')).toBeInstanceOf(SaveCanceledError);
+  expect(file(second)).toBe('outside');
+  await save('Use the other text');
+  expect(file(second)).toBe('outside');
 });
 
 it('asks before the rename of a course writes the slides', async () => {

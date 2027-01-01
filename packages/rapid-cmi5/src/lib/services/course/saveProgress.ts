@@ -212,6 +212,34 @@ export const applyMove = (editor: EditorCourse, move: Move) => {
   );
 };
 
+// Check and delete each saved slide before removing the folder. A file the
+// author keeps must also keep its parent folders.
+export function withSlideDeletions(
+  {
+    courseData,
+    courseOperations,
+    slideFiles,
+  }: EditorCourse & { slideFiles?: SlideFiles },
+  keep: string[] = [],
+) {
+  const operations: Record<string, Operation> = {};
+  for (const [path, operation] of Object.entries(courseOperations)) {
+    if (operation === Operation.Delete) {
+      for (const file of Object.keys(slideFiles ?? {})) {
+        if (
+          file !== path &&
+          isInside(path, file) &&
+          !slidesAtPath(courseData, file).length
+        )
+          operations[file] = Operation.Delete;
+      }
+      if (keep.some((file) => isInside(path, file))) continue;
+    }
+    operations[path] = operation;
+  }
+  return operations;
+}
+
 /**
  * Drops the pending work for the files of a lesson that was removed. Deleting its
  * folder covers the files that are on disk. A write that stayed pending would also
