@@ -214,6 +214,11 @@ export function commitFailure(
           return otherBranchMessage;
         case 'otherCommit':
           return 'Another program changed the branch, so nothing was committed. Check the list of changes, then commit again.';
+        case 'indexUnknown':
+          return withSourceControlHelp(
+            'The last commit was interrupted, and its list of staged files could not be finished. Nothing was committed now. In Source Control, check that only changes you want are ticked, then commit again.',
+            developerTools,
+          );
         case 'unresolved':
           return withSourceControlHelp(
             `Fix and stage these files first: ${nameFiles(outcome.files)}.`,
@@ -226,6 +231,8 @@ export function commitFailure(
               : `The staged content of ${nameFiles(outcome.files)} differs from the files on disk. Tick their rows in Source Control to stage them before committing.`,
             developerTools,
           );
+        case 'indexBehind':
+          return indexBehindMessage(outcome.files, developerTools);
         case 'stagedAsDeleted':
           return withSourceControlHelp(
             `Staged as deleted, but still in the project: ${nameFiles(outcome.files)}. Nothing was committed. To keep these files, untick their rows in Source Control. To delete them, leave the rows ticked. Then commit there.`,
@@ -241,6 +248,13 @@ export function commitFailure(
       }
   }
 }
+
+/** Which files of the last commit only the author can still stage. */
+export const indexBehindMessage = (files: string[], developerTools = true) =>
+  withSourceControlHelp(
+    `The last commit was interrupted, and the list of staged files was changed since, so Source Control still shows these files of the commit: ${nameFiles(files)}. Click the checkbox of each of them there once before you commit again.`,
+    developerTools,
+  );
 
 /** What the author still has to do after a commit, or null when that is nothing. */
 export const commitWarning = (

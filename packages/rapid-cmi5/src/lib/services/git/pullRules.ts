@@ -54,9 +54,12 @@ export type MergeOutcome =
 
 type PullFs = Git.PromiseFsClient & {
   promises: {
-    lstat: (
-      path: string,
-    ) => Promise<{ isDirectory: () => boolean; isFile: () => boolean }>;
+    lstat: (path: string) => Promise<{
+      isDirectory: () => boolean;
+      isFile: () => boolean;
+      size: number | bigint;
+      mtimeMs: number | bigint;
+    }>;
     readdir: (path: string) => Promise<unknown[]>;
     readFile: (path: string, options: { encoding: 'utf8' }) => Promise<unknown>;
     writeFile: (path: string, data: string) => Promise<unknown>;

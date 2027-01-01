@@ -48,7 +48,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
-const isObjectId = (value: unknown) =>
+export const isObjectId = (value: unknown): value is string =>
   isText(value) && /^[0-9a-f]{40}$/.test(value);
 
 /** Whether a value is a list of answers. */
@@ -66,7 +66,7 @@ export const isAnswers = (value: unknown): value is Decision[] =>
 export const isCommits = (value: unknown): value is PulledCommits =>
   isRecord(value) && [value.base, value.mine, value.theirs].every(isObjectId);
 
-const isMade = (value: unknown): value is MadeCommit =>
+export const isMade = (value: unknown): value is MadeCommit =>
   isRecord(value) &&
   isObjectId(value.commit) &&
   (value.index === null || isObjectId(value.index));

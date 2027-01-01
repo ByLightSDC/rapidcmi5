@@ -43,6 +43,8 @@ import {
 import { runPull } from '../course/exclusiveSave';
 import {
   commitFiles,
+  finishBeforeStaging,
+  finishLastCommit,
   forgetCommitted,
   stageInCopy,
   type CommitOutcome,
@@ -812,6 +814,7 @@ export class GitOperations {
       const project = this.commitProject(r);
       if (!project.isStagingNoted)
         return change({ ...project, cache: this.cache });
+      await finishBeforeStaging(project);
       const staged = await stageInCopy(project, files, change);
       if (!staged) return;
       try {
@@ -1223,6 +1226,17 @@ export class GitOperations {
           outcome.reason === 'changed' ? outcome.files : undefined,
         )
       : new CommitNotConfirmedError(failure);
+  };
+
+  /**
+   * Stages the files of a commit that was interrupted.
+   * @returns The files that only the author can stage.
+   */
+  finishCommit = async (r: RepoAccessObject): Promise<string[]> => {
+    if (this.gitFs.isElectron) return window.fsApi.finishCommit(getRepoPath(r));
+    // Browser storage keeps all of a commit or nothing.
+    if (this.savesTogether(r)) return [];
+    return this.changeIndex(() => finishLastCommit(this.commitProject(r)));
   };
 
   gitPush = async (

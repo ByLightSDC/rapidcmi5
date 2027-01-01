@@ -4,6 +4,8 @@ import {
   commitFiles,
   type CommitProject,
   type CommitRequest,
+  finishBeforeStaging,
+  finishLastCommit,
   readReview,
 } from './commitRules';
 
@@ -11,6 +13,7 @@ const dir = '/course';
 const gitdir = `${dir}/.git`;
 const index = `${gitdir}/index`;
 const branchFile = `${gitdir}/refs/heads/main`;
+const commitNote = `${gitdir}/rapid-commit.json`;
 const author = { name: 'Author', email: 'author@example.com' };
 const colleague = { name: 'Colleague', email: 'colleague@example.com' };
 const time = new Date('2026-01-01T00:00:00Z');
@@ -64,6 +67,32 @@ const statusOf = (filepath: string) => git.status({ ...repo, filepath });
 const commit = (from: CommitRequest['from'], message = 'Mine') =>
   commitFiles(project, { from, message, author });
 const review = () => readReview(project);
+/** Commits what Changes shows, and ends the app right before or after this call. */
+const commitUntil = async (
+  isAt: (call: Call) => boolean,
+  end: 'before' | 'after' = 'before',
+) => {
+  const reviewed = await review();
+  let hasEnded = false;
+  let ended: () => void = () => undefined;
+  const stop = (call: Call) => {
+    hasEnded ||= isAt(call);
+    if (!hasEnded) return undefined;
+    ended();
+    return new Promise(() => undefined);
+  };
+  if (end === 'before') onCall = stop;
+  else afterCall = stop;
+  await Promise.race([
+    commit(reviewed),
+    new Promise<void>((resolve) => {
+      ended = resolve;
+    }),
+  ]);
+  expect(hasEnded).toBe(true);
+  onCall = () => undefined;
+  afterCall = () => undefined;
+};
 const once = (isAt: (call: Call) => boolean, run: () => unknown) => {
   let isDone = false;
   return async (call: Call) => {
@@ -695,7 +724,7 @@ describe('A commit of what Changes has shown', () => {
   it('tells when the index could not follow', async () => {
     write('one.md', 'one, edited');
     const reviewed = await review();
-    onCall = once(isWriteOf(index), fail('ENOSPC'));
+    onCall = (call) => isWriteOf(index)(call) && fail('ENOSPC')();
 
     expect(await commit(reviewed)).toEqual({
       status: 'committed',
@@ -703,8 +732,31 @@ describe('A commit of what Changes has shown', () => {
       isIndexBehind: true,
     });
 
+    onCall = () => undefined;
     expect(disk.readFileSync(`${dir}/one.md`, 'utf8')).toBe('one, edited');
     await stage('one.md');
+    expect(await statusOf('one.md')).toBe('unmodified');
+  });
+
+  it('says nothing when the index follows at the second attempt', async () => {
+    write('one.md', 'one, edited');
+    const reviewed = await review();
+    onCall = once(isWriteOf(index), fail('ENOSPC'));
+
+    expect(await commit(reviewed)).toMatchObject({ isIndexBehind: false });
+
+    expect(await statusOf('one.md')).toBe('unmodified');
+    expect(disk.existsSync(commitNote)).toBe(false);
+  });
+
+  it('says nothing when the index already holds all files of the commit', async () => {
+    write('one.md', 'one, edited');
+    await stage('one.md');
+    const reviewed = await review();
+    onCall = (call) => isWriteOf(index)(call) && fail('ENOSPC')();
+
+    expect(await commit(reviewed)).toMatchObject({ isIndexBehind: false });
+
     expect(await statusOf('one.md')).toBe('unmodified');
   });
 
@@ -718,40 +770,6 @@ describe('A commit of what Changes has shown', () => {
 
     expect(await tip()).toBe(reviewed.commit);
     expect(disk.readFileSync(index)).toEqual(bytes);
-  });
-
-  it('keeps a new file in the history when the app ends before the index is replaced', async () => {
-    write('new.md', 'new');
-    const reviewed = await review();
-    let hasEnded = false;
-    let ended: () => void = () => undefined;
-    onCall = (call) => {
-      hasEnded ||= isWriteOf(index)(call);
-      if (!hasEnded) return undefined;
-      ended();
-      return new Promise(() => undefined);
-    };
-    await Promise.race([
-      commit(reviewed),
-      new Promise<void>((resolve) => {
-        ended = resolve;
-      }),
-    ]);
-    expect(disk.readFileSync(`${index}.next`)).not.toHaveLength(0);
-
-    onCall = () => undefined;
-    write('two.md', 'two, edited');
-    await stage('two.md');
-    expect(await commit('save')).toEqual({
-      status: 'refused',
-      reason: 'stagedAsDeleted',
-      files: ['new.md'],
-    });
-    expect(await committed('new.md')).toBe('new');
-
-    await stage('new.md');
-    expect(await commit('save')).toMatchObject({ status: 'committed' });
-    expect(await committed('new.md')).toBe('new');
   });
 
   it('holds a tracked file that the project ignores', async () => {
@@ -911,5 +929,488 @@ describe('Reading the list for Changes', () => {
 
     expect((await review()).files.size).toBe(0);
     expect(read).toEqual([]);
+  });
+});
+
+describe('A commit from Changes that stopped', () => {
+  /** The files that differ from the last commit in the index or on the disk. */
+  const changes = async () =>
+    (await git.statusMatrix(repo))
+      .filter(([, ...states]) => states.join() !== '1,1,1')
+      .map(([file, ...states]) => `${file} ${states.join('')}`);
+  const isIndexStep = isWriteOf(index);
+
+  beforeEach(async () => {
+    await start({ 'one.md': 'one', 'two.md': 'two', 'three.md': 'three' });
+  });
+
+  describe('after the branch moved and before the index was replaced', () => {
+    it.each<[string, () => unknown]>([
+      ['a new file', () => write('new.md', 'new')],
+      ['an edited file', () => write('one.md', 'one, edited')],
+      ['a deleted file', () => remove('one.md')],
+      [
+        'a renamed file',
+        () => {
+          remove('one.md');
+          write('renamed.md', 'one');
+        },
+      ],
+      [
+        'a file that became a folder',
+        () => {
+          remove('one.md');
+          write('one.md/inside.md', 'one');
+        },
+      ],
+      [
+        'several files, one of them staged by a save',
+        async () => {
+          write('new.md', 'new');
+          write('one.md', 'one, edited');
+          remove('two.md');
+          write('three.md', 'three, edited');
+          await stage('three.md');
+        },
+      ],
+    ])('is finished with %s', async (_name, change) => {
+      await change();
+      await commitUntil(isIndexStep);
+      const made = await tip();
+      expect(await changes()).not.toEqual([]);
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(await tip()).toBe(made);
+      expect(await changes()).toEqual([]);
+      expect(disk.existsSync(commitNote)).toBe(false);
+    });
+
+    it.each(['sourceControl', 'save'] as const)(
+      'is finished before %s commits, which keeps the new file',
+      async (from) => {
+        write('new.md', 'new');
+        await commitUntil(isIndexStep);
+        const made = await tip();
+
+        await commit(from);
+
+        const { commit: next } = await git.readCommit({
+          ...repo,
+          oid: await tip(),
+        });
+        expect((await tip()) === made || next.parent[0] === made).toBe(true);
+        expect(await committed('new.md')).toBe('new');
+        expect(await changes()).toEqual([]);
+      },
+    );
+
+    it('is finished before Changes commits', async () => {
+      write('one.md', 'one, edited');
+      await commitUntil(isIndexStep);
+      write('two.md', 'two, edited');
+
+      expect(await commit(await review())).toMatchObject({
+        status: 'committed',
+        isIndexBehind: false,
+      });
+
+      expect(await changes()).toEqual([]);
+    });
+
+    it('leaves what the author wrote since then as an ordinary change', async () => {
+      write('one.md', 'one, edited');
+      await commitUntil(isIndexStep);
+      write('one.md', 'one, edited once more');
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(await changes()).toEqual(['one.md 121']);
+      expect(disk.readFileSync(`${dir}/one.md`, 'utf8')).toBe(
+        'one, edited once more',
+      );
+    });
+
+    it('keeps a submodule that is staged in place of a committed file', async () => {
+      write('new.md', 'new');
+      write('one.md', 'one, edited');
+      const module = await tip();
+      afterCall = once(isStoring, () =>
+        git.updateIndex({
+          ...repo,
+          filepath: 'new.md',
+          oid: module,
+          mode: 0o160000,
+          add: true,
+        }),
+      );
+      await commitUntil(isIndexStep);
+      expect(await committed('new.md')).toBe('new');
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      const [found] = await git.walk({
+        ...repo,
+        trees: [git.STAGE()],
+        map: async (file, [entry]) =>
+          file === 'new.md' ? entry?.oid() : undefined,
+      });
+      expect(found).toBe(module);
+      expect(await stagedText('one.md')).toBe('one, edited');
+    });
+
+    it('is finished on a new branch at the same commit', async () => {
+      write('new.md', 'new');
+      await commitUntil(isIndexStep);
+      disk.writeFileSync(`${gitdir}/refs/heads/next`, `${await tip()}\n`);
+      disk.writeFileSync(`${gitdir}/HEAD`, 'ref: refs/heads/next\n');
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(await changes()).toEqual([]);
+    });
+
+    it('keeps the index when another program staged a file, and names what is left', async () => {
+      write('new.md', 'new');
+      write('one.md', 'one, edited');
+      await commitUntil(isIndexStep);
+      write('two.md', 'two, edited');
+      await git.add({ ...repo, filepath: 'two.md' });
+      const bytes = disk.readFileSync(index);
+      const made = await tip();
+
+      expect(await finishLastCommit(project)).toEqual(['new.md', 'one.md']);
+      for (const from of ['sourceControl', 'save'] as const)
+        expect(await commit(from)).toEqual({
+          status: 'refused',
+          reason: 'indexBehind',
+          files: ['new.md', 'one.md'],
+        });
+      expect(disk.readFileSync(index)).toEqual(bytes);
+      expect(await tip()).toBe(made);
+
+      await git.resetIndex({ ...repo, filepath: 'new.md' });
+      await git.add({ ...repo, filepath: 'one.md' });
+      expect(await commit('sourceControl')).toMatchObject({
+        status: 'committed',
+      });
+      expect(await committed('new.md')).toBe('new');
+      expect(await committed('two.md')).toBe('two, edited');
+      expect(disk.existsSync(commitNote)).toBe(false);
+    });
+
+    it('says nothing when another program staged the files of the commit', async () => {
+      write('new.md', 'new');
+      await commitUntil(isIndexStep);
+      await git.add({ ...repo, filepath: 'new.md' });
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(await changes()).toEqual([]);
+      expect(disk.existsSync(commitNote)).toBe(false);
+    });
+
+    it('keeps the earlier text that another program staged and wrote on purpose', async () => {
+      write('one.md', 'one, edited');
+      await commitUntil(isIndexStep);
+      write('one.md', 'one');
+      await git.add({ ...repo, filepath: ['one.md', 'two.md'] });
+      write('two.md', 'two, edited');
+      await git.add({ ...repo, filepath: 'two.md' });
+      const bytes = disk.readFileSync(index);
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(disk.readFileSync(index)).toEqual(bytes);
+    });
+
+    it('is left alone when another program made a commit', async () => {
+      write('one.md', 'one, edited');
+      await commitUntil(isIndexStep);
+      await git.commit({ ...repo, author: colleague, message: 'Theirs' });
+      const bytes = disk.readFileSync(index);
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(disk.readFileSync(index)).toEqual(bytes);
+      expect(disk.existsSync(commitNote)).toBe(false);
+    });
+
+    it('is tried again when the index is refused', async () => {
+      write('new.md', 'new');
+      await commitUntil(isIndexStep);
+      onCall = once(isIndexStep, fail('EACCES'));
+      await expect(finishLastCommit(project)).rejects.toThrow('EACCES');
+
+      expect(await finishLastCommit(project)).toEqual([]);
+
+      expect(await changes()).toEqual([]);
+    });
+
+    it('stops the next commit when the index is refused', async () => {
+      write('new.md', 'new');
+      await commitUntil(isIndexStep);
+      const made = await tip();
+      onCall = once(isIndexStep, fail('EACCES'));
+
+      await expect(commit('sourceControl')).rejects.toThrow('EACCES');
+
+      expect(await tip()).toBe(made);
+      expect(await committed('new.md')).toBe('new');
+    });
+  });
+
+  it('is finished when it was the first one of a branch', async () => {
+    disk.writeFileSync(`${gitdir}/HEAD`, 'ref: refs/heads/first\n');
+    await git.remove({ ...repo, filepath: ['one.md', 'two.md', 'three.md'] });
+    await commitUntil(isIndexStep);
+
+    expect(await finishLastCommit(project)).toEqual([]);
+
+    expect(await filesIn('HEAD')).toEqual(['one.md', 'three.md', 'two.md']);
+    expect(await changes()).toEqual([]);
+  });
+
+  it('keeps the index of the commit before when the branch had not moved', async () => {
+    write('one.md', 'one, edited');
+    const bytes = disk.readFileSync(index);
+    const head = await tip();
+    await commitUntil(isWriteOf(commitNote), 'after');
+    expect(await tip()).toBe(head);
+
+    expect(await finishLastCommit(project)).toEqual([]);
+
+    expect(disk.readFileSync(index)).toEqual(bytes);
+    expect(disk.existsSync(commitNote)).toBe(false);
+    expect(await commit(await review())).toMatchObject({ status: 'committed' });
+    expect(await changes()).toEqual([]);
+  });
+
+  it('keeps its note while files are staged before the branch moves', async () => {
+    write('one.md', 'one, edited');
+    await commitUntil(isWriteOf(commitNote), 'after');
+    const note = disk.readFileSync(commitNote);
+
+    await finishBeforeStaging(project);
+    expect(disk.readFileSync(commitNote)).toEqual(note);
+    disk.writeFileSync(commitNote, '');
+    await finishBeforeStaging(project);
+
+    expect(disk.existsSync(commitNote)).toBe(true);
+  });
+
+  it('keeps a text that is staged after the index was replaced', async () => {
+    write('one.md', 'one, edited');
+    await commitUntil(
+      ({ method, path }) => method === 'unlink' && path === commitNote,
+    );
+    expect(await changes()).toEqual([]);
+    write('one.md', 'one');
+    await git.add({ ...repo, filepath: 'one.md' });
+    const bytes = disk.readFileSync(index);
+
+    expect(await finishLastCommit(project)).toEqual([]);
+
+    expect(disk.readFileSync(index)).toEqual(bytes);
+  });
+
+  it.each<[string, () => unknown, string[]]>([
+    ['with its file', () => remove('new.md'), []],
+    ['and its file stays', () => undefined, ['new.md']],
+  ])(
+    'keeps a deletion that is staged after the index was replaced, %s',
+    async (_name, change, left) => {
+      write('new.md', 'new');
+      const before = disk.readFileSync(index);
+      await commitUntil(
+        ({ method, path }) => method === 'unlink' && path === commitNote,
+      );
+      // Git gives the index without the new file the same bytes as before.
+      disk.writeFileSync(index, before);
+      const later = new Date(Date.now() + 60_000);
+      disk.utimesSync(index, later, later);
+      await change();
+
+      expect(await finishLastCommit(project)).toEqual(left);
+
+      expect(disk.readFileSync(index)).toEqual(before);
+    },
+  );
+
+  it('is not made when its note is refused', async () => {
+    write('one.md', 'one, edited');
+    const reviewed = await review();
+    const bytes = disk.readFileSync(index);
+    onCall = once(isWriteOf(commitNote), fail('ENOSPC'));
+
+    await expect(commit(reviewed)).rejects.toThrow('ENOSPC');
+
+    expect(await tip()).toBe(reviewed.commit);
+    expect(disk.readFileSync(index)).toEqual(bytes);
+  });
+
+  it('leaves no note when the branch is refused', async () => {
+    write('one.md', 'one, edited');
+    const reviewed = await review();
+    onCall = (call) => isWriteOf(branchFile)(call) && fail('EACCES')();
+
+    await expect(commit(reviewed)).rejects.toThrow('EACCES');
+
+    expect(await tip()).toBe(reviewed.commit);
+    expect(disk.existsSync(commitNote)).toBe(false);
+  });
+
+  it('is made when its note cannot be removed', async () => {
+    write('one.md', 'one, edited');
+    const reviewed = await review();
+    onCall = once(
+      ({ method, path }) => method === 'unlink' && path === commitNote,
+      fail('EACCES'),
+    );
+
+    expect(await commit(reviewed)).toMatchObject({
+      status: 'committed',
+      isIndexBehind: false,
+    });
+    expect(await finishLastCommit(project)).toEqual([]);
+
+    expect(disk.existsSync(commitNote)).toBe(false);
+  });
+
+  it('writes no note when the index already holds its files', async () => {
+    write('one.md', 'one, edited');
+    await stage('one.md');
+    const reviewed = await review();
+    const written: string[] = [];
+    onCall = ({ method, path }) => method === 'writeFile' && written.push(path);
+
+    await commit(reviewed);
+
+    expect(written).toContain(index);
+    expect(written).not.toContain(commitNote);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['cut off', '{"version":1,"earl'],
+    ['of another version', '{"version":2}'],
+    ['without a commit', '{"version":1,"earlier":null,"made":{"commit":"x"}}'],
+  ])('is not looked for in a note that is %s', async (_name, text) => {
+    write('one.md', 'one, edited');
+    await stage('one.md');
+    disk.writeFileSync(commitNote, text);
+    const bytes = disk.readFileSync(index);
+
+    expect(await finishLastCommit(project)).toEqual([]);
+
+    expect(disk.readFileSync(index)).toEqual(bytes);
+    expect(disk.existsSync(commitNote)).toBe(false);
+  });
+
+  describe('with a note that cannot be used', () => {
+    const noteOf = (earlier: string | null, made: string) =>
+      JSON.stringify({
+        version: 1,
+        earlier,
+        made: { commit: made, index: null },
+        time: null,
+      });
+    const putFile = (text: string) => disk.writeFileSync(commitNote, text);
+
+    it.each<[string, (made: string) => unknown]>([
+      [
+        'a folder',
+        () => disk.mkdirSync(`${commitNote}/inside`, { recursive: true }),
+      ],
+      ['a link to nothing', () => disk.symlinkSync('/nothing', commitNote)],
+      [
+        'a large file',
+        (made) => {
+          putFile(noteOf(null, made).padEnd(100_000, ' '));
+          onCall = ({ method, path }) =>
+            method === 'readFile' && path === commitNote && fail('EFBIG')();
+        },
+      ],
+      [
+        'the note of a missing commit',
+        (made) => putFile(noteOf('a'.repeat(40), made)),
+      ],
+      ['the note of another commit', (made) => putFile(noteOf(made, made))],
+    ])('goes on beside %s', async (_name, make) => {
+      write('one.md', 'one, edited');
+      await commit(await review());
+      await make(await tip());
+      const bytes = disk.readFileSync(index);
+
+      expect(await finishLastCommit(project)).toEqual([]);
+      expect(disk.readFileSync(index)).toEqual(bytes);
+
+      write('two.md', 'two, edited');
+      expect(await commit(await review())).toMatchObject({
+        status: 'committed',
+        isIndexBehind: false,
+      });
+      expect(await changes()).toEqual([]);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      [
+        'the disk does not give it',
+        async () => {
+          onCall = ({ method, path }) =>
+            method === 'readFile' && path === commitNote && fail('EACCES')();
+        },
+      ],
+      [
+        'the files of the commit before cannot be read',
+        async () => {
+          const { commit: made } = await git.readCommit({
+            ...repo,
+            oid: await tip(),
+          });
+          const { commit: before } = await git.readCommit({
+            ...repo,
+            oid: made.parent[0],
+          });
+          const { tree } = before;
+          disk.unlinkSync(
+            `${gitdir}/objects/${tree.slice(0, 2)}/${tree.slice(2)}`,
+          );
+        },
+      ],
+    ])('stops one commit and says so when %s', async (_name, damage) => {
+      write('new.md', 'new');
+      await commitUntil(isIndexStep);
+      await damage();
+      const made = await tip();
+
+      expect(await commit('sourceControl')).toEqual({
+        status: 'refused',
+        reason: 'indexUnknown',
+      });
+      expect(await tip()).toBe(made);
+
+      // The author follows the advice and looks at what is staged.
+      await git.resetIndex({ ...repo, filepath: 'new.md' });
+      write('two.md', 'two, edited');
+      await git.add({ ...repo, filepath: 'two.md' });
+      expect(await commit('sourceControl')).toMatchObject({
+        status: 'committed',
+      });
+      expect(await committed('new.md')).toBe('new');
+    });
+  });
+
+  it('does not take a copy of the index without a note for its own', async () => {
+    write('one.md', 'one, edited');
+    const bytes = disk.readFileSync(index);
+    disk.writeFileSync(`${index}.next`, 'damaged');
+
+    expect(await finishLastCommit(project)).toEqual([]);
+    expect(disk.readFileSync(index)).toEqual(bytes);
+
+    expect(await commit(await review())).toMatchObject({ status: 'committed' });
+    expect(await changes()).toEqual([]);
+    expect(disk.existsSync(`${index}.next`)).toBe(false);
   });
 });

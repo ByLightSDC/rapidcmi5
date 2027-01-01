@@ -182,6 +182,7 @@ export const fsApi = {
       from,
       branch,
     ),
+  finishCommit: (dir: string) => invokeOwned('fs:finishCommit', dir),
   readReview: async (dir: string, onCompared?: (count: number) => void) => {
     const id = ++reviews;
     const listener = (_e: unknown, of: number, count: number) => {

@@ -1,4 +1,11 @@
 import type * as Git from 'isomorphic-git';
+import {
+  type CommitNote,
+  CommitNoteError,
+  readCommitNote,
+  removeCommitNote,
+  writeCommitNote,
+} from './commitNote';
 import { GitRefusedError, isBytes, isSame } from './gitIndex';
 import { hasOpenReview } from './pullNote';
 import {
@@ -119,6 +126,8 @@ type RefusedFiles =
   | 'stagedAsDeleted'
   /** Staged by the app, and then with another text by another program. */
   | 'stagedAgain'
+  /** Staged as it was before the last commit, which could not replace it. */
+  | 'indexBehind'
   /** Not what the author was shown any more. */
   | 'changed';
 
@@ -143,7 +152,9 @@ export type CommitOutcome =
         | 'openReview'
         | 'noBranch'
         | 'otherBranch'
-        | 'otherCommit';
+        | 'otherCommit'
+        /** Nobody can tell which files are staged as before the last commit. */
+        | 'indexUnknown';
     }
   | { status: 'refused'; reason: RefusedFiles; files: string[] };
 
@@ -169,6 +180,12 @@ async function readIndex(project: CommitProject): Promise<Uint8Array | null> {
   const bytes = await fs.promises.readFile(indexOf(project));
   if (!isBytes(bytes)) throw new TypeError('The Git index has no bytes.');
   return bytes;
+}
+
+/** When the index was written, or null when there is none. */
+async function indexTimeOf(project: CommitProject): Promise<number | null> {
+  const found = await lstatIfThere(project.fs, indexOf(project));
+  return found && Number(found.mtimeMs);
 }
 
 /** The content ID that Git gives to bytes. */
@@ -438,20 +455,24 @@ async function setEntries(
  * moved the branch only. An index that is not the one from before the commit
  * can hold what somebody staged on purpose, so it stays as it is.
  * @param earlier The commit that the index was made from.
+ * @param time When that index was written, where it was noted.
  * @returns The files that such an index may still hold as they were before.
  */
 export async function stageLastCommit(
   project: CommitProject,
-  earlier: string,
+  earlier: string | null,
   { commit, index }: MadeCommit,
+  time?: number | null,
 ): Promise<string[]> {
   let isOther = false;
   const readBehind = async (own: CommitProject) => {
-    const before = (await readTracked(own, earlier)).files;
+    const { files: before, repositories } = await readTracked(own, earlier);
     const now = (await readTracked(own, commit)).files;
     return [...new Set([...before.keys(), ...now.keys()])].flatMap((file) => {
       const [old, entry] = [before.get(file), now.get(file)];
       const isBehind =
+        // A commit of files leaves a submodule staged that has the same name.
+        !repositories.get(file)?.index &&
         !isSameEntry(old?.head, entry?.head) &&
         isSameEntry(old?.head, old?.index);
       return isBehind ? [{ file, old: old?.head, entry: entry?.head }] : [];
@@ -462,7 +483,9 @@ export async function stageLastCommit(
       async (current) => {
         if ((await readTip(project)).commit !== commit)
           throw new Error('Another program changed the branch.');
-        isOther = (await idOf(project, current)) !== index;
+        isOther =
+          (await idOf(project, current)) !== index ||
+          (time !== undefined && (await indexTimeOf(project)) !== time);
         if (isOther) throw new Error('Another program changed the index.');
         const own = withIndex(project, current);
         const behind = await readBehind(own.project);
@@ -488,6 +511,87 @@ export async function stageLastCommit(
   return behind.flatMap(({ file, old }) =>
     disk.get(file) === old?.id ? [] : [file],
   );
+}
+
+/** Whether a note is about the commit that is open now, and about no other. */
+async function isOfLastCommit(
+  project: CommitProject,
+  { earlier, made }: CommitNote,
+): Promise<boolean> {
+  const { git, fs, dir, gitdir } = project;
+  if ((await readTip(project)).commit !== made.commit) return false;
+  const { commit } = await git.readCommit({
+    fs,
+    dir,
+    gitdir,
+    oid: made.commit,
+  });
+  return (commit.parent[0] ?? null) === earlier;
+}
+
+/** Fails when the folders of a commit cannot be read. */
+async function assertReadable(
+  { git, fs, dir, gitdir }: CommitProject,
+  commit: string | null,
+) {
+  try {
+    await git.walk({
+      fs,
+      dir,
+      gitdir,
+      trees: [git.TREE({ ref: commit ?? emptyTree })],
+      map: async () => undefined,
+    });
+  } catch (error) {
+    throw new CommitNoteError('Could not read an earlier commit', error);
+  }
+}
+
+/**
+ * Puts the files of the last commit in the index when the app was stopped or
+ * refused before it could. Without such a commit it changes nothing.
+ * @returns The files that only the author can stage, because another program
+ * has changed the index since. Until that is done, the note of the commit stays
+ * and keeps other commits from taking these files back.
+ * @throws {CommitNoteError} When nobody can tell what is left to do.
+ */
+export async function finishLastCommit(
+  project: CommitProject,
+): Promise<string[]> {
+  const note = await readCommitNote(project);
+  let left: string[] = [];
+  if (note && (await isOfLastCommit(project, note))) {
+    await assertReadable(project, note.earlier);
+    left = await stageLastCommit(project, note.earlier, note.made, note.time);
+  }
+  if (!left.length) await removeCommitNote(project);
+  return left.sort();
+}
+
+/**
+ * Finishes the last commit before the app stages other files, which would make
+ * the index one that only the author can finish. The files are staged in any
+ * case, so an error is only logged and the next commit tries it again. The note
+ * of a commit that is still under way stays.
+ */
+export async function finishBeforeStaging(project: CommitProject) {
+  try {
+    const note = await readCommitNote(project);
+    if (note && (await readTip(project)).commit === note.made.commit)
+      await finishLastCommit(project);
+  } catch (error) {
+    console.warn('Could not finish the last commit', error);
+  }
+}
+
+/** Whether files of the last commit are still not staged after another attempt. */
+async function isStillBehind(project: CommitProject): Promise<boolean> {
+  try {
+    return (await finishLastCommit(project)).length > 0;
+  } catch (error) {
+    console.warn('The files of the commit are not staged', error);
+    return true;
+  }
 }
 
 /** Whether a branch holds a commit, or null when nobody can tell. */
@@ -589,6 +693,19 @@ export async function commitFiles(
   // The decisions are about the last commit, and another one would end them.
   if (!merge && (await hasOpenReview(project)))
     return { status: 'refused', reason: 'openReview' };
+  // An index that is behind would take files of the last commit back.
+  try {
+    const files = await finishLastCommit(project);
+    if (files.length)
+      return { status: 'refused', reason: 'indexBehind', files };
+  } catch (error) {
+    if (!(error instanceof CommitNoteError)) throw error;
+    // The author is told once and looks at the staged files. Without the note,
+    // the next commit goes ahead.
+    console.warn('Could not finish the last commit', error);
+    await removeCommitNote(project);
+    return { status: 'refused', reason: 'indexUnknown' };
+  }
   const tip = await readTip(project);
   const { branch, ref, commit } = tip;
   if (reviewed && !branch) return { status: 'refused', reason: 'noBranch' };
@@ -743,6 +860,17 @@ export async function commitFiles(
     noUpdateBranch: true,
   });
 
+  // A pull has a note of its own, and a save has often staged all files already.
+  const leavesIndexBehind =
+    !merge &&
+    [...listed.keys()].some(
+      (file) =>
+        !moduleOf(file) &&
+        !isSameEntry(
+          tracked.files.get(file)?.index,
+          built.files.get(file)?.index,
+        ),
+    );
   let state: 'waiting' | 'unknown' | 'made' = 'waiting';
   let moved: 'otherBranch' | 'otherCommit' | null = null;
   let replaced = before;
@@ -756,6 +884,12 @@ export async function commitFiles(
           else if (now.commit !== commit) moved = 'otherCommit';
           if (moved) throw new Error('Another program changed the branch.');
           const index = await idOf(project, replaced);
+          if (leavesIndexBehind)
+            await writeCommitNote(project, {
+              earlier: commit,
+              made: { commit: made, index },
+              time: await indexTimeOf(project),
+            });
           await beforeMove?.({ commit: made, index });
           await git.writeRef({
             fs,
@@ -810,14 +944,18 @@ export async function commitFiles(
         moveBranch,
       );
     else await moveBranch();
+    if (leavesIndexBehind) await removeCommitNote(project);
   } catch (error) {
     // TypeScript does not see that the calls above change the state.
     const reached: string = state;
-    if (moved) return { status: 'refused', reason: moved };
     if (reached === 'unknown') return { status: 'notConfirmed', commit: made };
-    if (reached !== 'made') throw error;
+    if (reached !== 'made') {
+      if (leavesIndexBehind) await removeCommitNote(project);
+      if (moved) return { status: 'refused', reason: moved };
+      throw error;
+    }
     console.warn('The commit is made, but its files are not staged', error);
-    isIndexBehind = true;
+    isIndexBehind = Boolean(merge) || (await isStillBehind(project));
   }
   await clearMergeNotes(project);
   await forgetCommitted(project);

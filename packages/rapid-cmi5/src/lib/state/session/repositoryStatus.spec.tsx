@@ -1642,3 +1642,115 @@ it('opens a project with a readable git status without a warning', async () => {
   expect(store.getState().courseBuilder.viewMode).toBe(ViewModeEnum.Designer);
   expect(modal().type).toBe('');
 });
+
+describe('a project whose last commit was interrupted', () => {
+  const gitdir = `${disk}.rapid-git`;
+  const index = `${gitdir}/index`;
+  const note = `${gitdir}/rapid-commit.json`;
+  const author = { authorEmail: 'author@example.com', authorName: 'Author' };
+  let operations: GitOperations;
+
+  const staged = (file: string) =>
+    isomorphicGit
+      .listFiles({ fs: fs.fs, dir: disk, gitdir })
+      .then((files) => files.includes(file));
+  const warnings = () =>
+    mockToast.mock.calls.map(([{ message }]) => String(message));
+
+  beforeEach(async () => {
+    operations = new GitOperations(fs);
+    await fs.createFile(repo, 'new.txt', 'new');
+    await fs.createFile(repo, 'notes.txt', 'other notes');
+    const { reviewed: shown } = await operations.readChanges(repo);
+    const earlier = await volume.promises.readFile(index);
+    const outcome = await operations.gitCommit(
+      repo,
+      'Second',
+      'author@example.com',
+      'Author',
+      shown,
+    );
+    if (outcome.status !== 'committed') throw new Error(outcome.status);
+    // The app ended after the branch moved and before the index was replaced.
+    const { oid } = await isomorphicGit.hashBlob({
+      object: new Uint8Array(Buffer.from(earlier)),
+    });
+    volume.writeFileSync(index, earlier);
+    volume.writeFileSync(
+      note,
+      JSON.stringify({
+        version: 1,
+        earlier: shown.commit,
+        made: { commit: outcome.commit, index: oid },
+        time: volume.statSync(index).mtimeMs,
+      }),
+    );
+    expect(await staged('new.txt')).toBe(false);
+  });
+
+  it('opens with the files of the commit staged, and says nothing', async () => {
+    await run(() => git.openLocalRepo());
+
+    expect(await staged('new.txt')).toBe(true);
+    expect(git.modifiedFiles).toEqual([]);
+    expect(warnings()).toEqual([]);
+    expect(modal().type).toBe('');
+    expect(volume.existsSync(note)).toBe(false);
+  });
+
+  it('names the files that only the author can stage', async () => {
+    volume.writeFileSync(`${disk}theirs.txt`, 'theirs');
+    await isomorphicGit.add({
+      fs: fs.fs,
+      dir: disk,
+      gitdir,
+      filepath: 'theirs.txt',
+    });
+
+    await run(() => git.openLocalRepo());
+
+    expect(warnings()).toEqual([
+      expect.stringMatching(/new\.txt, notes\.txt.*Click the checkbox/),
+    ]);
+    expect(await staged('theirs.txt')).toBe(true);
+    expect(await staged('new.txt')).toBe(false);
+
+    // The author does what the message says.
+    await run(() => git.handleUnStageFile('new.txt'));
+    await run(() => git.handleStageFile('notes.txt'));
+    await run(() => git.handleCommit({ ...author, commitMessage: 'Theirs' }));
+    const committed = await isomorphicGit.listFiles({
+      fs: fs.fs,
+      dir: disk,
+      gitdir,
+      ref: 'HEAD',
+    });
+    expect(committed).toEqual(
+      expect.arrayContaining(['new.txt', 'theirs.txt']),
+    );
+    expect(git.modifiedFiles).toEqual([]);
+  });
+
+  it('opens when the index is refused, and stages them with the next file', async () => {
+    const write = fs.fs.promises.writeFile;
+    const refused = jest
+      .spyOn(fs.fs.promises, 'writeFile')
+      .mockImplementation(async (...args) => {
+        if (String(args[0]) === index) throw new Error('No room');
+        return Reflect.apply(write, fs.fs.promises, args);
+      });
+
+    await run(() => git.openLocalRepo());
+
+    expect(git.isGitLoaded).toBe(true);
+    expect(modal().type).toBe('');
+    expect(await staged('new.txt')).toBe(false);
+    refused.mockRestore();
+
+    await fs.createFile(repo, 'later.txt', 'later');
+    await run(() => git.handleStageFile('later.txt'));
+
+    expect(await staged('later.txt')).toBe(true);
+    expect(await staged('new.txt')).toBe(true);
+  });
+});
