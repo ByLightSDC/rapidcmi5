@@ -1,6 +1,6 @@
+import { emailProblem } from '@rapid-cmi5/cmi5-build-common';
 import {
   DESCRIPTION_BASE,
-  EMAIL_BASE,
   NAME_BASE,
   STARTS_WITH_HTTPS_GROUP,
 } from '@rapid-cmi5/ui';
@@ -95,13 +95,6 @@ export function optionalNameProblem(value: string): string | undefined {
     : 'Use one line of text without tabs.';
 }
 
-/** Checks the form of an email address. An empty one is not judged here. */
-export function emailProblem(email: string): string | undefined {
-  return !email || EMAIL_BASE.regex.test(email)
-    ? undefined
-    : 'Enter an email address such as name@example.com.';
-}
-
 function descriptionProblem(value: string): string | undefined {
   return value.trim().length > DESCRIPTION_BASE.maxCount
     ? `Use at most ${DESCRIPTION_BASE.maxCount} characters.`
@@ -185,11 +178,10 @@ export function newProjectProblems(
       requireCommitAuthor && !authorName
         ? 'Enter your name.'
         : optionalNameProblem(authorName),
-    authorEmail: !requireCommitAuthor
-      ? optionalNameProblem(authorEmail)
-      : authorEmail
-        ? emailProblem(authorEmail)
-        : 'Enter your email.',
+    authorEmail:
+      requireCommitAuthor && !authorEmail
+        ? 'Enter your email.'
+        : emailProblem(authorEmail),
     remoteUrl: remoteUrlProblem(values, checks),
     remoteUser: remotePassword && !user ? 'Enter a user name.' : undefined,
     remotePassword:

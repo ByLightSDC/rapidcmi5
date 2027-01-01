@@ -1752,6 +1752,35 @@ it('describes player appearance and withholds unknown setting values', async () 
   expect(screen.queryByText(/private note/)).toBeNull();
 });
 
+it('offers the name and email again when the stored email cannot be used', async () => {
+  const stored = { ...project(), path: 'user.email' };
+  await isomorphicGit.setConfig({ ...stored, value: 'author@example' });
+  await openProject({ 'notes.txt': 'new text' });
+  await status('1 change');
+  const before = await head();
+  const email = within(form()).getByRole('textbox', { name: /Email/ });
+  expect(email).toHaveValue('author@example');
+  expect(
+    within(form()).getByRole('textbox', { name: /Author name/ }),
+  ).toHaveValue('Author');
+  await commit('Update notes');
+  expect(email).toHaveAccessibleDescription(
+    'Enter an email address such as name@example.com.',
+  );
+  expect(await head()).toBe(before);
+
+  fireEvent.change(email, { target: { value: 'author@example.com' } });
+  await commit('Update notes');
+  await status('No changes since your last commit.');
+  const [{ commit: made }] = await isomorphicGit.log(project());
+  expect(made.author).toMatchObject({
+    name: 'Author',
+    email: 'author@example.com',
+  });
+  expect(await isomorphicGit.getConfig(stored)).toBe('author@example.com');
+  expect(screen.queryByRole('textbox', { name: /Email/ })).toBeNull();
+});
+
 it('asks for the commit message inline before writing', async () => {
   await openProject({ 'notes.txt': 'new text' });
   await status('1 change');

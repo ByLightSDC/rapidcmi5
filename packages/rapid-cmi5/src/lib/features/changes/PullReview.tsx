@@ -23,9 +23,12 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { emailProblem } from '@rapid-cmi5/cmi5-build-common';
 import { visuallyHidden } from '@mui/utils';
 import { ChangesPanelContext } from './ChangesPanelContext';
+import { storedAuthor } from './storedAuthor';
 import { reviewLayout } from '@rapid-cmi5/ui';
+import { AuthorError } from '../../services/course/authorError';
 import { errorMessage } from '../../services/git/gitErrors';
 import { outdatedReviewMessage } from '../../services/git/pullMessages';
 import {
@@ -631,14 +634,11 @@ function Review({
     setDecisions(next);
   };
   const isChecked = readFor === decisions;
-  const { authorName, authorEmail } = currentGitConfig;
-  const needsName = !authorName || !authorEmail;
-  const author = needsName
-    ? { name: name.trim(), email: email.trim() }
-    : { name: authorName, email: authorEmail };
+  const stored = storedAuthor(currentGitConfig);
+  const author = stored ?? { name: name.trim(), email: email.trim() };
   const hasAuthor = !!author.name && !!author.email;
   const authorFields =
-    needsName &&
+    !stored &&
     (
       [
         ['Author Name', name, setName],
@@ -655,6 +655,8 @@ function Review({
     ));
   const apply = () =>
     run(async () => {
+      const problem = emailProblem(author.email);
+      if (problem) throw new AuthorError(problem);
       await handleApplyReview({
         commits,
         decisions,

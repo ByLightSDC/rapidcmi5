@@ -34,6 +34,10 @@ describe('Commit author dialog', () => {
     await user.type(nameField(), 'Ann{Enter}');
     expect(emailField()).toHaveFocus();
     expect(emailField()).toHaveAccessibleDescription('Enter your email.');
+    await user.type(emailField(), 'ann{Enter}');
+    expect(emailField()).toHaveAccessibleDescription(
+      'Enter an email address such as name@example.com.',
+    );
     expect(onAnswer).not.toHaveBeenCalled();
   });
 

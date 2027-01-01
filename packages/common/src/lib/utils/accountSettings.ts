@@ -33,6 +33,18 @@ function neededTextProblem(value: unknown, limit: number): string | undefined {
     : textProblem(value, limit);
 }
 
+export const emailRegex =
+  /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
+
+/** Checks the form of an email address. An empty one is not judged here. */
+export function emailProblem(email: string): string | undefined {
+  const problem = textProblem(email, nameLimit);
+  if (problem) return problem;
+  return !email || (!/[<>]/.test(email) && emailRegex.test(email))
+    ? undefined
+    : 'Enter an email address such as name@example.com.';
+}
+
 /** The settings when no field has a problem, else the problems. */
 function answer<T>(value: T, problems: Problems<T>): Checked<T> {
   return Object.values(problems).some(Boolean) ? { problems } : { value };
@@ -53,9 +65,6 @@ export function checkGitAuthor(
   const isNeeded = !mayBeHalf && (authorName || authorEmail);
   const check = isNeeded ? neededTextProblem : textProblem;
   const nameProblem = check(authorName, nameLimit);
-  const emailProblem = check(authorEmail, nameLimit);
-  // Git writes the email between these characters.
-  const brackets = 'Remove "<" and ">".';
   return answer(
     {
       authorName: String(authorName).trim(),
@@ -63,10 +72,12 @@ export function checkGitAuthor(
     },
     {
       authorName:
-        nameProblem ?? (/[<>]/.test(String(authorName)) ? brackets : undefined),
+        nameProblem ??
+        // Git writes the email between these characters.
+        (/[<>]/.test(String(authorName)) ? 'Remove "<" and ">".' : undefined),
       authorEmail:
-        emailProblem ??
-        (/[<>]/.test(String(authorEmail)) ? brackets : undefined),
+        check(authorEmail, nameLimit) ??
+        emailProblem(String(authorEmail).trim()),
     },
   );
 }

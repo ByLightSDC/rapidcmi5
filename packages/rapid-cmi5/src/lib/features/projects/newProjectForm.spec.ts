@@ -51,6 +51,18 @@ describe('newProjectProblems', () => {
     });
   });
 
+  it('checks the form of an email that may be left out', () => {
+    for (const authorEmail of [
+      '"a>b"@example.com',
+      '"a\tb"@example.com',
+      'a'.repeat(500) + '@example.com',
+    ])
+      expect(problems({ authorEmail }).authorEmail).toBeDefined();
+    expect(problems({ authorEmail: 'ann' })).toEqual({
+      authorEmail: 'Enter an email address such as name@example.com.',
+    });
+  });
+
   it('asks for the missing parts of a sign-in', () => {
     expect(Object.keys(problems({ remoteUser: 'ann' }))).toEqual([
       'remoteUrl',

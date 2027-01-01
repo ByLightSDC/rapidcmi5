@@ -14,7 +14,11 @@ import { CommonAppModalState } from '@rapid-cmi5/ui';
 import Grid from '@mui/material/Grid2';
 import { UseFormReturn } from 'react-hook-form';
 
-import { DESCRIPTION_GROUP, EMAIL_BASE, NAME_GROUP_OPT } from '@rapid-cmi5/ui';
+import {
+  DESCRIPTION_GROUP,
+  EMAIL_GROUP_OPT,
+  NAME_GROUP_OPT,
+} from '@rapid-cmi5/ui';
 import { useContext, useState } from 'react';
 import { commitChangesModalId } from '../../../../state/dialogs/constants';
 import { CreateCommitType } from '../../../../state/dialogs/CourseBuilderApiTypes';
@@ -41,7 +45,7 @@ export function CommitForm({
   const validationSchema = yup.object().shape({
     commitMessage: DESCRIPTION_GROUP,
     authorName: NAME_GROUP_OPT,
-    authorEmail: yup.string().matches(EMAIL_BASE.regex, EMAIL_BASE.regexError),
+    authorEmail: EMAIL_GROUP_OPT.required('Enter your email.'),
   });
 
   const commit = async (req: CreateCommitType) => {

@@ -4,6 +4,7 @@
  https://www.npmjs.com/package/yup#api
  */
 
+import { emailProblem } from '@rapid-cmi5/cmi5-build-common';
 import * as yup from 'yup';
 import { httpsUriRegex, metaDataLabelRegex } from './validationRegex';
 
@@ -58,6 +59,17 @@ export const NAME_GROUP_OPT = yup
   })
   .trim(NAME_BASE.spacesError)
   .strict(true);
+
+/** @constant
+ * Optional Email Field. The spaces around it are dropped.
+ */
+export const EMAIL_GROUP_OPT = yup
+  .string()
+  .trim()
+  .test('email', (value, { createError }) => {
+    const message = emailProblem(value ?? '');
+    return !message || createError({ message });
+  });
 
 /** @constant
  * Required Name Field
