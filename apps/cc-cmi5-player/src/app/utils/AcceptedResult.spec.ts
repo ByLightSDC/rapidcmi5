@@ -85,6 +85,7 @@ function beginLesson(lesson: Lesson, moveOn: MoveOn) {
       type,
       completionRequired,
       passingScore: 80,
+      questions: quizContent(id, completionRequired).questions,
     };
     blank.progress.activityStatus[getActivityStatusKey(slideGuid, id)] = {
       type,
@@ -115,7 +116,10 @@ const quizContent = (
       cmi5QuestionId: 'q1',
       typeAttributes: {
         correctAnswer: 0,
-        grading: QuestionGrading.Exact,
+        grading:
+          cmi5QuizId === 'survey'
+            ? QuestionGrading.None
+            : QuestionGrading.Exact,
       },
     },
   ],
@@ -143,7 +147,11 @@ function startLearner(
     if (response.ok && object?.id === activityId) {
       if (name === 'completed') sent.push(name);
       if (name === 'passed') {
-        sent.push(`passed ${Math.round((result.score?.scaled ?? 0) * 100)}%`);
+        sent.push(
+          result.score
+            ? `passed ${Math.round(result.score.scaled * 100)}%`
+            : 'passed',
+        );
       }
     }
     return response;
@@ -369,6 +377,21 @@ const firstResults: Record<string, string[]> = {
   Completed: ['completed'],
   CompletedAndPassed: ['completed', 'passed 100%'],
 };
+
+it.each<[MoveOn, Lesson, number | undefined, string[]]>([
+  ['Passed', { survey: Passed }, 0.8, ['passed 100%']],
+  ['CompletedAndPassed', { survey: Passed }, 0.8, ['completed', 'passed 100%']],
+  ['Passed', { intro: text }, 0.8, ['passed 100%']],
+  ['Passed', { survey: Passed }, undefined, ['passed']],
+  ['CompletedOrPassed', { survey: Passed }, 0.8, ['completed']],
+])(
+  'reports an ungraded lesson for %s with %j and mastery %s',
+  async (rule, lesson, mastery, expected) => {
+    learner = startLearner(rule, mastery);
+    await learner.finish(lesson);
+    expect(learner.results()).toEqual(expected);
+  },
+);
 
 describe.each(allRules)('a finished lesson with the rule %s', (rule) => {
   const lesson: Lesson = { intro: text, lake: Passed };

@@ -3,7 +3,10 @@ import type {
   SlideActivityStatus,
 } from '../types/activities';
 
-import type { CourseAUProgress } from './CourseAUProgress';
+import type {
+  CourseAUProgress,
+  SlideActivityMetadata,
+} from './CourseAUProgress';
 
 import { acceptsEveryAnswer } from './quizScore';
 import { SlideActivityType } from '../types/activities';
@@ -76,6 +79,13 @@ export function readPassedScore(
   return status?.passed ? readStoredScore(status.passedScore) : undefined;
 }
 
+function isSurvey(meta?: SlideActivityMetadata) {
+  return (
+    meta?.type === SlideActivityType.QUIZ &&
+    acceptsEveryAnswer(meta.questions ?? [])
+  );
+}
+
 // Older records include full marks for surveys. Keep the record as it was.
 export function activityGrade(
   unit: CourseAUProgress,
@@ -87,23 +97,32 @@ export function activityGrade(
     id === undefined
       ? undefined
       : unit.slideActivitiesMeta[status.slideGuid]?.[id];
-  if (
-    meta?.type === SlideActivityType.QUIZ &&
-    acceptsEveryAnswer(meta.questions ?? [])
-  )
-    return undefined;
+  if (isSurvey(meta)) return undefined;
   return readPassedScore(status) ?? status.score;
 }
 
 /** The grade of a lesson is the average of the activities that count. */
 export function averageScore(
   courseAUProgress: CourseAUProgress,
+  masteryScore?: number,
 ): SlideActivityScore | null {
   const scores = countedActivities(courseAUProgress)
     .map(([key, status]) => activityGrade(courseAUProgress, key, status))
     .filter((score) => score !== undefined);
 
-  if (!scores.length) return null;
+  if (!scores.length) {
+    // With mastery the LMS requires a score even when there is nothing to grade.
+    const { moveOn } = courseAUProgress.courseStructure;
+    if (
+      masteryScore !== undefined &&
+      (moveOn === 'Passed' || moveOn === 'CompletedAndPassed') &&
+      Object.values(courseAUProgress.slideActivitiesMeta).every((slide) =>
+        Object.values(slide).every(isSurvey),
+      )
+    )
+      return { raw: 100, min: 0, max: 100, scaled: 1 };
+    return null;
+  }
 
   const total = scores.reduce<{ raw: number; min: number; max: number }>(
     (sum, score) => ({

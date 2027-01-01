@@ -1,4 +1,8 @@
-import type { SlideActivityScore } from '@rapid-cmi5/cmi5-build-common';
+import {
+  averageScore,
+  type CourseAUProgress,
+  type SlideActivityScore,
+} from '@rapid-cmi5/cmi5-build-common';
 import type { ResultScore } from '@xapi/xapi';
 
 import { logger } from '../debug';
@@ -249,6 +253,10 @@ function sendOnce(
   report[verb] = sending;
   report.isRepeat[verb] = !!mayRepeat;
   return sending;
+}
+
+export function unitScore(unit: CourseAUProgress): UnitScore {
+  return averageScore(unit, getLaunchRules().masteryScore);
 }
 
 /** Tells if the mastery score of the LMS allows a pass with this score. */
