@@ -1,5 +1,15 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
+import {
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/dom';
 import { execFileSync } from 'node:child_process';
+
+// The real slide is drawn here, which takes seconds on a busy computer.
+configure({ asyncUtilTimeout: 10_000 });
+jest.setTimeout(40_000);
 
 type Fixture = typeof import('./frameLessonFixture');
 

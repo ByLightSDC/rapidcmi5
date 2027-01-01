@@ -41,7 +41,12 @@ describe('the build folder of an export', () => {
           : await zip.generateAsync({ type: 'arraybuffer' });
       if (failure === 'damaged') {
         const data = new Uint8Array(bytes);
-        data[data.indexOf('<'.charCodeAt(0))] = '>'.charCodeAt(0);
+        // The time in the head of the file can hold the sign as well.
+        const [sign, letter] = Buffer.from('<h');
+        const at = data.findIndex(
+          (byte, index) => byte === sign && data[index + 1] === letter,
+        );
+        data[at] = '>'.charCodeAt(0);
       }
       const blob = new Blob([bytes]);
       blob.arrayBuffer = async () => bytes;
