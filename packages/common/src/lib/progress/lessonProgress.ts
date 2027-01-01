@@ -41,6 +41,7 @@ export function omittedActivityIds(
 
 type ActivityMetadataMap = Record<string, SlideActivityMetadata>;
 type ActivityDirectiveData = {
+  title?: string;
   completionRequired?: string;
   moveOnCriteria?: string;
   passingScore?: number;
@@ -87,6 +88,7 @@ function createMetadata(
 ): SlideActivityMetadata {
   return {
     type,
+    ...(data.title && { title: data.title }),
     completionRequired:
       data.completionRequired || data.moveOnCriteria || defaultRequirement,
     passingScore,

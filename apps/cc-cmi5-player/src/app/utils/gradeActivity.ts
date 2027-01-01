@@ -106,6 +106,7 @@ export async function gradeActivity(
       activityMetadata?.completionRequired,
       score,
       passingScore,
+      activityMetadata?.questions,
     );
     const { passed } = policy;
 

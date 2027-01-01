@@ -5,7 +5,8 @@ import {
   acceptsEveryAnswer,
   calculateScorePercentage,
   countedActivities,
-  readPassedScore,
+  readActivityId,
+  activityGrade,
 } from '@rapid-cmi5/cmi5-build-common';
 import type { ToasterProps } from '../../../utility/useToaster';
 import type { UnitResult, UnitResultActivity } from './resultReducer';
@@ -140,21 +141,25 @@ function buildUnitBreakdown(courseAUProgress: CourseAUProgress): {
 
   const activities = completedActivities.map(([id, status]) => {
     // The list shows the scores that the grade of the unit counts.
-    const percent = toPercent(readPassedScore(status) ?? status.score);
+    const activityId = readActivityId(id, status.slideGuid);
+    const metadata =
+      activityId === undefined
+        ? undefined
+        : courseAUProgress.slideActivitiesMeta[status.slideGuid]?.[activityId];
+    const percent = toPercent(activityGrade(courseAUProgress, id, status));
     if (percent !== undefined) scoredActivityCount++;
 
     return {
       id,
-      // Activity titles are not persisted with status, so the slide they sit
-      // on is the most specific label available from stored progress.
       title:
-        slides[status.slideIndex]?.slideTitle ??
+        metadata?.title?.trim() ||
+        slides[status.slideIndex]?.slideTitle ||
         `Slide ${status.slideIndex + 1}`,
       slideLabel: `Slide ${status.slideIndex + 1}`,
       scoreLabel:
         percent !== undefined
           ? `${percent}%`
-          : status.passed
+          : status.passed && !acceptsEveryAnswer(metadata?.questions ?? [])
             ? 'Passed'
             : 'Complete',
     };

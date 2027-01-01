@@ -13,6 +13,7 @@ export * from './lib/progress/ScoreUtils';
 export * from './lib/progress/quizScore';
 export * from './lib/progress/grading';
 export {
+  activityGrade,
   averageScore,
   countedActivities,
   readPassedScore,

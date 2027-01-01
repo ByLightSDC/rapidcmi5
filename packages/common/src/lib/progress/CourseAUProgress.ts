@@ -22,6 +22,7 @@ export interface SlideIdentifier {
 // Activity metadata (parsed from markdown content)
 export interface SlideActivityMetadata {
   type: ActivityType;
+  title?: string;
   completionRequired: string; // "passed" or other criteria
   passingScore?: number; // e.g., 80
   questions?: unknown[]; // Question data from markdown
