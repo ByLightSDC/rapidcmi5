@@ -24,6 +24,10 @@ export interface OutsideChange {
   text: string;
 }
 
+export interface SlideChoice extends OutsideChange {
+  useOther: boolean;
+}
+
 /** A save that stopped before it wrote over text from another program. */
 export class OutsideChangesError extends PartialSaveError {
   constructor(

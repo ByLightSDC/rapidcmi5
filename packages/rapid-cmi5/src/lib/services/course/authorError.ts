@@ -17,7 +17,7 @@ export class CommitRefusedError extends AuthorError {
 /** A save that the author stopped when the app asked about a slide. */
 export class SaveCanceledError extends AuthorError {
   constructor() {
-    super('The save was canceled, so nothing was changed.');
+    super('The save was canceled. Your edits are still in the editor.');
   }
 }
 

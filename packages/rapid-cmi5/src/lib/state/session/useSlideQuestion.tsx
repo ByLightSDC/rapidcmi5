@@ -59,8 +59,8 @@ export function useSlideQuestion() {
         ))}
         <Typography>
           {isOne
-            ? 'Nothing is saved yet. Choose the text that stays. The other one is dropped.'
-            : 'Nothing is saved yet. Choose the text that stays for all of them. The other one is dropped.'}
+            ? 'Choose the text that stays. The other one is dropped.'
+            : 'Choose the text that stays for all of them. The other one is dropped.'}
         </Typography>
       </Stack>
     </ModalDialog>

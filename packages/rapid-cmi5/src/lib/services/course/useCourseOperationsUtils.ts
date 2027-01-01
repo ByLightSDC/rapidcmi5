@@ -44,19 +44,21 @@ import { pathsBeingSaved, runExclusiveSave } from './exclusiveSave';
 import {
   CourseRenameError,
   OutsideChange,
+  SlideChoice,
   OutsideChangesError,
   PartialSaveError,
 } from './partialSaveError';
 import {
   applyMove,
   EditorCourse,
-  followSaveSteps,
+  followSaveStep,
   isInside,
   Move,
   movedPath,
   PendingMove,
   SaveProgress,
   SaveStep,
+  SlideFile,
   SlideFiles,
   slideText,
 } from './saveProgress';
@@ -641,8 +643,7 @@ interface SaveRun {
   saveNames?: SaveNames;
   /** A move that is made, and that left something of the old files. */
   leftover?: Leftover;
-  /** What the app knew of the slide files when this save began. */
-  slideFiles?: SlideFiles;
+  slideFiles?: Map<string, SlideFile>;
   /** What the course file holds when the folder of the course is moved back. */
   oldCourseText?: string;
 }
@@ -774,12 +775,13 @@ export async function updatePaths(run: SaveRun) {
 }
 
 /** Records a move that was made on disk. */
-const recordMove = ({ editor, progress, saveNames }: SaveRun, move: Move) => {
+const recordMove = (run: SaveRun, move: Move) => {
+  const { editor, saveNames } = run;
   saveNames?.folders
     .get(dirname(move.from))
     ?.delete(foldName(normalize(move.from)));
   applyMove(editor, move);
-  progress.steps.push({ type: 'move', move });
+  recordStep(run, { type: 'move', move });
 };
 
 /**
@@ -820,9 +822,9 @@ async function settlePendingMove(run: SaveRun) {
 async function moveAndRecord(run: SaveRun, move: Move) {
   const { editor, repo, fsInstance, progress } = run;
   const { from, to } = move;
-  const known = knownFiles(run);
   const slides = flattenSlides(editor.courseData).filter(
-    (slide) => isInside(from, slide.filepath) && !isWithoutFile(slide, known),
+    (slide) =>
+      isInside(from, slide.filepath) && !isWithoutFile(slide, run.slideFiles),
   );
   // The next save writes these slides again from the text in the editor.
   const rewrite = (lostSlides: SlideType[]) =>
@@ -928,7 +930,7 @@ export async function updateSlidePaths(
     // that is missing may come back under the name that it had.
     if (
       currentPath !== expectedPath &&
-      !isWithoutFile(slide, knownFiles(run)) &&
+      !isWithoutFile(slide, run.slideFiles) &&
       !flattenSlides(run.editor.courseData).some(
         (other) => other !== slide && other.filepath === currentPath,
       )
@@ -1179,8 +1181,8 @@ export const findLostSlides = (
   );
 
 /** Whether a slide is empty because its file is missing. No save writes it. */
-const isWithoutFile = (slide: SlideType, files: SlideFiles) =>
-  files[slide.filepath] === null && !slideText(slide);
+const isWithoutFile = (slide: SlideType, files?: Map<string, SlideFile>) =>
+  files?.get(slide.filepath) === null && !slideText(slide);
 
 /**
  * Refuses a change of a file or folder in Project Files when the file of a
@@ -1319,41 +1321,76 @@ const matchSlides = async (
   return { files, matched };
 };
 
-/** What the app knows of the slide files at this point of a save. */
-const knownFiles = ({ slideFiles = {}, progress }: SaveRun) =>
-  followSaveSteps(slideFiles, progress.steps);
+function recordStep(run: SaveRun, step: SaveStep) {
+  run.progress.steps.push(step);
+  if (run.slideFiles) followSaveStep(run.slideFiles, step);
+}
 
-/** The text without its line endings and without the mark before it. */
 const plainText = (text: string) =>
   text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 
-/**
- * Finds the slides that this save would write over text that the app has never
- * read. A file that is gone has no text to lose, and a new slide gets a free
- * name.
- */
-const findOutsideChanges = async (run: SaveRun) => {
-  const { editor, fsInstance, repo } = run;
-  const known = knownFiles(run);
-  const changes = new Map<string, OutsideChange>();
-  for (const slide of flattenSlides(editor.courseData)) {
-    const path = slide.filepath;
-    const operation = editor.courseOperations[path];
-    if (!operation || operation === Operation.Add || known[path] === undefined)
-      continue;
-    if (isWithoutFile(slide, known)) continue;
-    const file = join('/', repo, path);
-    if (!(await statIfExists(fsInstance.fs, file))) continue;
-    const text = decodeText(await fsInstance.fs.promises.readFile(file));
+type SlideCheck = Pick<
+  SaveRun,
+  'editor' | 'fsInstance' | 'repo' | 'slideFiles'
+>;
+
+/** Compares the file both before asking and immediately before replacing it. */
+async function checkSlide(
+  { repo, fsInstance, slideFiles }: SlideCheck,
+  slide: SlideType,
+  choice?: SlideChoice,
+): Promise<'write' | 'same' | OutsideChange> {
+  const path = slide.filepath;
+  const known = slideFiles?.get(path);
+  if (!slideFiles) return 'write';
+  const file = join('/', repo, path);
+  if (!(await statIfExists(fsInstance.fs, file))) {
+    if (choice?.useOther)
+      throw new AuthorError(
+        `"${path}" is gone. Your text is still in the editor. Save again to keep it.`,
+      );
+    return 'write';
+  }
+  const text = decodeText(await fsInstance.fs.promises.readFile(file));
+  const current = plainText(text);
+  if (choice) {
+    if (current === plainText(choice.text)) return 'same';
+  } else {
+    if (current === plainText(slideText(slide))) return 'same';
+    const expected =
+      known && typeof known === 'object'
+        ? [known.expected, known.attempted]
+        : [known];
     if (
-      ![known[path] ?? '', slideText(slide)]
-        .map(plainText)
-        .includes(plainText(text))
+      expected.some(
+        (value) => typeof value === 'string' && plainText(value) === current,
+      )
     )
-      changes.set(path, { path, title: slide.slideTitle, text });
+      return 'write';
+  }
+  return { path, title: slide.slideTitle, text };
+}
+
+/** Rechecks every pending slide before any choice changes the editor. */
+export async function findOutsideChanges(
+  run: SlideCheck,
+  choices?: Map<string, SlideChoice>,
+) {
+  const changes = new Map<string, OutsideChange>();
+  for (const slide of flattenSlides(run.editor.courseData)) {
+    const path = slide.filepath;
+    const operation = run.editor.courseOperations[path];
+    if (
+      !operation ||
+      operation === Operation.Add ||
+      isWithoutFile(slide, run.slideFiles)
+    )
+      continue;
+    const result = await checkSlide(run, slide, choices?.get(path));
+    if (typeof result !== 'string') changes.set(path, result);
   }
   return [...changes.values()];
-};
+}
 
 const writeCourseFiles = async (
   {
@@ -1406,7 +1443,7 @@ const writeCourseFiles = async (
     repo: repoPath,
     fsInstance,
     progress,
-    slideFiles,
+    slideFiles: slideFiles && new Map(Object.entries(slideFiles)),
     saveNames: { folders: new Map(), active: pathsBeingSaved(repoPath) },
   };
   await assertStaysInCourse(course.basePath, run);
@@ -1455,7 +1492,7 @@ const writeCourseFiles = async (
             const stat = await checkPath();
             if (!stat) {
               debugLogError(`Path not found for deletion: ${filepath}`);
-              steps.push({ type: 'delete', path: filepath });
+              recordStep(run, { type: 'delete', path: filepath });
               break;
             }
 
@@ -1471,7 +1508,7 @@ const writeCourseFiles = async (
             run.saveNames?.folders
               .get(dirname(filepath))
               ?.delete(foldName(normalize(filepath)));
-            steps.push({ type: 'delete', path: filepath });
+            recordStep(run, { type: 'delete', path: filepath });
           } catch (err) {
             debugLogError(`Failed to delete ${filepath}, ${err}`);
             throw err;
@@ -1485,7 +1522,7 @@ const writeCourseFiles = async (
             break;
           }
           // An empty file in its place would hide that the text is lost.
-          if (isWithoutFile(slide, knownFiles(run))) break;
+          if (isWithoutFile(slide, run.slideFiles)) break;
 
           // An outside file can appear after the slide was added. On retry a
           // partial write is an edit, so it keeps its assigned path.
@@ -1506,18 +1543,21 @@ const writeCourseFiles = async (
             }
           }
 
+          const content = slideText(slide);
+          const result = await checkSlide(run, slide);
+          if (typeof result !== 'string')
+            throw new OutsideChangesError([result], progress);
           try {
-            const content = slideText(slide);
-
-            // A write that fails can still have cut the file short.
-            changedFiles.push(filepath);
-            await fsInstance.createFile(r, filepath, content);
-            steps.push({ type: 'write', path: filepath, content });
+            if (result === 'write') {
+              changedFiles.push(filepath);
+              await fsInstance.createFile(r, filepath, content);
+            }
+            recordStep(run, { type: 'write', path: filepath, content });
           } catch (err) {
             debugLogError(
               `Failed to handle ${operation} for ${filepath}, ${err}`,
             );
-            steps.push({ type: 'write', path: filepath });
+            steps.push({ type: 'write', path: filepath, attempted: content });
             failedSlide = { title: slide.slideTitle, path: filepath };
             throw err;
           }

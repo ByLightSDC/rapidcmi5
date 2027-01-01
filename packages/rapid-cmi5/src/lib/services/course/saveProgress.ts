@@ -24,40 +24,50 @@ export interface PendingMove extends Move {
  */
 export type SaveStep =
   | { type: 'move'; move: Move }
-  | { type: 'write'; path: string; content?: string }
+  | { type: 'write'; path: string; content?: string; attempted?: string }
   | { type: 'delete'; path: string };
 
 /**
  * What the app knows of each slide file: the text that it last read from it or
  * wrote into it, or null for a slide that has no file.
  */
-export type SlideFiles = Record<string, string | null>;
+export type SlideFile =
+  | string
+  | null
+  | { expected: string | null; attempted: string };
+export type SlideFiles = Record<string, SlideFile>;
 
-/**
- * Follows the text of each file through the steps of a save. A file that a
- * failed write left behind can hold anything, so its text is forgotten.
- */
-export const followSaveSteps = <T extends string | null>(
+/** Keeps the file names and text current without replaying earlier steps. */
+export function followSaveStep<T extends SlideFile>(
+  files: Map<string, T | string>,
+  step: SaveStep,
+) {
+  if (step.type === 'move') {
+    for (const [path, text] of [...files]) {
+      const to = movedPath(step.move, path);
+      if (to === undefined) continue;
+      files.delete(path);
+      files.set(to, text);
+    }
+  } else if (step.type === 'delete') {
+    for (const path of files.keys())
+      if (isInside(step.path, path)) files.delete(path);
+  } else if (step.content !== undefined) files.set(step.path, step.content);
+}
+
+/** A failed write may have left either the original or the attempted text. */
+export const followSaveSteps = <T extends SlideFile>(
   texts: Record<string, T>,
   steps: SaveStep[],
+  failed?: (previous: T | string | undefined, attempted: string) => T,
 ): Record<string, T | string> => {
-  const followed = new Map<string, T | string>(Object.entries(texts));
+  const files = new Map<string, T | string>(Object.entries(texts));
   for (const step of steps) {
-    if (step.type === 'move') {
-      for (const [path, text] of [...followed]) {
-        const to = movedPath(step.move, path);
-        if (to === undefined) continue;
-        followed.delete(path);
-        followed.set(to, text);
-      }
-    } else if (step.type === 'delete') {
-      for (const path of [...followed.keys()])
-        if (isInside(step.path, path)) followed.delete(path);
-    } else if (step.content !== undefined)
-      followed.set(step.path, step.content);
-    else if (followed.get(step.path) !== null) followed.delete(step.path);
+    followSaveStep(files, step);
+    if (failed && step.type === 'write' && step.attempted !== undefined)
+      files.set(step.path, failed(files.get(step.path), step.attempted));
   }
-  return Object.fromEntries(followed);
+  return Object.fromEntries(files);
 };
 
 /** What a save has done so far. */

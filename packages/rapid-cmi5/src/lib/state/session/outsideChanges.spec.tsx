@@ -286,6 +286,86 @@ it('writes nothing when the file cannot be read', async () => {
   expect(file(first)).toBe('theirs');
 });
 
+it('keeps progress when a later slide changes during a save', async () => {
+  type('mine');
+  type('mine too', 1);
+  const write = fs.fs.promises.writeFile;
+  jest
+    .spyOn(fs.fs.promises, 'writeFile')
+    .mockImplementation(async (...args: unknown[]) => {
+      await Reflect.apply(write, fs.fs.promises, args);
+      if (args[0] === disk + first) changeOutside(second, 'later');
+    });
+  expect(await save('Cancel')).toBeInstanceOf(SaveCanceledError);
+  expect([file(first), file(second)]).toEqual(['mine', 'later']);
+  expect(state().courseBuilder.courseOperations[first]).toBeUndefined();
+  expect(isDisplayDirty(state())).toBe(true);
+});
+
+it('asks before replacing a repair after a failed write', async () => {
+  type('mine');
+  jest
+    .spyOn(fs.fs.promises, 'writeFile')
+    .mockRejectedValueOnce(new Error('Disk full'));
+  expect(await save()).toBeInstanceOf(Error);
+  changeOutside(first, 'repaired');
+  expect(await save('Cancel')).toBeInstanceOf(SaveCanceledError);
+  expect(file(first)).toBe('repaired');
+});
+
+it('recognizes a failed write that reached the file before another edit', async () => {
+  type('attempted');
+  jest.spyOn(fs.fs.promises, 'writeFile').mockImplementationOnce(async () => {
+    changeOutside(first, 'attempted');
+    throw new Error('Write not confirmed');
+  });
+  expect(await save()).toBeInstanceOf(Error);
+  type('next edit');
+  await save();
+  expect(file(first)).toBe('next edit');
+});
+
+it('checks the other text again before taking it', async () => {
+  type('mine');
+  changeOutside(first, 'theirs');
+  const end = startSave();
+  await question();
+  changeOutside(first, 'latest');
+  await answer('Use the other text');
+  await answer('Use the other text');
+  await end();
+  expect(slides()[0].content).toBe('latest');
+});
+
+it('keeps the draft when the chosen file disappears', async () => {
+  type('mine');
+  changeOutside(first, 'theirs');
+  const end = startSave();
+  await question();
+  volume.unlinkSync(disk + first);
+  await answer('Use the other text');
+  expect(await end()).toEqual(
+    expect.objectContaining({ message: expect.stringContaining('gone') }),
+  );
+  expect(slides()[0].content).toBe('mine');
+  expect(isDisplayDirty(state())).toBe(true);
+});
+
+it('keeps both drafts when a later question is canceled', async () => {
+  type('mine');
+  type('mine too', 1);
+  changeOutside(first, 'theirs');
+  const end = startSave();
+  await question();
+  changeOutside(second, 'theirs too');
+  await answer('Use the other text');
+  expect((await question()).textContent).not.toContain(first);
+  await answer('Cancel');
+  expect(await end()).toBeInstanceOf(SaveCanceledError);
+  expect(slides().map(({ content }) => content)).toEqual(['mine', 'mine too']);
+  expect([file(first), file(second)]).toEqual(['theirs', 'theirs too']);
+});
+
 it('asks before the rename of a course writes the slides', async () => {
   type('mine');
   changeOutside(first, 'theirs');

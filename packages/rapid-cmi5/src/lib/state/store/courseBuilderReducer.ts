@@ -15,7 +15,7 @@ import {
 import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { filesChangingMessage } from '../../services/course/messages';
-import type { OutsideChange } from '../../services/course/partialSaveError';
+import type { SlideChoice } from '../../services/course/partialSaveError';
 import { type TextPlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
@@ -282,16 +282,25 @@ export const courseBuilderSlice = createSlice({
       state.slideFiles = followSaveSteps(
         state.slideFiles ?? {},
         action.payload,
+        (previous, attempted) => ({
+          expected:
+            previous && typeof previous === 'object'
+              ? previous.expected
+              : (previous ?? null),
+          attempted,
+        }),
       );
     },
     /** Gives slides the text that another program wrote into their files. */
-    takeOutsideText: (state, action: PayloadAction<OutsideChange[]>) => {
-      for (const { path, text } of action.payload) {
+    takeOutsideText: (state, action: PayloadAction<SlideChoice[]>) => {
+      state.slideFiles ??= {};
+      for (const { path, text, useOther } of action.payload) {
+        state.slideFiles[path] = text;
+        if (!useOther) continue;
         for (const { aus } of state.courseData.blocks)
           for (const { slides } of aus)
             for (const slide of slides)
               if (slide.filepath === path) slide.content = text;
-        state.slideFiles = { ...state.slideFiles, [path]: text };
         delete state.courseOperations[path];
       }
     },
