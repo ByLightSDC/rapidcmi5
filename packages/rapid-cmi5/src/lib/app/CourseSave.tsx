@@ -3,8 +3,14 @@ import { ModalDialog, modal, setModal, useToaster } from '@rapid-cmi5/ui';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 
+
 import { isSaveLineInView } from './SaveState';
-import { SavedCourseHiddenError } from '../services/course/authorError';
+import { storeDecisions } from '../features/changes/PullReview';
+import {
+  OpenReviewError,
+  SaveCanceledError,
+  SavedCourseHiddenError,
+} from '../services/course/authorError';
 import { PartialSaveError } from '../services/course/partialSaveError';
 import { slidesLeftOutMessage } from '../services/course/messages';
 import {
@@ -245,6 +251,7 @@ export function CourseSave() {
       finish(true);
     } catch (error) {
       if (!current()) return;
+      if (error instanceof SaveCanceledError) return close();
       dispatch(setLastSaveFailed(true));
       const reason = errorMessage(
         error,
@@ -295,6 +302,7 @@ export function CourseSave() {
       dispatch(setSavingCourse(false));
     }
   }, [
+    close,
     dispatch,
     finish,
     getUnsavedFieldMessage,

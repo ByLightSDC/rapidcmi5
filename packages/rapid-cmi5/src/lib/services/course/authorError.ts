@@ -14,6 +14,13 @@ export class CommitRefusedError extends AuthorError {
   }
 }
 
+/** A save that the author stopped when the app asked about a slide. */
+export class SaveCanceledError extends AuthorError {
+  constructor() {
+    super('The save was canceled, so nothing was changed.');
+  }
+}
+
 /** A commit that can be there, although nobody can tell. */
 export class CommitNotConfirmedError extends AuthorError {}
 

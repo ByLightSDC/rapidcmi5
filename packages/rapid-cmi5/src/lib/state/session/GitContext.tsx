@@ -690,6 +690,7 @@ export const GitContextProvider = (props: tProviderProps) => {
     getCourseData,
     createCourse,
     syncCurrentCourseWithGit,
+    slideQuestion,
     deleteCourse,
     deletingCourse,
     renameCourse,
@@ -2215,6 +2216,7 @@ export const GitContextProvider = (props: tProviderProps) => {
       }}
     >
       {children}
+      {slideQuestion}
     </GitContext.Provider>
   );
 };

@@ -16,6 +16,24 @@ export class PartialSaveError extends Error {
   }
 }
 
+/** A slide of which the file holds a text that the app never read or wrote. */
+export interface OutsideChange {
+  path: string;
+  title: string;
+  /** What the file holds now. */
+  text: string;
+}
+
+/** A save that stopped before it wrote over text from another program. */
+export class OutsideChangesError extends PartialSaveError {
+  constructor(
+    readonly slides: OutsideChange[],
+    progress: SaveProgress,
+  ) {
+    super('A slide was changed outside the app.', progress);
+  }
+}
+
 /** A copy that stopped after it wrote courses that keep the id of the original. */
 export class PartialCopyError extends Error {
   constructor(

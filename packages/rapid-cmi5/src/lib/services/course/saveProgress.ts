@@ -27,6 +27,32 @@ export type SaveStep =
   | { type: 'write'; path: string; content?: string }
   | { type: 'delete'; path: string };
 
+/**
+ * Follows the text of each file through the steps of a save. A file that a
+ * failed write left behind can hold anything, so its text is forgotten.
+ */
+export const followSaveSteps = (
+  texts: Record<string, string>,
+  steps: SaveStep[],
+): Record<string, string> => {
+  const followed = new Map(Object.entries(texts));
+  for (const step of steps) {
+    if (step.type === 'move') {
+      for (const [path, text] of [...followed]) {
+        const to = movedPath(step.move, path);
+        if (to === undefined) continue;
+        followed.delete(path);
+        followed.set(to, text);
+      }
+    } else if (step.type === 'delete') {
+      for (const path of [...followed.keys()])
+        if (isInside(step.path, path)) followed.delete(path);
+    } else if (step.content === undefined) followed.delete(step.path);
+    else followed.set(step.path, step.content);
+  }
+  return Object.fromEntries(followed);
+};
+
 /** What a save has done so far. */
 export interface SaveProgress {
   /** The changes on disk, in the order in which they were made. */

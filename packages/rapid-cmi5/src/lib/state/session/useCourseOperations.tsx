@@ -23,7 +23,9 @@ import {
   closeCourse,
   reopenCourse,
   markUnsafeToSave,
+  followSlideFiles,
   raiseCourseRevision,
+  takeOutsideText,
   courseRevision,
   openSlidePath,
   updateCourseData,
@@ -120,6 +122,7 @@ import {
 import { isInside } from '../../services/course/saveProgress';
 import {
   AuthorError,
+  SaveCanceledError,
   SavedCourseHiddenError,
 } from '../../services/course/authorError';
 import {
@@ -132,6 +135,7 @@ import {
 import {
   CourseRenameError,
   PartialSaveError,
+  OutsideChangesError,
 } from '../../services/course/partialSaveError';
 import {
   KeptFileError,
@@ -139,6 +143,7 @@ import {
   StalledReadError,
 } from '../../services/storage/folderStore';
 import { SaveStep } from '../../services/course/saveProgress';
+import { useSlideQuestion } from './useSlideQuestion';
 
 // Counts the courses that were asked for, also by the assistant, which has its
 // own instance of this hook. A slow read must not replace a later choice.
@@ -208,6 +213,7 @@ export const useCourseOperations = (
   // The last selected course of which the data was also put in the editor.
   const openedCourse = useRef<Course | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<string | null>(null);
+  const { askAboutSlides, slideQuestion } = useSlideQuestion();
 
   const getFirstCoursePath = useCallback(
     async (r: RepoAccessObject) => {
@@ -757,6 +763,46 @@ export const useCourseOperations = (
     );
   };
 
+  /**
+   * Runs a save, and asks the author when it would write over text from another
+   * program. The answer goes into the editor, and the save runs again.
+   */
+  const askBeforeOverwrite = async <T,>(
+    runSave: () => Promise<T>,
+  ): Promise<T> => {
+    for (;;) {
+      const { courseSource } = store.getState().courseBuilder;
+      try {
+        return await runSave();
+      } catch (error) {
+        if (!(error instanceof OutsideChangesError)) throw error;
+        const { slides } = error;
+        const answer = await askAboutSlides(slides);
+        const editor = store.getState().courseBuilder;
+        if (answer === 'cancel' || editor.courseSource !== courseSource)
+          throw new SaveCanceledError();
+        if (answer === 'keepMine') {
+          // A file that changes once more after this is asked about again.
+          dispatch(
+            followSlideFiles(
+              slides.map(({ path, text }) => ({
+                type: 'write',
+                path,
+                content: text,
+              })),
+            ),
+          );
+          continue;
+        }
+        const openPath = openSlidePath(store.getState());
+        dispatch(takeOutsideText(slides));
+        // A new editor shows the slide, because the old one holds other text.
+        if (slides.some(({ path }) => path === openPath))
+          dispatch(raiseCourseRevision());
+      }
+    }
+  };
+
   const renameFiles = (r: RepoAccessObject, newCourseName: string) =>
     runExclusiveSave(async () => {
       if (!currentCourse?.basePath) throw Error('No course selected');
@@ -854,7 +900,7 @@ export const useCourseOperations = (
         store.getState().repoManager.fileState.selectedCourse;
       const before = selected();
       try {
-        await renameFiles(r, newCourseName);
+        await askBeforeOverwrite(() => renameFiles(r, newCourseName));
       } finally {
         // The project reads a selected course that is not in the editor yet. This
         // one is read here, so that nothing can be typed between the two. It can
@@ -904,17 +950,19 @@ export const useCourseOperations = (
       throw new AuthorError(noCourseToSaveMessage);
     }
 
-    return runExclusiveSave(async () => {
-      const changedFiles = await writeEditorCourse(
-        r,
-        currentCourse.basePath,
-        newCourseData.courseId,
-        hasTypedText,
-      );
+    return askBeforeOverwrite(() =>
+      runExclusiveSave(async () => {
+        const changedFiles = await writeEditorCourse(
+          r,
+          currentCourse.basePath,
+          newCourseData.courseId,
+          hasTypedText,
+        );
 
-      await dispatch(recalculateFileTree(r));
-      return changedFiles;
-    });
+        await dispatch(recalculateFileTree(r));
+        return changedFiles;
+      }),
+    );
   };
 
   const createCourse = async (
@@ -1268,7 +1316,7 @@ export const useCourseOperations = (
     // must not change that course, not even if it has the same paths.
     const isStillOpen = () =>
       store.getState().courseBuilder.courseSource === editor.courseSource;
-    const followMoves = (steps: SaveStep[]) =>
+    const followSteps = (steps: SaveStep[]) => {
       dispatch(
         moveRememberedPaths({
           repoName: r.repoName,
@@ -1277,6 +1325,8 @@ export const useCourseOperations = (
           isOpen: isStillOpen(),
         }),
       );
+      if (isStillOpen()) dispatch(followSlideFiles(steps));
+    };
 
     const { editedSlides } = editor;
     const paths = pathsInUse(editor.courseData);
@@ -1295,9 +1345,10 @@ export const useCourseOperations = (
           earlierChangedFiles: editor.unstagedSavedFiles,
           earlierMatchedSlides: editor.matchedSlides,
           pendingMove: editor.pendingMove,
+          slideFiles: editor.slideFiles,
         });
 
-      followMoves(steps);
+      followSteps(steps);
       const current = store.getState().courseBuilder;
       if (!isStillOpen()) return changedFiles;
       dispatch(clearNewLessons());
@@ -1328,6 +1379,11 @@ export const useCourseOperations = (
       dispatch(noteCourseWritten(Date.now()));
       return changedFiles;
     } catch (err) {
+      // Nothing happened, so the course stays as unsaved as it was.
+      if (err instanceof OutsideChangesError && !err.progress.steps.length) {
+        if (isStillOpen()) dispatch(restoreEditedSlides(editedSlides));
+        throw err;
+      }
       debugLogError(
         `Could not compute from course object to directory structure, ${err}`,
       );
@@ -1343,7 +1399,7 @@ export const useCourseOperations = (
       }
       // A failed save can be retried from the state that it left on disk.
       if (err instanceof PartialSaveError) {
-        followMoves(err.progress.steps);
+        followSteps(err.progress.steps);
         if (isStillOpen()) dispatch(recordSaveProgress(err.progress));
       }
       throw err;
@@ -1362,6 +1418,7 @@ export const useCourseOperations = (
     showNoCourse,
     isCourseInEditor,
     syncCurrentCourseWithGit,
+    slideQuestion,
     createCourse,
     deleteCourse,
     deletingCourse,

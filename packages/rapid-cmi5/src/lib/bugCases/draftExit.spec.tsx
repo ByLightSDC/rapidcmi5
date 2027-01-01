@@ -1607,6 +1607,16 @@ describe('a save after the author undid an edit', () => {
       throw new Error('Write denied');
     };
 
+    /** Saves over the text that the other program wrote. */
+    async function saveMine() {
+      await clickLabel('Save Files');
+      await waitUntil(() => screenButton('Keep my text'));
+      await run(() => fireEvent.click(screenButton('Keep my text')));
+      return completeSave();
+    }
+    const screenButton = (name: string) =>
+      getByRole(document.body, 'button', { name });
+
     async function saveAgain() {
       const dialog = getByRole(document.body, 'dialog');
       await run(() =>
@@ -1692,7 +1702,7 @@ describe('a save after the author undid an edit', () => {
         fireEvent.click(getByRole(document.body, 'button', { name: 'Close' })),
       );
       await type(' and more');
-      expect(await save()).toBeUndefined();
+      expect(await saveMine()).toBeUndefined();
       expect(await committed(formsPath)).toBe(`${original} and more`);
     }, 30_000);
 
@@ -1726,7 +1736,7 @@ describe('a save after the author undid an edit', () => {
       await clickLabel('Previous Slide');
       await waitUntil(() => expect(slideText()).toBe(original));
       await type(' and more');
-      expect(await save()).toBeUndefined();
+      expect(await saveMine()).toBeUndefined();
       expect(await committed(formsPath)).toBe(`${original} and more`);
       expect(await committed(endPath)).toBe('End text and more');
     }, 30_000);
@@ -1816,7 +1826,7 @@ describe('a save after the author undid an edit', () => {
         await clickLabel('Previous Slide');
         await waitUntil(() => expect(slideText()).toBe(original));
         await type(' and more');
-        const refusal = await save();
+        const refusal = await saveMine();
         if (isStaged) {
           expect(refusal).toContain(`The staged content of ${endPath} differs`);
           expect(
