@@ -21,6 +21,15 @@ import { ElectronEventsBridge } from './ElectronEventBridge';
 import type { SuggestedEdit } from './hostOptions';
 import { HostOptionsProvider } from './HostOptionsContext';
 
+// The editor test setup replaces the parser that reads a suggested text, so
+// that part is bundled with the real one.
+jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
+  ...jest.requireActual('@rapid-cmi5/cmi5-build-common'),
+  ...jest
+    .requireActual('../bugCases/editorBundle.spec.helper')
+    .loadEditor("export { storeBlocks } from '@rapid-cmi5/cmi5-build-common'"),
+}));
+
 // The spec stands in for the text editor of the slide and for the main process.
 // The store and all that decides about an edit are the real ones.
 
@@ -62,6 +71,7 @@ let listener: ((edit: SuggestedEdit | null) => void) | undefined;
 let settle: jest.Mock;
 let replaceText: jest.Mock;
 let checkText: jest.Mock;
+let spellText: jest.Mock;
 let handlers: Map<string, (data: object) => unknown>;
 let send: jest.Mock;
 const originalEvents = window.electronEvents;
@@ -75,6 +85,7 @@ const Slide = ({ children }: PropsWithChildren) => (
       settleSlideFields: settle,
       replaceSlideText: replaceText,
       checkSlideText: checkText,
+      spellSlideText: spellText,
     }}
   >
     {children}
@@ -134,6 +145,7 @@ beforeEach(() => {
     store.dispatch(updateDirtyDisplay({ reason: 'edit' }));
     return { status: 'replaced', text: next };
   });
+  spellText = jest.fn((given: string) => given);
   checkText = jest.fn((next: string) =>
     next === text ? { status: 'unchanged' } : { status: 'ready', text: next },
   );
@@ -158,12 +170,77 @@ afterEach(() => {
 });
 
 describe('a request of the assistant', () => {
-  it('can only read the slide and suggest an edit', () => {
+  it('can only read the course and suggest an edit', () => {
     start();
     expect([...handlers.keys()].sort()).toEqual([
+      'course:outline',
+      'slide:read',
       'slide:readCurrent',
       'slide:suggest',
     ]);
+  });
+
+  it('tells what the course holds, and where the author is', async () => {
+    start();
+    const { revision } = await read();
+    const slides = [
+      { place: '1.1.1', slide: 'Harbor' },
+      { place: '1.1.2', slide: 'Harbor' },
+    ];
+    expect(await ask('course:outline')).toMatchObject({
+      ok: true,
+      course: 'Alpha',
+      lessons: [{ block: 'Block', lesson: 'Lesson', slides }],
+      open: { place: '1.1.1', lesson: 'Lesson', slide: 'Harbor', revision },
+    });
+    text = 'Bay';
+    expect((await ask('course:outline')).open).toHaveProperty(
+      'revision',
+      undefined,
+    );
+  });
+
+  it('gives any slide by its place, with the text that nobody saved', async () => {
+    start();
+    text = 'Bay';
+    expect(await ask('slide:read', { place: '1.1.1' })).toMatchObject({
+      ok: true,
+      markdown: 'Bay',
+    });
+    expect(await ask('slide:read', { place: '1.1.2' })).toMatchObject({
+      ok: true,
+      markdown: 'two',
+    });
+    expect(await ask('slide:read', { place: '1.1.3' })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it('puts nothing on a slide that is not a part of the guide', async () => {
+    text = 'Harbor <u>one</u>';
+    start();
+    const { revision } = await read();
+    const refused = await suggest(
+      'Bay <u>one</u>\n\n<iframe src="https://example.com" />',
+      revision,
+    );
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toMatch(
+      /^Line 3: HTML such as <iframe> .*\n.*Only the text inside/,
+    );
+    expect(card).toBeNull();
+    // The same read still counts for the corrected text.
+    expect(await suggest('Bay <u>one</u>', revision)).toMatchObject({
+      ok: true,
+      status: 'waiting',
+    });
+  });
+
+  it('shows a short quiz as the course stores it', async () => {
+    start();
+    await readAndSuggest('Bay\n\n:::quiz\n### Deep?\nNumber: 5\n:::');
+    expect(card?.after).toMatch(/^Bay\n\n:::quiz\n```json\n/);
+    expect(card?.after).toContain('"question": "Deep?"');
   });
 
   it('gives the text, its place and a new revision with each read', async () => {
@@ -177,6 +254,7 @@ describe('a request of the assistant', () => {
         course: 'Alpha',
         lesson: 'Lesson',
         slide: 'Harbor',
+        place: '1.1.1',
       },
     });
     expect((await read()).revision).not.toBe(first.revision);
@@ -251,6 +329,7 @@ describe('a request of the assistant', () => {
         course: 'Alpha',
         lesson: 'Lesson',
         slide: 'Harbor',
+        place: '1.1.2',
       },
       lastSuggestion: undefined,
     });
@@ -314,6 +393,7 @@ describe('a suggested edit', () => {
       requestId: 'id',
       ok: true,
       status: 'waiting',
+      slide: 'Harbor',
       hasReplacedEarlier: false,
     });
     expect(card).toMatchObject({
@@ -409,7 +489,7 @@ describe('a suggested edit', () => {
     start();
     const { revision } = await read();
     checkText.mockReturnValueOnce({ status: 'refused', reason: 'Not shown.' });
-    expect(await suggest('<Bay', revision)).toMatchObject({
+    expect(await suggest('Bay', revision)).toMatchObject({
       ok: false,
       error: 'Not shown.',
     });
@@ -754,6 +834,25 @@ describe('the card of a suggested edit', () => {
     await act(async () => jest.advanceTimersByTime(1000));
     await press('apply');
     expect(replaceText).toHaveBeenCalledWith('**Bay**', false);
+  });
+
+  it('compares both texts in the spelling of the editor', async () => {
+    const id = (end: number) =>
+      `20270101-00000000-0000-4000-8000-00000000000${end}`;
+    const picture = (end: number) => `<img id="${id(end)}" src="a.png" />`;
+    text = `__Bay__ ![](a.png) ${picture(1)}`;
+    spellText.mockReturnValueOnce(`**Bay** ${picture(2)} ${picture(1)}`);
+    checkText.mockReturnValueOnce({
+      status: 'ready',
+      text: `**Port** ${picture(3)} ${picture(1)}`,
+    });
+    await readAndSuggest(`__Port__ ![](a.png) ${picture(1)}`);
+    expect(card?.before).toBe(text);
+    // The id of a picture that had none is a new one each time.
+    expect(card?.compared).toEqual({
+      before: `**Bay** <img src="a.png" /> ${picture(1)}`,
+      after: `**Port** <img src="a.png" /> ${picture(1)}`,
+    });
   });
 
   it('shows the text again when the editor would now write it differently', async () => {

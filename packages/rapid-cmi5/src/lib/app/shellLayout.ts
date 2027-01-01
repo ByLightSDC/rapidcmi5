@@ -84,6 +84,7 @@ export type ControlId =
   | 'changes'
   | 'source-control'
   | 'terminal'
+  | 'chat'
   | 'ai';
 
 export type RegisterControl = (

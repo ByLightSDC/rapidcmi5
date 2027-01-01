@@ -16,8 +16,6 @@ interface AppUiContextType {
   aiThinking: boolean;
   /** Waits here while the panel is hidden. */
   suggestedEdit: SuggestedEdit | null;
-  /** The same edit, while the author has not decided about it. */
-  waitingEdit: SuggestedEdit | null;
   openAiPanel: (mode?: AiPanelMode) => void;
   closeAiPanel: () => void;
   toggleAiPanel: () => void;
@@ -37,7 +35,6 @@ export const AppUiContext = createContext<AppUiContextType>({
   terminalOpen: false,
   aiThinking: false,
   suggestedEdit: null,
-  waitingEdit: null,
   openAiPanel: noop,
   closeAiPanel: noop,
   toggleAiPanel: noop,
@@ -63,9 +60,6 @@ export function AppUiProvider({ children }: AppUiProviderProps) {
   const [suggestedEdit, setSuggestedEdit] = useState<SuggestedEdit | null>(
     null,
   );
-  const isWaiting =
-    suggestedEdit?.state === 'waiting' || suggestedEdit?.state === 'elsewhere';
-  const waitingEdit = isWaiting ? suggestedEdit : null;
 
   const openAiPanel = useCallback((_mode?: AiPanelMode) => {
     setTerminalOpenState(false);
@@ -112,7 +106,6 @@ export function AppUiProvider({ children }: AppUiProviderProps) {
       terminalOpen: terminalOpenState,
       aiThinking,
       suggestedEdit,
-      waitingEdit,
       openAiPanel,
       closeAiPanel,
       toggleAiPanel,
@@ -127,7 +120,6 @@ export function AppUiProvider({ children }: AppUiProviderProps) {
       terminalOpenState,
       aiThinking,
       suggestedEdit,
-      waitingEdit,
       openAiPanel,
       closeAiPanel,
       toggleAiPanel,

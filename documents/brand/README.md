@@ -78,7 +78,7 @@ Use the host’s appearance only inside an explicitly embedded editor. Restore t
 
 Use green for a confirmed success, amber for recoverable input or work that needs attention, red for failures or destructive actions and neutral gray for idle states. Explain the state in text and give the next action. Color alone cannot carry a result.
 
-Use Lucide outlines at 20 px with a 40 px target, 44 px for touch. Give icon controls names and keyboard focus. Use the supplied [sparkle](../../assets/brand/ui/sparkles.svg) for AI Tools. Keep code brackets for source inside Project Files.
+Use Lucide outlines at 20 px with a 40 px target, 44 px for touch. Give icon controls names and keyboard focus. Use the supplied [sparkle](../../assets/brand/ui/sparkles.svg) for the AI chat. Keep code brackets for source inside Project Files.
 
 ## Integrating the assets
 

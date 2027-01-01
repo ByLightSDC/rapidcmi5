@@ -3,6 +3,7 @@
  * owns the host policy, and the editor, which owns the project. They are
  * defined here once, so that every screen of the shell reads the same shape.
  */
+import type { AssistantApi } from '@rapid-cmi5/cmi5-build-common';
 import type { RapidCmi5Opts } from '../state/session/RapidCmi5OptsContext';
 import type { ProductMode, ProductPreference } from '@rapid-cmi5/ui';
 
@@ -66,14 +67,12 @@ export interface HostTerminal {
 }
 
 export interface HostAi {
-  /** The host can run AI Tools at all. */
+  /** The host can run AI Tools at all. They are among the developer tools. */
   available: boolean;
-  /** The author has AI Tools switched on. Developer tools does not change it. */
+  /** The author has AI Tools switched on. */
   enabled: boolean;
   open: boolean;
   thinking: boolean;
-  /** A suggested edit waits for the author. */
-  hasSuggestedEdit?: boolean;
   toggle: () => void;
   hide: () => void;
 }
@@ -138,10 +137,21 @@ export interface EditorActions {
 export interface SuggestedEdit {
   kind: 'slide';
   id: string;
+  /** It stays the same when the editor corrects the text, which gets another ID. */
+  suggestion: string;
   slideTitle: string;
+  /** Where its slide is in the open course. */
+  place: { block: number; lesson: number; slide: number };
+  /** Tells its slide apart from every other one, also in another course. */
+  slideKey: string;
   before: string;
   /** The text that Apply puts in, as the editor writes it. */
   after: string;
+  /**
+   * Both texts in the spelling of the editor and without the ids that it gives
+   * to pictures, so that they differ only in what was suggested.
+   */
+  compared: { before: string; after: string };
   /**
    * An edit is elsewhere while the author looks at something else. A stale one
    * was made for a text that the slide no longer has.
@@ -171,6 +181,8 @@ export interface HostOptions extends Pick<RapidCmi5Opts, 'developerTools'> {
   settings: HostSettings;
   terminal: HostTerminal;
   ai: HostAi;
+  /** The connection to the assistants. A host that has one gets the AI chat. */
+  assistant?: AssistantApi;
   /** Called with the open project, and with null when none is open. */
   onProjectChange: (project: OpenProject | null) => void;
   /** Hands the host the actions of the open project, and null when none is open. */
@@ -180,4 +192,6 @@ export interface HostOptions extends Pick<RapidCmi5Opts, 'developerTools'> {
    * assistant can only suggest edits to a host that listens here.
    */
   onSuggestedEditChange?: (edit: SuggestedEdit | null) => void;
+  /** The edit that the host got, for the author to apply or decline on its slide. */
+  suggestedEdit?: SuggestedEdit | null;
 }

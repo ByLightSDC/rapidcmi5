@@ -3003,7 +3003,6 @@ describe('what the Git view says about the remote', () => {
       onSettings={() => undefined}
       onShortcuts={() => undefined}
       git={gitIndicator(useContext(GitContext))}
-      aiThinking={false}
     />
   );
 

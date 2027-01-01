@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { editingAreaMinWidth } from '@rapid-cmi5/react-editor';
 import {
   Panel,
   PanelResizeHandle,
   type ImperativePanelHandle,
 } from 'react-resizable-panels';
+import { editingAreaMinWidth } from './shellLayout';
 
 /** Capture the range before focus moves away from the slide. */
 function slideSelection({ target, relatedTarget }: FocusEvent) {
@@ -51,14 +51,17 @@ function slideSelection({ target, relatedTarget }: FocusEvent) {
   };
 }
 
-interface KeptPanelProps {
+export interface KeptPanelProps {
+  /** Names the panel while it covers the slide. */
+  label: string;
   open: boolean;
   direction: 'horizontal' | 'vertical';
   /** The sizes are percentages of the group. */
   defaultSize: number;
   minSize: number;
   maxSize: number;
-  children: ReactNode;
+  /** The content can depend on whether the panel covers the slide. */
+  children: ReactNode | ((covers: boolean) => ReactNode);
 }
 
 /**
@@ -66,6 +69,7 @@ interface KeptPanelProps {
  * the page while it is hidden, so that a session in it goes on.
  */
 export function KeptPanel({
+  label,
   open,
   direction,
   defaultSize,
@@ -131,8 +135,9 @@ export function KeptPanel({
       const cover = editor.clientWidth < editingAreaMinWidth;
       if (cover && workspace.contains(document.activeElement)) {
         const input = Array.from(
-          content.current?.querySelectorAll<HTMLElement>('.xterm textarea') ??
-            [],
+          content.current?.querySelectorAll<HTMLElement>(
+            'textarea:not([aria-hidden])',
+          ) ?? [],
         ).find((element) => element.getClientRects().length);
         (input ?? content.current)?.focus();
       }
@@ -199,7 +204,7 @@ export function KeptPanel({
           ref={content}
           tabIndex={-1}
           role={sheet ? 'dialog' : undefined}
-          aria-label={sheet ? 'AI Tools' : undefined}
+          aria-label={sheet ? label : undefined}
           style={{
             ...(sheet && { position: 'absolute', inset: 0, zIndex: 1 }),
             height: '100%',
@@ -207,7 +212,7 @@ export function KeptPanel({
             visibility: open ? 'visible' : 'hidden',
           }}
         >
-          {children}
+          {typeof children === 'function' ? children(sheet) : children}
         </div>
       </Panel>
     </>

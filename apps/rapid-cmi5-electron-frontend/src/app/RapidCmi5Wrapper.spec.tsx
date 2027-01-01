@@ -112,27 +112,23 @@ it('opens and hides the panels of the desktop app', () => {
     saveEditorPreferences({ developerTools: false });
   });
   expect(mockPassed.terminal?.open).toBe(false);
+  act(() => {
+    saveEditorPreferences({ developerTools: true });
+  });
   act(() => mockPassed.ai?.toggle());
   expect(mockPassed.ai?.open).toBe(true);
   act(() => mockPassed.ai?.hide());
   expect(mockPassed.ai?.open).toBe(false);
 });
 
-it.each([
-  ['waiting', true],
-  ['elsewhere', true],
-  ['stale', false],
-  ['applied', false],
-] as const)(
-  'tells the editor whether a suggested edit that is %s needs the author',
-  (state, waits) => {
-    setUp({ desktop: true });
-    expect(mockPassed.ai?.hasSuggestedEdit).toBe(false);
-    act(() => mockPassed.onSuggestedEditChange?.({ state } as SuggestedEdit));
-    expect(mockPassed.ai?.hasSuggestedEdit).toBe(waits);
-    expect(mockPassed.ai?.open).toBe(false);
-  },
-);
+it('gives the editor the suggested edit that it was told about', () => {
+  setUp({ desktop: true });
+  expect(mockPassed.suggestedEdit).toBeNull();
+  const edit = { state: 'waiting' } as SuggestedEdit;
+  act(() => mockPassed.onSuggestedEditChange?.(edit));
+  expect(mockPassed.suggestedEdit).toBe(edit);
+  expect(mockPassed.ai?.open).toBe(false);
+});
 
 it('passes on which parts of the page the address switched off', () => {
   const store = setUp();

@@ -1,11 +1,13 @@
 import { useContext } from 'react';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 
 import { RC5Context } from '../state/course/RC5Context';
 import { AuthorError } from '../services/course/authorError';
+import type { RootState } from '../state/store/store';
 import { editorCrashedMessage } from '../services/course/messages';
 import { useElectronEvent } from './useElectronEvents';
 import { useHostOptions } from './HostOptionsContext';
+import { outlineOf, slideAt } from './openCourse';
 import { useSuggestedEdit } from './useSuggestedEdit';
 import { currentRepoAccessObjectSel } from '../state/store/repoManagerReducer';
 
@@ -19,7 +21,10 @@ import { currentRepoAccessObjectSel } from '../state/store/repoManagerReducer';
 export const ElectronEventsBridge = () => {
   const { hasEditorCrashed } = useContext(RC5Context);
   const { onSuggestedEditChange } = useHostOptions();
-  const { read, suggest } = useSuggestedEdit(onSuggestedEditChange);
+  const { read, readSlide, revisionOf, suggest } = useSuggestedEdit(
+    onSuggestedEditChange,
+  );
+  const store = useStore<RootState>();
   const repoAccessObject = useSelector(currentRepoAccessObjectSel);
 
   /** Answers a request about the open slide, or says why that is not possible. */
@@ -79,6 +84,38 @@ export const ElectronEventsBridge = () => {
       () => suggest(data.markdown ?? '', data.expectedRevision),
       'Failed to suggest an edit of the current slide.',
     ),
+  );
+
+  // Both take what the author typed first, so that nothing unsaved is missing.
+  useElectronEvent<{ requestId?: string }>('course:outline', (data) =>
+    answer(
+      'course:outline',
+      data?.requestId,
+      async () => {
+        const text = await readSlide();
+        const { courseBuilder } = store.getState();
+        const { open, ...outline } = outlineOf(courseBuilder);
+        const isShown = text !== undefined || hasEditorCrashed();
+        if (!open || !isShown) return outline;
+        return { ...outline, open: { ...open, revision: revisionOf(text) } };
+      },
+      'Failed to read the outline of the course.',
+    ),
+  );
+
+  useElectronEvent<{ requestId?: string; place?: string }>(
+    'slide:read',
+    (data) =>
+      answer(
+        'slide:read',
+        data?.requestId,
+        async () => {
+          const text = await readSlide();
+          const { courseBuilder } = store.getState();
+          return slideAt(courseBuilder, data.place ?? '', text);
+        },
+        'Failed to read the slide.',
+      ),
   );
 
   return null;

@@ -1,6 +1,7 @@
 import type { CloneRefusal } from '../git/cloneFailure';
 import type { GitFacts, PushReceipt } from '../git/projectFacts';
 import {
+  AssistantApi,
   CourseData,
   FolderStruct,
   GitAccount,
@@ -341,6 +342,8 @@ declare global {
     userSettingsApi: UserSettingsApi;
     claudeApi: PtyApi;
     codexApi: PtyApi;
+    /** The AI chat, where the app that shows the editor has one. */
+    assistantApi?: AssistantApi;
     terminalApi: PtyApi;
     electronEvents?: {
       on: <T>(channel: string, handler: (data: T) => void) => () => void;

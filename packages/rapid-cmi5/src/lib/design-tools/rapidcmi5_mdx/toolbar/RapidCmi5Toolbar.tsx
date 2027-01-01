@@ -31,6 +31,7 @@ import {
 import { useSelector } from 'react-redux';
 import { OpenPreview } from '../../../app/preview/OpenPreview';
 import { useWorkspacePanels } from '../../../app/WorkspacePanels';
+import { SlideCoveredContext } from '../editors/CourseReadLock';
 import { useToolbarLayout } from './useToolbarLayout';
 import { useMarkdownPaste } from './useMarkdownPaste';
 import { useRC5Prompts } from '../../../state/dialogs/useRC5Prompts';
@@ -202,6 +203,12 @@ export const RapidCmi5Toolbar = ({
   const showText = width >= editorBar.showFormatting;
   const showLists = width >= editorBar.showLists;
   const small = width < editorBar.showInsertLabel;
+  // Only Focus changes nothing in a slide that a suggestion lies over.
+  const isCovered = useContext(SlideCoveredContext);
+  const slideOnly = {
+    sx: { display: 'contents' },
+    ...(isCovered && { inert: '' }),
+  };
   const format = (
     <>
       <BoldItalicUnderlineToggles />
@@ -222,27 +229,29 @@ export const RapidCmi5Toolbar = ({
       >
         {panels.focus.open ? 'Exit focus' : 'Focus'}
       </ToolbarButton>
-      {editing && !readOnly && !panels.focus.open && (
-        <ToolbarButton
-          Icon={SlidersHorizontal}
-          label="Properties"
-          data-panel-toggle
-          pressed={panels.properties.open}
-          onClick={panels.properties.toggle}
-          iconOnly={!full}
-        >
-          Properties
-        </ToolbarButton>
-      )}
-      {!panels.focus.open && (
-        <ToolButton
-          Icon={List}
-          label="On this slide"
-          data-panel-toggle
-          pressed={panels.contents.open}
-          onClick={panels.contents.toggle}
-        />
-      )}
+      <Box {...slideOnly}>
+        {editing && !readOnly && !panels.focus.open && (
+          <ToolbarButton
+            Icon={SlidersHorizontal}
+            label="Properties"
+            data-panel-toggle
+            pressed={panels.properties.open}
+            onClick={panels.properties.toggle}
+            iconOnly={!full}
+          >
+            Properties
+          </ToolbarButton>
+        )}
+        {!panels.focus.open && (
+          <ToolButton
+            Icon={List}
+            label="On this slide"
+            data-panel-toggle
+            pressed={panels.contents.open}
+            onClick={panels.contents.toggle}
+          />
+        )}
+      </Box>
     </>
   );
   const separator = (
@@ -280,6 +289,9 @@ export const RapidCmi5Toolbar = ({
           height: controlSizes.toolbarIcon,
           strokeWidth: controlSizes.stroke,
         },
+        '& [inert] :is(button, hr)': {
+          opacity: (theme) => theme.palette.action.disabledOpacity,
+        },
         '& .MuiIconButton-root': {
           fontSize: controlSizes.text,
           fontWeight: 500,
@@ -296,129 +308,131 @@ export const RapidCmi5Toolbar = ({
         borderColor: 'var(--rc-seam)',
       }}
     >
-      {editing && (
-        <>
-          <InsertBlockMenu compact={small} />
-          {separator}
-        </>
-      )}
-      {!writing && (
-        <ToolbarButton
-          Icon={ArrowLeft}
-          label="Back to editor"
-          iconOnly={small}
-          onClick={richText}
-        >
-          Back to editor
-        </ToolbarButton>
-      )}
-      <Box sx={{ display: hasImportError ? 'none' : 'contents' }}>
-        <UndoRedo />
-      </Box>
-      {editing && (
-        <>
-          {showBlock && (
-            <>
-              {separator}
-              <BlockTypeSelect
-                minWidth={
-                  full ? editorBar.blockWidth : editorBar.compactBlockWidth
-                }
-              />
-            </>
-          )}
-          {showText && (
-            <>
-              {separator}
-              {format}
-            </>
-          )}
-          {showLists && (
-            <>
-              {separator}
-              <ListsToggle />
-            </>
-          )}
-        </>
-      )}
-      <ToolButton
-        Icon={Ellipsis}
-        label="More formatting and Markdown"
-        aria-haspopup="dialog"
-        aria-expanded={Boolean(more)}
-        onClick={(event) => setMore(event.currentTarget)}
-      />
-      {more && (
-        <Popover
-          open
-          anchorEl={more}
-          transitionDuration={0}
-          onClose={() => {
-            close();
-            more.focus();
-          }}
-          disableRestoreFocus
-          disableEnforceFocus
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-          slotProps={{
-            paper: {
-              role: 'dialog',
-              'aria-label': 'More slide tools',
-              sx: { ...menuLayout.paper, padding: menuLayout.padding },
-            },
-          }}
-        >
-          {editing && (
-            <>
-              <Typography variant="overline">Text formatting</Typography>
-              <Stack
-                direction="row"
-                flexWrap="wrap"
-                alignItems="center"
-                onClick={(event) => {
-                  // Clicks inside a nested picker also bubble through this stack.
-                  if (
-                    event.target instanceof Element &&
-                    event.currentTarget.contains(event.target) &&
-                    event.target.closest('button:not([aria-haspopup])')
-                  )
-                    finishFormatting();
-                }}
-              >
-                {!showBlock && <BlockTypeSelect />}
-                {!showText && format}
-                {!showLists && <ListsToggle />}
-                <BoldItalicUnderlineToggles extended />
-                <ColorTextSplitButton onDismiss={finishFormatting} />
-                <TextFxButton onDismiss={finishFormatting} />
-                <LanguageSpanButton onDismiss={finishFormatting} />
-                <ListsToggle task />
-              </Stack>
-              <Divider sx={{ my: 1 }} />
-            </>
-          )}
-          <Stack onClick={close} spacing={0.5}>
-            <Stack direction="row" flexWrap="wrap">
-              <SlideMenu />
-              {markdown}
-              {editing && <InsertAnimation />}
-              {writing && <LessonStyleButton />}
-              {small && right}
-            </Stack>
-            {process.env['NODE_ENV'] === 'development' && (
-              <ToolbarButton
-                Icon={Rocket}
-                label="Test in Player"
-                onClick={() => {
-                  if (saveSlide(true)) promptTestInPlayer();
-                }}
-              >
-                Test in Player
-              </ToolbarButton>
+      <Box {...slideOnly}>
+        {editing && (
+          <>
+            <InsertBlockMenu compact={small} />
+            {separator}
+          </>
+        )}
+        {!writing && (
+          <ToolbarButton
+            Icon={ArrowLeft}
+            label="Back to editor"
+            iconOnly={small}
+            onClick={richText}
+          >
+            Back to editor
+          </ToolbarButton>
+        )}
+        <Box sx={{ display: hasImportError ? 'none' : 'contents' }}>
+          <UndoRedo />
+        </Box>
+        {editing && (
+          <>
+            {showBlock && (
+              <>
+                {separator}
+                <BlockTypeSelect
+                  minWidth={
+                    full ? editorBar.blockWidth : editorBar.compactBlockWidth
+                  }
+                />
+              </>
             )}
-          </Stack>
-        </Popover>
-      )}
+            {showText && (
+              <>
+                {separator}
+                {format}
+              </>
+            )}
+            {showLists && (
+              <>
+                {separator}
+                <ListsToggle />
+              </>
+            )}
+          </>
+        )}
+        <ToolButton
+          Icon={Ellipsis}
+          label="More formatting and Markdown"
+          aria-haspopup="dialog"
+          aria-expanded={Boolean(more)}
+          onClick={(event) => setMore(event.currentTarget)}
+        />
+        {more && (
+          <Popover
+            open
+            anchorEl={more}
+            transitionDuration={0}
+            onClose={() => {
+              close();
+              more.focus();
+            }}
+            disableRestoreFocus
+            disableEnforceFocus
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            slotProps={{
+              paper: {
+                role: 'dialog',
+                'aria-label': 'More slide tools',
+                sx: { ...menuLayout.paper, padding: menuLayout.padding },
+              },
+            }}
+          >
+            {editing && (
+              <>
+                <Typography variant="overline">Text formatting</Typography>
+                <Stack
+                  direction="row"
+                  flexWrap="wrap"
+                  alignItems="center"
+                  onClick={(event) => {
+                    // Clicks inside a nested picker also bubble through this stack.
+                    if (
+                      event.target instanceof Element &&
+                      event.currentTarget.contains(event.target) &&
+                      event.target.closest('button:not([aria-haspopup])')
+                    )
+                      finishFormatting();
+                  }}
+                >
+                  {!showBlock && <BlockTypeSelect />}
+                  {!showText && format}
+                  {!showLists && <ListsToggle />}
+                  <BoldItalicUnderlineToggles extended />
+                  <ColorTextSplitButton onDismiss={finishFormatting} />
+                  <TextFxButton onDismiss={finishFormatting} />
+                  <LanguageSpanButton onDismiss={finishFormatting} />
+                  <ListsToggle task />
+                </Stack>
+                <Divider sx={{ my: 1 }} />
+              </>
+            )}
+            <Stack onClick={close} spacing={0.5}>
+              <Stack direction="row" flexWrap="wrap">
+                <SlideMenu />
+                {markdown}
+                {editing && <InsertAnimation />}
+                {writing && <LessonStyleButton />}
+                {small && right}
+              </Stack>
+              {process.env['NODE_ENV'] === 'development' && (
+                <ToolbarButton
+                  Icon={Rocket}
+                  label="Test in Player"
+                  onClick={() => {
+                    if (saveSlide(true)) promptTestInPlayer();
+                  }}
+                >
+                  Test in Player
+                </ToolbarButton>
+              )}
+            </Stack>
+          </Popover>
+        )}
+      </Box>
       <Box sx={{ flex: 1 }} />
       {!small && right}
     </Stack>

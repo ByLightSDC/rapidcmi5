@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Bot,
   FolderOpen,
   GitBranch,
   ListChecks,
@@ -12,8 +13,8 @@ import { SparkleIcon } from './BrandArtwork';
 /** Only one workspace tool uses the side panel at a time. */
 export type PanelTool = 'outline' | 'files' | 'changes' | 'source-control';
 
-/** AI Tools and the terminal have panels of their own, beside the side panel. */
-export type WorkspaceToolId = PanelTool | 'ai' | 'terminal';
+/** The chat, AI Tools and the terminal have panels of their own, beside the side panel. */
+export type WorkspaceToolId = PanelTool | 'chat' | 'ai' | 'terminal';
 
 export interface WorkspaceTool {
   id: WorkspaceToolId;
@@ -42,13 +43,14 @@ const tools: Record<WorkspaceToolId, WorkspaceTool> = {
     Icon: ListChecks,
     developer: false,
   },
-  ai: { id: 'ai', label: 'AI Tools', Icon: SparkleIcon, developer: false },
+  chat: { id: 'chat', label: 'AI chat', Icon: SparkleIcon, developer: false },
   'source-control': {
     id: 'source-control',
     label: 'Source Control',
     Icon: GitBranch,
     developer: true,
   },
+  ai: { id: 'ai', label: 'AI Tools', Icon: Bot, developer: true },
   terminal: {
     id: 'terminal',
     label: 'Terminal',
@@ -57,7 +59,10 @@ const tools: Record<WorkspaceToolId, WorkspaceTool> = {
   },
 };
 
-export type ToolHost = Pick<HostOptions, 'developerTools' | 'terminal' | 'ai'>;
+export type ToolHost = Pick<
+  HostOptions,
+  'developerTools' | 'terminal' | 'ai' | 'assistant'
+>;
 
 export function toolLabel(id: WorkspaceToolId) {
   return tools[id].label;
@@ -76,8 +81,10 @@ export function hasDeveloperTools({
  */
 export function isToolAvailable(id: WorkspaceToolId, host: ToolHost) {
   switch (id) {
+    case 'chat':
+      return host.assistant !== undefined;
     case 'ai':
-      return host.ai.available && host.ai.enabled;
+      return hasDeveloperTools(host) && host.ai.available && host.ai.enabled;
     case 'source-control':
       return hasDeveloperTools(host);
     case 'terminal':
@@ -95,8 +102,9 @@ export const railOrder: WorkspaceToolId[] = [
   'outline',
   'files',
   'changes',
-  'ai',
+  'chat',
   'source-control',
+  'ai',
   'terminal',
 ];
 
@@ -104,6 +112,7 @@ export const menuOrder: WorkspaceToolId[] = [
   'outline',
   'files',
   'changes',
+  'chat',
   'source-control',
   'terminal',
   'ai',

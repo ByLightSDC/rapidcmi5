@@ -85,7 +85,7 @@ test('one terminal session lasts while the author moves through the project', as
   const started = await starts.jsonValue();
   const settings = await openSettingsSection(page, 'Developer tools');
   await settings.getByRole('switch', { name: 'Developer tools' }).click();
-  await expect(settings).toContainText('keeps its session running');
+  await expect(settings).toContainText('keeps their sessions running');
   await settings.getByRole('button', { name: 'Apply settings' }).click();
   await expect(output).toBeHidden();
   await expect(page.getByRole('button', { name: 'Terminal' })).toBeHidden();
@@ -182,6 +182,7 @@ test('a project stays editable after returning to Recent Projects with AI Tools 
 }) => {
   await stubPrograms(app);
   await newProject(page);
+  await enableDeveloperTools(page);
   await page.getByRole('button', { name: 'AI Tools', exact: true }).click();
   await expect(page.locator('.xterm textarea')).toBeFocused();
   await toRecentProjects(page);
@@ -216,6 +217,7 @@ test('the outline fits long names with and without AI Tools', async ({
   const add = courseButton(page);
   for (const tools of [false, true]) {
     if (tools) {
+      await enableDeveloperTools(page);
       await page.getByRole('button', { name: 'AI Tools', exact: true }).click();
       await expect(page.locator('.xterm textarea')).toBeFocused();
     }
@@ -281,6 +283,7 @@ test('the course outline stays when AI Tools opens in the default window', async
   const slide = page
     .getByRole('textbox', { name: 'editable markdown' })
     .first();
+  await enableDeveloperTools(page);
   await slide.click();
   await page.keyboard.press('End');
   await page.keyboard.type(' harbor');

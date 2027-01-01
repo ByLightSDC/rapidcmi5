@@ -14,6 +14,7 @@ const outsideEditor = '/assets/plugins.json';
 const sharedParts: Record<string, string[]> = {
   '@rapid-cmi5/ui': [
     'packages/ui/src/lib/cmi5/mdx/plugins/diff-source/changedLines.ts',
+    'packages/ui/src/lib/cmi5/mdx/plugins/diff-source/hiddenCharacters.ts',
     'packages/ui/src/lib/modals/ModalDialog.tsx',
     'packages/ui/src/lib/layout/PanelTitle.tsx',
     'packages/ui/src/lib/inputs/buttons/ToolButton.tsx',
@@ -24,6 +25,7 @@ const sharedParts: Record<string, string[]> = {
   '@rapid-cmi5/react-editor': [
     'packages/rapid-cmi5/src/lib/app/BrandArtwork.tsx',
     'packages/rapid-cmi5/src/lib/app/shellLayout.ts',
+    'packages/rapid-cmi5/src/lib/app/KeptPanel.tsx',
   ],
 };
 const loadSharedParts: Plugin = {
@@ -70,7 +72,7 @@ async function openPanel(
         import { ProductThemeProvider } from '../../../../packages/ui/src/lib/styles/theme/ProductThemeProvider';
         import { useState } from 'react';
         import { Panel as Part, PanelGroup } from 'react-resizable-panels';
-        import { KeptPanel } from '../../src/app/components/terminal/KeptPanel';
+        import { KeptPanel } from '@rapid-cmi5/react-editor';
         import Panel from '../../src/app/components/terminal/${panel}';
         window.stoppedPrograms = [];
         window.sizes = [];
@@ -113,7 +115,7 @@ async function openPanel(
                   <div aria-label="Slide" role="textbox" data-slide-mark="1"
                     contentEditable suppressContentEditableWarning />
                 </Part>
-                <KeptPanel open={open} direction="horizontal"
+                <KeptPanel label="AI Tools" open={open} direction="horizontal"
                   defaultSize={40} minSize={18} maxSize={55}>
                   <Panel open={open} onClose={() => setOpen(false)}
                     onOpenChange={setOpen} showFloatingButton={false}

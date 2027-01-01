@@ -1,6 +1,7 @@
 import { BrowserRouter as RouterWrapper } from 'react-router';
 
 /* Branded */
+import { KeptPanel } from '@rapid-cmi5/react-editor';
 import {
   aiPanelLayout,
   AppNotificationsProvider,
@@ -25,9 +26,7 @@ import UserConfig from './contexts/UserConfigContext';
 import Auth from './contexts/AuthContext';
 import { RapidCmi5Wrapper } from './RapidCmi5Wrapper';
 import CodingAgentsPanel from './components/terminal/CodingAgentsPanel';
-import { KeptPanel } from './components/terminal/KeptPanel';
 import TerminalPanel from './components/terminal/TerminalPanel';
-import { useWaitingEditNotice } from './components/terminal/useWaitingEditNotice';
 import { AppUiProvider, useAppUi } from './contexts/AppUiContext';
 
 const mainId = 'app-routes';
@@ -76,12 +75,10 @@ function AppWorkspace() {
     aiOpen,
     terminalOpen,
     suggestedEdit,
-    waitingEdit,
     closeAiPanel,
     setTerminalOpen,
     setAiThinking,
   } = useAppUi();
-  useWaitingEditNotice(aiOpen ? undefined : waitingEdit?.id);
 
   return (
     <Box
@@ -150,6 +147,7 @@ function AppWorkspace() {
               </Panel>
               {isElectron && (
                 <KeptPanel
+                  label="AI Tools"
                   open={aiOpen}
                   direction="horizontal"
                   defaultSize={Math.min(
@@ -171,6 +169,7 @@ function AppWorkspace() {
           </Panel>
           {isElectron && (
             <KeptPanel
+              label="Terminal"
               open={terminalOpen}
               direction="vertical"
               defaultSize={28}

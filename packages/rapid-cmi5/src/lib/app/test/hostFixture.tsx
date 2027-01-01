@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
 import type { ProductMode, ProductPreference } from '@rapid-cmi5/ui';
-import type { HostOptions, OpenProject } from '../hostOptions';
+import { fakeAssistants } from '../../features/assistant/test/fakeAssistants';
+import type { HostOptions, OpenProject, SuggestedEdit } from '../hostOptions';
 import { WorkspaceFrame, type WorkspaceFrameProps } from '../WorkspaceFrame';
 import type { PanelTool } from '../workspaceTools';
 
@@ -45,20 +46,42 @@ export const projects = {
 
 const noop = () => undefined;
 
+export const waitingEdit: SuggestedEdit = {
+  kind: 'slide',
+  id: 'edit-1',
+  suggestion: 'edit-1',
+  slideTitle: 'The journey of a packet',
+  place: { block: 0, lesson: 0, slide: 0 },
+  slideKey: 'packet',
+  before: 'Before',
+  after: 'After',
+  compared: { before: 'Before', after: 'After' },
+  state: 'waiting',
+  hasReplacedEarlier: false,
+  canApply: true,
+  isUnsaved: false,
+  canUndo: false,
+  apply: noop,
+  undo: noop,
+  close: noop,
+};
+
 /** A host with working toggles, which stands in for the frontend. */
 export function useFixtureHost({
   desktop,
   developerTools,
+  hasChat = false,
   aiEnabled = true,
   aiThinking = false,
-  aiHasEdit = false,
+  editState,
   headerVisible = true,
 }: {
   desktop: boolean;
   developerTools?: boolean;
+  hasChat?: boolean;
   aiEnabled?: boolean;
   aiThinking?: boolean;
-  aiHasEdit?: boolean;
+  editState?: SuggestedEdit['state'];
   headerVisible?: boolean;
 }): HostOptions {
   const mode: ProductMode = useTheme().palette.mode;
@@ -81,10 +104,11 @@ export function useFixtureHost({
       enabled: aiEnabled,
       open: aiOpen,
       thinking: aiThinking,
-      hasSuggestedEdit: aiHasEdit,
       toggle: () => setAiOpen((open) => !open),
       hide: () => setAiOpen(false),
     },
+    suggestedEdit: editState ? { ...waitingEdit, state: editState } : null,
+    assistant: hasChat ? fakeAssistants().api : undefined,
     onProjectChange: noop,
   };
 }

@@ -5,6 +5,9 @@ import { SuggestedEditCard } from './SuggestedEditCard';
 // The shared UI barrel loads renderers that ship only as ES modules, which this
 // project's Jest setup does not transform. The line comparison has its own spec.
 jest.mock('@rapid-cmi5/ui', () => ({
+  ...jest.requireActual(
+    '../../../../../../packages/ui/src/lib/cmi5/mdx/plugins/diff-source/hiddenCharacters',
+  ),
   aiPanelLayout: {},
   getChangedLines: (before: string, after: string) => [
     { before: before.split('\n'), after: after.split('\n') },
@@ -14,9 +17,13 @@ jest.mock('@rapid-cmi5/ui', () => ({
 const edit = (changes: Partial<SuggestedEdit> = {}): SuggestedEdit => ({
   kind: 'slide',
   id: 'one',
+  suggestion: 'edit-1',
+  place: { block: 0, lesson: 0, slide: 0 },
+  slideKey: 'harbor',
   slideTitle: 'Harbor',
   before: 'Old',
   after: 'New',
+  compared: { before: 'Old', after: 'New' },
   state: 'waiting',
   hasReplacedEarlier: false,
   canApply: true,

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useStore } from 'react-redux';
+import { storeBlocks, type SlideType } from '@rapid-cmi5/cmi5-build-common';
 
 import { differsOnlyInTargetKeys } from '../design-tools/rapidcmi5_mdx/plugins/animation/utils/animationComparison';
 import { AuthorError } from '../services/course/authorError';
@@ -23,6 +24,7 @@ import {
 } from '../state/store/courseBuilderReducer';
 import type { RootState } from '../state/store/store';
 import type { SuggestedEdit } from './hostOptions';
+import { openPlace } from './openCourse';
 
 /** What became of the last edit that the assistant suggested. */
 type SuggestionOutcome =
@@ -42,6 +44,8 @@ const readFirstMessage =
 const applyingMessage =
   'The author is applying an earlier suggestion. Read the slide again in a moment.';
 const emptyMessage = 'The suggested text is empty.';
+const keepPartsMessage =
+  'A part that the slide had before in another form stays in that form, or goes. Only the text inside it can change.';
 const notShownMessage =
   'The editor could not show this slide, so no edit can be suggested for it. This is the text that the course holds. What the author typed or applied just before may be missing. Tell the author what to correct. The author corrects and saves the file of the slide in Project Files, and then returns to the Visual Designer to start the editor again.';
 const failedMessage = 'The slide could not be changed. Try again.';
@@ -55,6 +59,17 @@ const editedMessage =
   'This slide changed after you applied the edit, so it can no longer be taken back here.';
 const notRestoredMessage =
   'The editor wrote the earlier text in another way. Check the slide.';
+
+/** Tells a slide apart from every other one, also in another course or project. */
+export const slideKeyOf = (
+  source: RootState['courseBuilder']['courseSource'],
+  slide: Pick<SlideType, 'filepath' | 'slideTitle'> | undefined,
+) =>
+  JSON.stringify([
+    source?.repoPath,
+    source?.basePath,
+    slide?.filepath ?? slide?.slideTitle,
+  ]);
 
 /** The slide that an edit is for, by its place in the open course. */
 const placeOf = (state: RootState) => {
@@ -73,6 +88,7 @@ const placeOf = (state: RootState) => {
     slide: currentSlideIndex,
     filepath: slide?.filepath,
     title: slide?.slideTitle ?? '',
+    key: slideKeyOf(courseBuilder.courseSource, slide),
   };
 };
 type Place = ReturnType<typeof placeOf> & {
@@ -108,8 +124,22 @@ const whereIs = (place: Place, state: RootState) => {
     : 'elsewhere';
 };
 
-type Card = Omit<SuggestedEdit, 'apply' | 'undo' | 'close'> & {
+const madeId =
+  / (?:id|data-audio-id|data-video-id)="((?:\d+-)?[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})"/g;
+
+/** Leaves out the ids that the editor gave to the pictures, sounds and videos. */
+const withoutMadeIds = (written: string, given: string) =>
+  written.replace(madeId, (attribute, id) =>
+    given.includes(id) ? attribute : '',
+  );
+
+type Card = Omit<
+  SuggestedEdit,
+  'place' | 'slideKey' | 'apply' | 'undo' | 'close'
+> & {
   place: Place;
+  /** The suggested text as the assistant wrote it. */
+  given: string;
   /** The text right after the edit, until something else changes the slide. */
   applied?: string;
 };
@@ -187,6 +217,18 @@ export function useSuggestedEdit(
     [store],
   );
 
+  /** The texts to compare, which both have the spelling of the open view. */
+  const comparedOf = useCallback(
+    (before: string, after: string, given: string) => ({
+      before: withoutMadeIds(
+        latest.current.spellSlideText(before) ?? before,
+        before,
+      ),
+      after: withoutMadeIds(after, given),
+    }),
+    [],
+  );
+
   /** Brings the card in line with the slide. */
   const check = useCallback(() => {
     const now = cardRef.current;
@@ -259,7 +301,9 @@ export function useSuggestedEdit(
         if (planned?.status === 'ready' && planned.text !== text) {
           const id = crypto.randomUUID();
           const problem = otherSpellingMessage;
-          show({ ...now, id, after: planned.text, problem, canApply: false });
+          const after = planned.text;
+          const compared = comparedOf(now.before, after, now.given);
+          show({ ...now, id, after, compared, problem, canApply: false });
           return undefined;
         }
         const result = await latest.current.replaceSlideText(text, isStored);
@@ -281,7 +325,7 @@ export function useSuggestedEdit(
         isBusy.current = false;
       }
     },
-    [amend, show, textAt],
+    [amend, comparedOf, show, textAt],
   );
 
   /** The card that a pressed button belongs to, unless it is busy or replaced. */
@@ -347,9 +391,12 @@ export function useSuggestedEdit(
 
   const edit = useMemo<SuggestedEdit | null>(() => {
     if (!card) return null;
-    const { place: _place, applied: _applied, ...shown } = card;
+    const { place, given: _given, applied: _applied, ...shown } = card;
+    const { block, lesson, slide } = place;
     return {
       ...shown,
+      place: { block, lesson, slide },
+      slideKey: place.key,
       apply: () => apply(card.id),
       undo: () => undo(card.id),
       close: () => close(card.id),
@@ -401,6 +448,7 @@ export function useSuggestedEdit(
         course: courseData.courseTitle,
         lesson: courseData.blocks[place.block]?.aus[place.lesson]?.auName ?? '',
         slide: place.title,
+        place: openPlace(state.courseBuilder),
       },
       lastSuggestion: outcome.current,
     };
@@ -410,11 +458,11 @@ export function useSuggestedEdit(
    * Shows an edit to the author. It changes nothing in the slide.
    * @returns Nothing without a slide.
    */
-  const suggest = async (text: string, revision: string | undefined) => {
+  const suggest = async (written: string, revision: string | undefined) => {
     if (!listener) {
       throw new AuthorError('This app cannot show a suggested edit.');
     }
-    if (!text.trim()) throw new AuthorError(emptyMessage);
+    if (!written.trim()) throw new AuthorError(emptyMessage);
     // No read gives a revision then, so asking for one would not help.
     if (latest.current.hasEditorCrashed()) return undefined;
     const base = lastRead.current;
@@ -432,6 +480,13 @@ export function useSuggestedEdit(
     ) {
       throw new AuthorError(slideChangedMessage);
     }
+    const { markdown: text, problems } = storeBlocks(written, {
+      earlier: base.text,
+      newId: () => crypto.randomUUID(),
+    });
+    if (problems.length) {
+      throw new AuthorError([...problems, keepPartsMessage].join('\n'));
+    }
     const result = latest.current.checkSlideText(text);
     if (result.status === 'refused') throw new AuthorError(result.reason);
     if (result.status === 'unchanged') return { status: 'unchanged' as const };
@@ -443,9 +498,12 @@ export function useSuggestedEdit(
     const next: Card = {
       kind: 'slide',
       id: base.revision,
+      suggestion: base.revision,
       slideTitle: base.place.title,
       before: base.text,
       after: result.text,
+      given: text,
+      compared: comparedOf(base.text, result.text, text),
       state: 'waiting',
       hasReplacedEarlier,
       canApply: earlier === null,
@@ -454,8 +512,21 @@ export function useSuggestedEdit(
       place: base.place,
     };
     show(next);
-    return { status: 'waiting' as const, hasReplacedEarlier };
+    return {
+      status: 'waiting' as const,
+      hasReplacedEarlier,
+      slide: base.place.title,
+    };
   };
 
-  return { read, suggest };
+  /** The revision of the last read, while the open slide still has that text. */
+  const revisionOf = (text: string | undefined) => {
+    const last = lastRead.current;
+    if (!last || last.text !== text) return undefined;
+    return whereIs(last.place, store.getState()) === 'open'
+      ? last.revision
+      : undefined;
+  };
+
+  return { read, readSlide, revisionOf, suggest };
 }

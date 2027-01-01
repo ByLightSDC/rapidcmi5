@@ -64,7 +64,6 @@ export const Desktop = {
   ),
 };
 
-/** AI Tools stays, because it has a switch of its own. */
 export const DeveloperToolsOff = {
   render: () => (
     <Story

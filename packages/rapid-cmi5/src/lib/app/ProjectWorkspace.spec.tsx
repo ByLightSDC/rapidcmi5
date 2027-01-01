@@ -26,6 +26,7 @@ import courseBuilder, {
   changeViewMode,
   closeCourse,
   openCourse,
+  openSlide,
   setIsChangingFiles,
   updateDirtyDisplay,
 } from '../state/store/courseBuilderReducer';
@@ -34,9 +35,16 @@ import repoManager, {
   setCurrentRepo,
 } from '../state/store/repoManagerReducer';
 import { HostOptionsProvider } from './HostOptionsContext';
-import type { EditorActions, HostOptions, OpenProject } from './hostOptions';
+import type {
+  EditorActions,
+  HostOptions,
+  OpenProject,
+  SuggestedEdit,
+} from './hostOptions';
 import Landing from './Landing';
-import { useFixtureHost } from './test/hostFixture';
+import { fakeAssistants } from '../features/assistant/test/fakeAssistants';
+import { useFixtureHost, waitingEdit } from './test/hostFixture';
+import { slideKeyOf } from './useSuggestedEdit';
 import { mockMedia, wideWindow } from './test/media';
 
 // Jest picks the server build of the library, which computes no layout. The
@@ -105,6 +113,10 @@ const createStore = () =>
   });
 let store: ReturnType<typeof createStore>;
 
+const openKey = () => {
+  const { courseBuilder } = store.getState();
+  return slideKeyOf(courseBuilder.courseSource, openSlide({ courseBuilder }));
+};
 const view = () => store.getState().courseBuilder.viewMode;
 const dialog = () => modal(store.getState());
 const isDirty = () => {
@@ -767,4 +779,74 @@ it('keeps the course title while project files change', () => {
     store.dispatch(setIsChangingFiles(true));
   });
   expect(control('Course menu, Maps')).toHaveAccessibleDescription('maps');
+});
+
+describe('the AI chat', () => {
+  // jsdom has no layout to watch or to scroll.
+  beforeAll(() => {
+    window.ResizeObserver = class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    };
+    Element.prototype.scrollTo = () => undefined;
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+  const slides = {
+    lessonSlides: [{ slideTitle: 'Maps', filepath: 'maps.md' }],
+  };
+
+  it('shows its suggestion on the slide, where the author decides', async () => {
+    const apply = jest.fn();
+    const assistant = fakeAssistants().api;
+    const change = open({ slides, host: { assistant } });
+    await press(control('AI chat'));
+    const box = await screen.findByRole('textbox', { name: 'Message' });
+    expect(box).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+
+    const suggest = (changes: Partial<SuggestedEdit>) =>
+      change({
+        slides,
+        host: {
+          assistant,
+          suggestedEdit: {
+            ...waitingEdit,
+            slideKey: openKey(),
+            apply,
+            ...changes,
+          },
+        },
+      });
+    const shown = () =>
+      screen.queryByRole('region', { name: 'Suggested slide' });
+    const paint = jest.spyOn(window, 'requestAnimationFrame');
+    suggest({});
+    expect(shown()).toHaveTextContent('After');
+    // Nobody has seen the text before the page has painted it.
+    expect(control('Apply')).toBeDisabled();
+    act(() => paint.mock.calls.forEach(([onPaint]) => onPaint(0)));
+    paint.mockRestore();
+    expect(control('Apply')).toBeEnabled();
+
+    // Another slide never shows it, not even until the app notices the move.
+    suggest({ slideKey: 'another' });
+    expect(shown()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+
+    suggest({});
+    await waitFor(() => expect(control('Apply')).toBeEnabled());
+    await press(control('Apply'));
+    expect(apply).toHaveBeenCalledTimes(1);
+    suggest({ state: 'applied' });
+    expect(shown()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    // The conversation stays when the chat is hidden.
+    act(() => box.focus());
+    await userEvent.keyboard('Shorter');
+    await press(control('AI chat'));
+    await press(control('AI chat'));
+    expect(box).toHaveValue('Shorter');
+    expect(box).toHaveFocus();
+  });
 });

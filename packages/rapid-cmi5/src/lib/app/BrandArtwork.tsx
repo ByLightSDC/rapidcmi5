@@ -29,7 +29,7 @@ export function BrandWordmark({ height }: { height: number }) {
   );
 }
 
-/** The sparkle that the brand reserves for AI Tools. */
+/** The sparkle that the brand reserves for the AI chat. */
 export function SparkleIcon({ size = 24 }: { size?: number | string }) {
   return (
     <svg

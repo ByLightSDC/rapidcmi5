@@ -37,7 +37,7 @@ it.each([
   [
     'the desktop without Developer tools',
     { desktop: true, developerTools: false },
-    ['AI Tools', 'Use dark theme', 'Settings'],
+    ['Use dark theme', 'Settings'],
   ],
   [
     'the web',

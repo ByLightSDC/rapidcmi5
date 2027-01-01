@@ -129,6 +129,8 @@ export interface SlideEditorRef extends RefObject<MDXEditorMethods> {
   settleFields?: () => Promise<SettleResult>;
   /** Tells what replaceText would answer, and changes nothing. */
   checkText?: (text: string) => TextCheck;
+  /** Returns how a save would write a text, if the editor can show it. */
+  spellText?: (text: string) => string | undefined;
   /** Replaces the text of the open slide as one edit of the author. */
   replaceText?: (text: string, isStored?: boolean) => Promise<ReplaceResult>;
 }
@@ -177,6 +179,8 @@ interface IRC5Context {
   ) => Promise<ReplaceResult>;
   /** Tells what replaceSlideText would answer, and changes nothing. */
   checkSlideText: (text: string) => TextCheck;
+  /** Returns how a save would write a text, if the editor can show it. */
+  spellSlideText: (text: string) => string | undefined;
   /** Says which changes to the open slide a save leaves out, if there are any. */
   getUnsavedPartMessage: () => string | undefined;
   /** Says that a save keeps the file of the open slide, which has no changes. */
@@ -257,6 +261,7 @@ export const RC5Context = createContext<IRC5Context>({
   settleSlideFields: async () => noSlideOpen,
   replaceSlideText: async () => noSlideOpen,
   checkSlideText: () => noSlideOpen,
+  spellSlideText: () => undefined,
   getUnsavedPartMessage: () => undefined,
   getKeptSlideMessage: () => undefined,
   getUnsavedFieldMessage: () => undefined,
@@ -820,6 +825,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     return (await slideEditor.replaceText?.(text, isStored)) ?? noSlideOpen;
   };
 
+  const spellSlideText = (text: string) =>
+    getSlideEditor().slideEditor?.spellText?.(text);
+
   const checkSlideText = (text: string): TextCheck => {
     const { slideEditor, refusal } = getWritableEditor();
     return refusal ?? slideEditor.checkText?.(text) ?? noSlideOpen;
@@ -980,6 +988,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         settleSlideFields,
         replaceSlideText,
         checkSlideText,
+        spellSlideText,
         getUnsavedPartMessage,
         getKeptSlideMessage,
         getUnsavedFieldMessage,
