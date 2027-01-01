@@ -10,7 +10,10 @@ import {
 } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { commonAppReducer, lightTheme, setModal } from '@rapid-cmi5/ui';
-import { SavedCourseHiddenError } from '../services/course/authorError';
+import {
+  OpenReviewError,
+  SavedCourseHiddenError,
+} from '../services/course/authorError';
 import { PartialSaveError } from '../services/course/partialSaveError';
 import { createNewFsInstance } from '../services/storage/gitFsInstance';
 import { registerUnsavedText } from '../services/storage/unsavedText';
@@ -55,6 +58,7 @@ function open({
   picked = false,
   partial = false,
   refused = false,
+  git: changedGit,
 }: {
   type?: string;
   notify?: MessageType;
@@ -64,6 +68,7 @@ function open({
   picked?: boolean;
   partial?: boolean;
   refused?: boolean;
+  git?: Partial<ContextType<typeof GitContext>>;
 } = {}) {
   const store = configureStore({
     reducer: { commonApp: commonAppReducer, courseBuilder, repoManager },
@@ -110,7 +115,11 @@ function open({
       <GitContextProvider>{save}</GitContextProvider>
     ) : (
       <GitContext.Provider
-        value={{ ...git, handleStageAll: stage ?? git.handleStageAll }}
+        value={{
+          ...git,
+          handleStageAll: stage ?? git.handleStageAll,
+          ...changedGit,
+        }}
       >
         {save}
       </GitContext.Provider>
@@ -152,6 +161,64 @@ it('asks again before a discard that has to close the course', async () => {
   expect(discardLessonChanges.mock.calls).toEqual([[false], [true]]);
   expect(store.getState().courseBuilder.dirtyDisplay).toBe(0);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+describe('while a pull waits for decisions', () => {
+  const waiting: ContextType<typeof GitContext>['pullReview'] = {
+    status: 'open',
+    commits: { base: 'a', mine: 'b', theirs: 'c' },
+    items: [],
+    combined: [],
+    refusals: [],
+    isReady: false,
+    isCommitted: false,
+  };
+  const refusal = new OpenReviewError('A pull is waiting.');
+
+  it.each([undefined, MessageType.navigate])(
+    'ends the pull and saves the text, leaving with %s',
+    async (notify) => {
+      const saveCourseFile = jest.fn().mockRejectedValueOnce(refusal);
+      const handleEndReview = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('The disk failed.'))
+        .mockResolvedValue(undefined);
+      const { store, sendMessage } = open({
+        notify,
+        course: { saveCourseFile },
+        git: { pullReview: waiting, handleEndReview },
+      });
+      saveCourseFile.mockImplementation(async () => {
+        store.dispatch(updateDirtyDisplay({ counter: 0 }));
+        return ['course/slide.md'];
+      });
+      if (notify) await click('Save');
+      await screen.findByText(/text is still in the editor.*End the pull/);
+
+      await click('End the pull');
+      expect(
+        screen.getByText(/The pull was not ended.*The disk failed/),
+      ).toBeTruthy();
+      expect(saveCourseFile).toHaveBeenCalledTimes(1);
+      expect(store.getState().courseBuilder.dirtyDisplay).toBeGreaterThan(0);
+
+      await click('End the pull');
+      expect(handleEndReview).toHaveBeenCalledTimes(2);
+      expect(saveCourseFile).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sendMessage).toHaveBeenCalledTimes(notify ? 1 : 0);
+    },
+  );
+
+  it('does not offer to end a pull whose files are written halfway', async () => {
+    open({
+      course: { saveCourseFile: jest.fn().mockRejectedValue(refusal) },
+      git: { pullReview: { ...waiting, status: 'halfway' } },
+    });
+    await screen.findByText(/A pull is waiting/);
+    expect(screen.queryByRole('button', { name: 'End the pull' })).toBeNull();
+    expect(button('Try again')).toBeTruthy();
+  });
 });
 
 it.each([true, false])(

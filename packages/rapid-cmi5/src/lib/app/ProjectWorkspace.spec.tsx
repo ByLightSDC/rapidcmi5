@@ -321,6 +321,9 @@ describe('the tools of the frame', () => {
     const refresh = open({ git: { pullReview } });
     act(isDirty);
 
+    expect(
+      screen.getByText(/saving waits until it is finished/),
+    ).toBeInTheDocument();
     // Nothing can be saved during a review, so no dialog offers it.
     await press(control('Open Changes'));
     expect(dialog().type).toBe('');

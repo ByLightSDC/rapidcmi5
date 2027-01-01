@@ -122,7 +122,8 @@ function loadDecisions(commits: Commits): Decision[] {
   }
 }
 
-function storeDecisions(commits: Commits, decisions: Decision[] | null) {
+/** Keeps the decisions of a review on this device, or with null drops them. */
+export function storeDecisions(commits: Commits, decisions: Decision[] | null) {
   try {
     if (decisions)
       localStorage.setItem(keyOf(commits), JSON.stringify(decisions));
@@ -655,8 +656,10 @@ function Review({
     ));
   const apply = () =>
     run(async () => {
-      const problem = emailProblem(author.email);
-      if (problem) throw new AuthorError(problem);
+      if (state.status !== 'halfway' || !state.isCommitted) {
+        const problem = emailProblem(author.email);
+        if (problem) throw new AuthorError(problem);
+      }
       await handleApplyReview({
         commits,
         decisions,

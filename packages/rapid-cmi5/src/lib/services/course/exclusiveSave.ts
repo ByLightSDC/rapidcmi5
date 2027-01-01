@@ -4,7 +4,7 @@ import {
   pullRunningMessage,
   saveRunningMessage,
 } from './messages';
-import { AuthorError } from './authorError';
+import { AuthorError, OpenReviewError } from './authorError';
 import { openReviewMessage } from '../git/pullMessages';
 import { runStorageWork } from '../storage/writerLock';
 
@@ -39,7 +39,7 @@ export const setReviewOpen = (isOpen: boolean) => {
  * a change or refuse to go on. Reading and typing stay possible.
  */
 export const assertNoOpenReview = () => {
-  if (isReviewOpen) throw new AuthorError(openReviewMessage);
+  if (isReviewOpen) throw new OpenReviewError(openReviewMessage);
 };
 
 /** Fails while a save, a course deletion or a pull is running. */

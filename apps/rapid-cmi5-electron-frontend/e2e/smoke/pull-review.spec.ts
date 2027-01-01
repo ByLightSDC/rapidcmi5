@@ -217,6 +217,41 @@ for (const [width, end] of [
     await expect(page.getByRole('button', { name: end })).toBeFocused();
   });
 
+test('text typed while a pull waits is saved by ending the pull', async ({
+  page,
+}) => {
+  await changeFirstSlide(page);
+  remote.commit({ 'course/RC5.yaml': courseFile(9), [one]: theirs });
+  await showTool(page, 'changes');
+  await pull(page);
+  const start = page.getByRole('button', { name: 'Review 1 decision' });
+  await expect(start).toBeVisible();
+  const before = await readProjectFile(page, one);
+
+  await showTool(page, 'design');
+  await expect(
+    page.getByText(/saving waits until it is finished/),
+  ).toBeVisible();
+  const editor = page.getByRole('textbox', { name: 'editable markdown' });
+  await editor.getByText('The first text').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and more');
+  await page.getByRole('button', { name: 'Save Files', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/nothing was saved/)).toBeVisible();
+  expect(await readProjectFile(page, one)).toBe(before);
+  await dialog.getByRole('button', { name: 'End the pull' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(editor).toContainText('of the author and more');
+  expect(await readProjectFile(page, one)).toContain('of the author and more');
+
+  // The same pull is there again once the text is committed.
+  await commitSavedFiles(page, 'More');
+  await showTool(page, 'changes');
+  await pull(page);
+  await expect(start).toBeVisible();
+});
+
 test('different slides are combined without a question', async ({ page }) => {
   await changeFirstSlide(page);
   const own = await readProjectFile(page, one);

@@ -33,7 +33,7 @@ import {
 } from '../services/course/messages';
 import StorageLostNotice from '../features/projects/StorageLostNotice';
 import {
-  openReviewMessage,
+  savingWaitsMessage,
   outdatedReviewMessage,
 } from '../services/git/pullMessages';
 import { detectIsElectron } from '../services/storage/gitFsInstance';
@@ -320,7 +320,7 @@ export function ProjectWorkspace({
             >
               {pullReview.status === 'outdated' && !pullReview.isHalfway
                 ? outdatedReviewMessage
-                : openReviewMessage}
+                : savingWaitsMessage}
             </Alert>
           )}
         </Box>

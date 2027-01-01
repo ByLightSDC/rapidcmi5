@@ -1097,7 +1097,9 @@ describe('committing from the screen', () => {
     write('notes.txt', 'more notes');
     fireEvent.click(button('Check again'));
     await status('1 change');
-    const unsaved = screen.getByText(/The editor has unsaved changes/);
+    const unsaved = screen.getByText(
+      /has unsaved changes. Save them to include/,
+    );
     expect(unsaved.compareDocumentPosition(button(/notes.txt/))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
@@ -1654,6 +1656,27 @@ it('does not call a project that was not checked yet a failed check', async () =
   expect(screen.queryByText('No commits yet.')).toBeNull();
   expect(screen.queryByText('No changes since your last commit.')).toBeNull();
   expect(screen.queryByText(/Couldn't check/)).toBeNull();
+});
+
+it('says that unsaved text waits for the end of a pull', async () => {
+  const pullReview = { status: 'unreadable', reason: 'note' } as const;
+  openSession({
+    pullReview,
+    handleReadReview: async () => pullReview,
+    readChanges: async () => changesOf('Birds'),
+    readProjectFacts: () => ({
+      unsaved: known(true),
+      saved: known({ project: 'birds', storage: 'computer' }),
+      committed: known('commit'),
+      remote: known(true),
+      unpushed: known(0),
+      pushed: unknown('No contact yet.'),
+    }),
+  });
+  expect(
+    await screen.findByText(/Saving waits until the pull is finished/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Save them to include them/)).toBeNull();
 });
 
 it('gives the reason of each fact that is not known, and no number', async () => {
