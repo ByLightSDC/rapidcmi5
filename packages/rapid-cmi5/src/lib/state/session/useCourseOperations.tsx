@@ -112,6 +112,7 @@ import {
   createCourseInFs,
   findAllCourses,
   findLostSlides,
+  findOutsideChanges,
   findPathOutsideCourse,
   flattenSlides,
   pathsInUse,
@@ -137,6 +138,7 @@ import {
   CourseRenameError,
   PartialSaveError,
   OutsideChangesError,
+  SlideChoice,
 } from '../../services/course/partialSaveError';
 import {
   KeptFileError,
@@ -784,28 +786,40 @@ export const useCourseOperations = (
         return await runSave();
       } catch (error) {
         if (!(error instanceof OutsideChangesError)) throw error;
-        const { slides } = error;
-        const answer = await askAboutSlides(slides);
+        let { slides } = error;
+        const choices = new Map<string, SlideChoice>();
         const editor = store.getState().courseBuilder;
-        if (answer === 'cancel' || editor.courseSource !== courseSource)
+        if (!courseSource || editor.courseSource !== courseSource)
           throw new SaveCanceledError();
-        if (answer === 'keepMine') {
-          // A file that changes once more after this is asked about again.
-          dispatch(
-            followSlideFiles(
-              slides.map(({ path, text }) => ({
-                type: 'write',
-                path,
-                content: text,
-              })),
-            ),
-          );
-          continue;
+        const run = {
+          editor,
+          fsInstance,
+          repo: courseSource.repoPath,
+          slideFiles: new Map(Object.entries(editor.slideFiles ?? {})),
+        };
+        while (slides.length) {
+          const answer = await askAboutSlides(slides);
+          if (
+            answer === 'cancel' ||
+            store.getState().courseBuilder.courseSource !== courseSource
+          )
+            throw new SaveCanceledError();
+          for (const slide of slides)
+            choices.set(slide.path, {
+              ...slide,
+              useOther: answer === 'useOther',
+            });
+          slides = await findOutsideChanges(run, choices);
+          const current = store.getState().courseBuilder;
+          if (
+            current.courseSource !== courseSource ||
+            current.courseData !== editor.courseData
+          )
+            throw new SaveCanceledError();
         }
         const openPath = openSlidePath(store.getState());
-        dispatch(takeOutsideText(slides));
-        // A new editor shows the slide, because the old one holds other text.
-        if (slides.some(({ path }) => path === openPath))
+        dispatch(takeOutsideText([...choices.values()]));
+        if (openPath && choices.get(openPath)?.useOther)
           dispatch(raiseCourseRevision());
       }
     }

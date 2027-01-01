@@ -2,7 +2,13 @@ import { NotificationsProvider } from '@toolpad/core';
 import { ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
-import { renderHook } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { createFsFromVolume, vol } from 'memfs';
 import { normalize } from 'path-browserify';
 import YAML from 'yaml';
@@ -73,7 +79,7 @@ const lesson = () => editorCourse().blocks[0].aus[0];
 const save = (inRepo = repo) =>
   renderCourseOperations(inRepo).syncCurrentCourseWithGit(editorCourse());
 
-const renderCourseOperations = (inRepo = repo) => {
+const courseOperationsHook = (inRepo = repo) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   );
@@ -85,7 +91,19 @@ const renderCourseOperations = (inRepo = repo) => {
       }),
     { wrapper },
   );
-  return result.current;
+  return result;
+};
+
+const renderCourseOperations = (inRepo = repo) =>
+  courseOperationsHook(inRepo).current;
+
+const retryKeepingDraft = async () => {
+  const hook = courseOperationsHook();
+  const saving = hook.current.syncCurrentCourseWithGit(editorCourse());
+  await waitFor(() => expect(hook.current.slideQuestion).toBeTruthy());
+  render(hook.current.slideQuestion);
+  fireEvent.click(screen.getByRole('button', { name: 'Keep my text' }));
+  return saving;
 };
 
 const changeLesson = (change: Partial<CourseAU>) =>
@@ -433,7 +451,7 @@ describe('Saving again after a failed save', () => {
     });
     await expect(save()).rejects.toThrow('Storage failed');
 
-    await save();
+    await retryKeepingDraft();
 
     expect(lesson().dirPath).toBe('test/renamed');
     expectDiskMatchesEditor();
@@ -922,7 +940,7 @@ describe('Saving again after a failed save', () => {
       renderCourseOperations().replaceCourse(async () => undefined),
     ).rejects.toThrow('did not finish');
 
-    await save();
+    await retryKeepingDraft();
     expectDiskMatchesEditor();
   });
 
@@ -1372,7 +1390,7 @@ describe('Saving again after a failed save', () => {
       effect: () => vol.writeFileSync(repoPath + '/' + next, 'partial'),
     });
     await expect(save()).rejects.toThrow('Storage failed');
-    await save();
+    await retryKeepingDraft();
     expect(vol.readFileSync(repoPath + '/' + path, 'utf8')).toBe(
       'From outside',
     );
