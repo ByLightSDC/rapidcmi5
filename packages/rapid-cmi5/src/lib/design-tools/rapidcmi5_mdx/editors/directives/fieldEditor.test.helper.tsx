@@ -33,6 +33,7 @@ type Bundle = typeof Editor &
     | 'getFieldDrafts'
     | 'takeFieldDrafts'
   > & {
+    animate: (editor: Lexical.LexicalEditor) => void;
     FootnoteReferenceNode: new (
       mdastNode: FootnoteReference,
       label: string,
@@ -56,6 +57,8 @@ function loadEditor(): Bundle {
   const options = {
     stdin: {
       contents: `
+        import { DirectiveWrapper } from '../../plugins/animation/wrapping/DirectiveWrapper';
+        import { exportVisitors$, jsxComponentDescriptors$, jsxIsAvailable$, syntaxExtensions$ } from '@mdxeditor/editor';
         import { MDXEditor, directivesPlugin, codeBlockPlugin, realmPlugin } from '@mdxeditor/editor';
         import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
         import { Provider } from 'react-redux';
@@ -83,11 +86,17 @@ function loadEditor(): Bundle {
           LayoutBoxDirectiveDescriptor,
           ...Object.entries(ui).filter(([key]) => key.endsWith('DirectiveDescriptor')).map(([, value]) => value)
         ];
+        export let animate;
         export let setPreview;
         export let clearFieldHistory;
         export function slide(ref, isAsServed) {
           const Mode = isAsServed ? StrictMode : Fragment;
           const edit = realmPlugin({ init: realm => {
+            animate = editor => DirectiveWrapper.wrapSelection(
+              editor, { directiveId: 'anim_lake', validateNesting: true }, true,
+              realm.getValue(exportVisitors$), realm.getValue(jsxComponentDescriptors$),
+              realm.getValue(jsxIsAvailable$), realm.getValue(syntaxExtensions$)
+            );
             setPreview = open => realm.pub(ui.editorInPlayback$, open);
             setPreview(false);
             clearFieldHistory = () => realm.pub(historyState$, createEmptyHistoryState());

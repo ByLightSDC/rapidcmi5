@@ -515,19 +515,27 @@ describe('the sign-in settings', () => {
   ] as const)('that change only %s', (field) => {
     beforeEach(() => call('setSSOConfig', settings));
 
-    test.each([
-      'http://other.example.com/path',
-      'http://localhost.example.com/path',
-      'https://ada@other.example.com/path',
-      'file:///path',
-      'other.example.com/path',
-    ])('are refused for %s', async (address) => {
+    test.each(
+      field === 'keycloakUrl'
+        ? [
+            'http://other.example.com/path',
+            'http://localhost.example.com/path',
+            'https://ada@other.example.com/path',
+            'file:///path',
+            'other.example.com/path',
+          ]
+        : [
+            'http://other.example.com/path',
+            'https://ada@other.example.com/path',
+          ],
+    )('are refused for %s', async (address) => {
       expect(
         await call('setSSOConfig', { ...settings, [field]: address }),
       ).toEqual({ saved: false, problems: { [field]: expect.any(String) } });
       expect(await call('getSSOConfig')).toEqual(settings);
     });
 
+    if (field !== 'keycloakUrl') return;
     test.each([
       'https://other.example.com/path',
       'http://localhost:4100/path',

@@ -12,6 +12,7 @@ type OptionalPlugin =
   | 'codeBlock'
   | 'directives'
   | 'footnote'
+  | 'listFormatting'
   | 'math'
   | 'quote'
   | 'thematicBreak';
@@ -21,6 +22,10 @@ type Bundle = Pick<
   | '$getRoot'
   | '$isElementNode'
   | '$setSelection'
+  | 'INSERT_PARAGRAPH_COMMAND'
+  | 'DELETE_CHARACTER_COMMAND'
+  | '$getSelection'
+  | '$isRangeSelection'
   | 'FORMAT_TEXT_COMMAND'
   | 'getNearestEditorFromDOMNode'
   | 'REDO_COMMAND'
@@ -54,12 +59,13 @@ const entry = `
   import { MathDescriptor } from '../cmi5/mdx/plugins/math/MathDescriptor';
   import { keepBlockPlugin } from '../cmi5/mdx/plugins/shared/keepBlockPlugin';
   import { rc5TablePlugin } from '../cmi5/mdx/plugins/table';
+  import { listFormattingPlugin } from '../cmi5/mdx/plugins/listFormatting';
   import { headingsPlugin } from '../cmi5/mdx/plugins/TOC';
   import { editorInPlayback$ } from '../cmi5/mdx/state/vars';
   import { commonAppReducer } from '../redux/commonAppReducer';
   export {
     $getRoot, $isElementNode, $setSelection, FORMAT_TEXT_COMMAND, getNearestEditorFromDOMNode,
-    REDO_COMMAND, UNDO_COMMAND,
+    REDO_COMMAND, UNDO_COMMAND, INSERT_PARAGRAPH_COMMAND, DELETE_CHARACTER_COMMAND, $getSelection, $isRangeSelection,
   } from 'lexical';
   export { TOGGLE_LINK_COMMAND } from '@lexical/link';
   export { $patchStyleText } from '@lexical/selection';
@@ -88,6 +94,7 @@ const entry = `
             { priority: 0, match: () => true, Editor: ({ code }) => <pre>{code}</pre> },
           ]})),
           keepBlockPlugin(), htmlPlugin(), listsPlugin(), linkPlugin(),
+          ...when('listFormatting', () => listFormattingPlugin()),
           ...when('quote', () => quotePlugin()),
           rc5TablePlugin(),
           ...when('thematicBreak', () => thematicBreakPlugin()),

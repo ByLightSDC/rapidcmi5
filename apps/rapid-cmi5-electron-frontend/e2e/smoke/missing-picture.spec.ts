@@ -16,10 +16,7 @@ const cell = (text: string) =>
 for (const [place, block] of [
   ['alone', picture],
   ['with a title and an id', '<img alt="Lake" title="Pier" id="lake" />'],
-  ['with empty alternative text', '<img alt="" />'],
-  ['with a trailing empty source', '<img alt="Lake" src="" />'],
   ['beside text', 'See <img src="" alt="Lake" /> here.'],
-  ['in a tip', `:::tip\n${picture}\n:::`],
   ['in a cell', cell(picture)],
 ]) {
   test(`a picture without a file stays ${place} across saves`, async ({

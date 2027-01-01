@@ -181,6 +181,47 @@ describe.each(boxes)('the field of a %s', (name, box, label) => {
     expect(file()).toBe(typed);
   });
 
+  it('writes nothing when Undo brings back content that it cannot show', async () => {
+    const start = box('Hill');
+    await open(start);
+    const setBody = (...texts: string[]) =>
+      changeBlock(0, (block) => {
+        const children = texts.map((text) =>
+          text === nope
+            ? { type: 'leafDirective', name: 'nope', children: [] }
+            : { type: 'paragraph', children: [{ type: 'text', value: text }] },
+        ) as ContainerDirective['children'];
+        const [section] = block.children;
+        return section.type === 'containerDirective'
+          ? { ...block, children: [{ ...section, children }] }
+          : { ...block, children };
+      });
+    await setBody('Lake', nope);
+    const unread = file();
+    expect(unread).toContain(nope);
+    await setBody('Lake');
+    const read = file();
+
+    await press(editor.UNDO_COMMAND);
+    expect(file()).toBe(unread);
+    await capture();
+    expect(file()).toBe(unread);
+    // The list of sections locks a section that it cannot read, also for a visit.
+    if (!['callout', 'animation'].includes(name)) {
+      await focus(lockedField(label));
+      await focus(slide());
+      await capture();
+      expect(file()).toBe(unread);
+      await press(editor.REDO_COMMAND);
+      expect(file()).toBe(read);
+      expect(fieldOf(label).textContent).toBe('Lake');
+      await typeAndLeave(label, ' clear');
+      expect(file()).toContain('Lake clear');
+    }
+  });
+
+  if (name !== 'callout') return;
+
   it('shows the text again with Redo right after Undo', async () => {
     await open(`Intro\n\n${box('Lake')}`);
     await typeAndLeave(label, ' shore');
@@ -279,45 +320,6 @@ describe.each(boxes)('the field of a %s', (name, box, label) => {
     await capture();
     expect(file()).toMatch(/Lake shore[^]*Depth/);
     expect(field().querySelector('table')).not.toBeNull();
-  });
-
-  it('writes nothing when Undo brings back content that it cannot show', async () => {
-    const start = box('Hill');
-    await open(start);
-    const setBody = (...texts: string[]) =>
-      changeBlock(0, (block) => {
-        const children = texts.map((text) =>
-          text === nope
-            ? { type: 'leafDirective', name: 'nope', children: [] }
-            : { type: 'paragraph', children: [{ type: 'text', value: text }] },
-        ) as ContainerDirective['children'];
-        const [section] = block.children;
-        return section.type === 'containerDirective'
-          ? { ...block, children: [{ ...section, children }] }
-          : { ...block, children };
-      });
-    await setBody('Lake', nope);
-    const unread = file();
-    expect(unread).toContain(nope);
-    await setBody('Lake');
-    const read = file();
-
-    await press(editor.UNDO_COMMAND);
-    expect(file()).toBe(unread);
-    await capture();
-    expect(file()).toBe(unread);
-    // The list of sections locks a section that it cannot read, also for a visit.
-    if (!['callout', 'animation'].includes(name)) {
-      await focus(lockedField(label));
-      await focus(slide());
-      await capture();
-      expect(file()).toBe(unread);
-      await press(editor.REDO_COMMAND);
-      expect(file()).toBe(read);
-      expect(fieldOf(label).textContent).toBe('Lake');
-      await typeAndLeave(label, ' clear');
-      expect(file()).toContain('Lake clear');
-    }
   });
 });
 

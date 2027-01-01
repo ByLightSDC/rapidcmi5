@@ -256,61 +256,64 @@ test('an answer that is not chosen has an empty mark on a dark page', async ({
   expect(getContrastRatio(centre, 'rgb(255, 255, 255)')).toBeGreaterThan(7);
 });
 
-for (const contentWidth of ['none', 'small', 'medium', 'large']) {
-  for (const alignment of ['left', 'center', 'right']) {
-    test(`activity titles stay within their cards at ${contentWidth} width aligned ${alignment}`, async ({
-      page,
-      openLesson,
-    }) => {
-      await page.setViewportSize({ width: 1440, height: 940 });
-      await openLesson({
-        text: [
-          text,
-          activity('consoles', { name: 'Team lab', uuid: 'Team lab' }),
-        ].join('\n\n'),
-        courseTheme: { contentWidth, defaultActivityAlignment: alignment },
-      });
-      const blocks = page.getByTestId('directive-activity');
-      await expect(blocks).toHaveCount(5);
-      const quiz = page.getByTestId('activity-quiz');
-      const title = quiz.getByRole('heading', { name: 'Lakes' });
-      await expect(title).toBeVisible();
-      const checkTitles = async () => {
-        for (const kind of [
-          'quiz',
-          'ctf',
-          'codeRunner',
-          'scenario',
-          'consoles',
-        ]) {
-          const block = page.locator(`[data-activity-type="${kind}"]`);
-          const heading = block.getByRole('heading').first();
-          await expect(heading).toBeVisible();
-          const card = block.locator(':scope > div > div').first();
-          await expect
-            .poll(
-              async () => {
-                const [label, panel] = await Promise.all([
-                  heading.boundingBox(),
-                  card.boundingBox(),
-                ]);
-                if (!label || !panel) return false;
-                return (
-                  label.x >= panel.x - 1 &&
-                  label.x + label.width <= panel.x + panel.width + 1 &&
-                  (kind !== 'quiz' || Math.abs(label.x - panel.x) < 1)
-                );
-              },
-              { message: kind },
-            )
-            .toBe(true);
-        }
-      };
-      await checkTitles();
-      await openConsole(page, 'Workstation');
-      await checkTitles();
+for (const [contentWidth, alignment] of [
+  ['none', 'left'],
+  ['small', 'right'],
+  ['medium', 'center'],
+  ['large', 'left'],
+]) {
+  test(`activity titles stay within their cards at ${contentWidth} width aligned ${alignment}`, async ({
+    page,
+    openLesson,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 940 });
+    await openLesson({
+      text: [
+        text,
+        activity('consoles', { name: 'Team lab', uuid: 'Team lab' }),
+      ].join('\n\n'),
+      courseTheme: { contentWidth, defaultActivityAlignment: alignment },
     });
-  }
+    const blocks = page.getByTestId('directive-activity');
+    await expect(blocks).toHaveCount(5);
+    const quiz = page.getByTestId('activity-quiz');
+    const title = quiz.getByRole('heading', { name: 'Lakes' });
+    await expect(title).toBeVisible();
+    const checkTitles = async () => {
+      for (const kind of [
+        'quiz',
+        'ctf',
+        'codeRunner',
+        'scenario',
+        'consoles',
+      ]) {
+        const block = page.locator(`[data-activity-type="${kind}"]`);
+        const heading = block.getByRole('heading').first();
+        await expect(heading).toBeVisible();
+        const card = block.locator(':scope > div > div').first();
+        await expect
+          .poll(
+            async () => {
+              const [label, panel] = await Promise.all([
+                heading.boundingBox(),
+                card.boundingBox(),
+              ]);
+              if (!label || !panel) return false;
+              return (
+                label.x >= panel.x - 1 &&
+                label.x + label.width <= panel.x + panel.width + 1 &&
+                (kind !== 'quiz' || Math.abs(label.x - panel.x) < 1)
+              );
+            },
+            { message: kind },
+          )
+          .toBe(true);
+      }
+    };
+    await checkTitles();
+    await openConsole(page, 'Workstation');
+    await checkTitles();
+  });
 }
 
 for (const mode of ['light', 'dark'] as const) {

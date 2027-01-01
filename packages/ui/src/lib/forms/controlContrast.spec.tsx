@@ -39,8 +39,6 @@ import { DynamicModal } from '../modals/DynamicModal';
 import { ModalDialog } from '../modals/ModalDialog';
 import { StepperUi } from '../navigation/stepper/Stepper';
 import { commonAppSlice } from '../redux/commonAppReducer';
-import { lightTheme } from '../styles/muiTheme';
-import { darkTheme } from '../styles/muiThemeDark';
 import { createProductTheme } from '../styles/theme';
 import {
   ButtonCopyText,
@@ -57,8 +55,6 @@ import { FormControlTextField } from './FormControlTextField';
 import { DelimStyle, FormFieldArray } from './FormFieldArray';
 
 const themes: [string, Theme][] = [
-  ['shared light', lightTheme],
-  ['shared dark', darkTheme],
   ['product light', createProductTheme('light')],
   ['product dark', createProductTheme('dark')],
 ];

@@ -184,6 +184,12 @@ const dialog = () => within(screen.getByRole('dialog'));
 const button = (name: string) => dialog().getByRole('button', { name });
 const press = (name: string) => userEvent.click(button(name));
 const field = (name: RegExp) => dialog().getByRole('textbox', { name });
+const userNameField = () => field(/User name/);
+const repositoryField = () => field(/Repository URL/);
+const authorNameField = () => field(/Author name/);
+const authorEmailField = () => field(/Author email/);
+const projectNameField = () => field(/Project name/);
+
 const accessField = () =>
   dialog().getByLabelText(/Personal access token/, { selector: 'input' });
 async function enter(element: HTMLElement, text: string) {
@@ -196,7 +202,7 @@ async function enter(element: HTMLElement, text: string) {
 async function fillIn(address = url) {
   await userEvent.click(await screen.findByRole('button', { name: 'Clone' }));
   await screen.findByRole('dialog');
-  await enter(field(/Repository URL/), address);
+  await enter(repositoryField(), address);
 }
 async function clone() {
   await fillIn();
@@ -204,7 +210,7 @@ async function clone() {
 }
 const enterSignIn = async (user: string, word: string) => {
   await waitFor(() => expect(accessField()).toBeEnabled());
-  await enter(field(/User name/), user);
+  await enter(userNameField(), user);
   await enter(accessField(), word);
 };
 
@@ -226,7 +232,7 @@ const expectNotOpen = () => {
 const alert = () => dialog().findByRole('alert');
 const expectSignInAsked = () =>
   waitFor(() =>
-    expect(field(/User name/)).toHaveAccessibleDescription(
+    expect(userNameField()).toHaveAccessibleDescription(
       'This server asks you to sign in.',
     ),
   );
@@ -313,11 +319,11 @@ describe('a repository that needs a sign-in', () => {
   it('asks for it, refuses a wrong one and opens with the right one', async () => {
     await show();
     await fillIn();
-    await enter(field(/Project name/), 'harbor');
+    await enter(projectNameField(), 'harbor');
     await press('Clone');
     await expectSignInAsked();
-    expect(field(/Repository URL/)).toHaveValue(url);
-    expect(field(/Project name/)).toHaveValue('harbor');
+    expect(repositoryField()).toHaveValue(url);
+    expect(projectNameField()).toHaveValue('harbor');
     expect(parent.files()).toEqual(['other/notes.md']);
 
     await enterSignIn('ada', 'other-made-up');
@@ -404,7 +410,7 @@ describe('a repository that needs a sign-in', () => {
       await expectOpen();
       mockServer.mockClear();
       await fillIn(next);
-      await enter(field(/Project name/), 'second');
+      await enter(projectNameField(), 'second');
       await press('Advanced');
     }
     const sentSignIns = () => [
@@ -431,9 +437,9 @@ describe('a repository that needs a sign-in', () => {
       async (_case, saved, server, sent) => {
         await cloneAndFillIn(saved);
         mockServer.mockImplementation(server);
-        expect(field(/User name/)).toHaveValue('ada');
+        expect(userNameField()).toHaveValue('ada');
         expect(accessField()).toHaveValue(password);
-        expect(field(/User name/)).toHaveAccessibleDescription(
+        expect(userNameField()).toHaveAccessibleDescription(
           'Entered earlier for git.example.com. It is not saved.',
         );
         await press('Clone');
@@ -447,7 +453,7 @@ describe('a repository that needs a sign-in', () => {
 
     it('fills in and sends nothing for another port', async () => {
       await cloneAndFillIn([], `${origin}:8443/team/harbor.git`);
-      expect(field(/User name/)).toHaveValue('');
+      expect(userNameField()).toHaveValue('');
       expect(accessField()).toHaveValue('');
       await press('Clone');
       await expectSignInAsked();
@@ -463,7 +469,7 @@ describe('a repository that needs a sign-in', () => {
     expect(mockServer.mock.calls.map(([request]) => signInOf(request))).toEqual(
       [undefined],
     );
-    await enter(field(/Repository URL/), url);
+    await enter(repositoryField(), url);
     await press('Clone');
     await expectOpen();
   });
@@ -493,12 +499,12 @@ describe('the commit author', () => {
     await show();
     await fillIn();
     await press('Advanced');
-    await enter(field(/Author name/), '');
-    await enter(field(/Author email/), '');
+    await enter(authorNameField(), '');
+    await enter(authorEmailField(), '');
     await press('Clone');
-    await waitFor(() => expect(field(/Author name/)).toHaveFocus());
-    expect(field(/Author name/)).toBeInvalid();
-    expect(field(/Author email/)).toBeInvalid();
+    await waitFor(() => expect(authorNameField()).toHaveFocus());
+    expect(authorNameField()).toBeInvalid();
+    expect(authorEmailField()).toBeInvalid();
     expect(picker).not.toHaveBeenCalled();
     expect(mockServer).not.toHaveBeenCalled();
   });
@@ -507,7 +513,7 @@ describe('the commit author', () => {
     await show();
     await fillIn();
     await press('Advanced');
-    await enter(field(/Author name/), 'Pen Name');
+    await enter(authorNameField(), 'Pen Name');
     await userEvent.click(
       dialog().getByRole('checkbox', { name: 'Remember as my Git account' }),
     );
@@ -544,7 +550,7 @@ describe('a clone that did not work', () => {
     await show();
     await clone();
     await waitFor(() => expect(button('Clone')).toBeEnabled());
-    expect(field(/Repository URL/)).toHaveValue(url);
+    expect(repositoryField()).toHaveValue(url);
     expect(dialog().queryByRole('alert')).toBeNull();
     expect(mockServer).not.toHaveBeenCalled();
 
@@ -577,7 +583,7 @@ describe('a clone that did not work', () => {
     await show();
     await clone();
     await waitFor(() =>
-      expect(field(/Project name/)).toHaveAccessibleDescription(
+      expect(projectNameField()).toHaveAccessibleDescription(
         expect.stringContaining(repoNameInUseMessage),
       ),
     );

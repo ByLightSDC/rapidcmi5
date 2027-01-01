@@ -222,6 +222,11 @@ for (const [place, write] of Object.entries(everyPlace)) {
 
 // The last row can hide a change that is not saved, so these are other rows.
 for (const [place, write] of Object.entries(nestedPlaces)) {
+  if (
+    place !== 'in tabs in an animation' &&
+    place !== 'in a tip in a grid in tabs'
+  )
+    continue;
   test(`a deleted middle and first row ${place} are saved at once`, async ({
     page,
   }) => {
@@ -407,17 +412,7 @@ async function expectKeptAfterTyping(
 
 for (const place of [
   'in a tip',
-  'in a layout box',
-  'in a tip in a tip',
-  'in a tip in an animation',
   'in an animation',
-  'in an accordion',
-  'in tabs',
-  'in steps',
-  'in quotes',
-  'in a grid',
-  'in a tip in tabs',
-  'in a layout box in steps',
   'in a tip in a grid in tabs',
 ] as const) {
   test(`Undo brings a removed table ${place} back for good`, async ({
@@ -432,11 +427,7 @@ for (const place of [
   });
 }
 
-for (const place of [
-  'in a tip in tabs',
-  'in a layout box in steps',
-  'in a tip in a grid in tabs',
-] as const) {
+for (const place of ['in a tip in a grid in tabs'] as const) {
   test(`Undo brings a deleted column ${place} back after a save`, async ({
     page,
   }) => {

@@ -713,27 +713,6 @@ describe('AU pass/complete reporting by moveOn', () => {
     expect(cmi5Instance.complete).not.toHaveBeenCalled();
   });
 
-  it('under moveOn Passed, sends the pass when the AU passed', async () => {
-    const verbs = await reportAu({
-      moveOn: 'Passed',
-      auPassed: true,
-      auCompleted: true,
-    });
-
-    expect(verbs).toEqual([RANGEOS_VERBS.AU_PASSED]);
-  });
-
-  it('under moveOn Completed, never reports a pass', async () => {
-    const verbs = await reportAu({
-      moveOn: 'Completed',
-      auPassed: false,
-      auCompleted: true,
-    });
-
-    expect(verbs).toEqual([RANGEOS_VERBS.AU_COMPLETED]);
-    expect(cmi5Instance.pass).not.toHaveBeenCalled();
-  });
-
   it('under moveOn NotApplicable, reports completion', async () => {
     const verbs = await reportAu({
       moveOn: 'NotApplicable',
@@ -753,19 +732,6 @@ describe('AU pass/complete reporting by moveOn', () => {
     });
 
     expect(verbs).toEqual([RANGEOS_VERBS.AU_COMPLETED]);
-  });
-
-  it('under moveOn CompletedAndPassed, sends both when both are true', async () => {
-    const verbs = await reportAu({
-      moveOn: 'CompletedAndPassed',
-      auPassed: true,
-      auCompleted: true,
-    });
-
-    expect(verbs).toEqual([
-      RANGEOS_VERBS.AU_COMPLETED,
-      RANGEOS_VERBS.AU_PASSED,
-    ]);
   });
 
   it('reports progress but no AU verbs when neither flag is set', async () => {

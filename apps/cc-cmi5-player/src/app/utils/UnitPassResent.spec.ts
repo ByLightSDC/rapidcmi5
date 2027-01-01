@@ -8,21 +8,14 @@ import {
   SlideActivityType,
   getActivityStatusKey,
 } from '@rapid-cmi5/cmi5-build-common';
-import type Cmi5 from '@xapi/cmi5';
 
-import { refreshLoggingConfig } from '../debug';
 import { notSavedYetNoticeMs } from '../delivery/policy';
 import { saveLine } from '../delivery/SaveLine';
-import { installFakeClock } from '../delivery/testSupport/fakeClock';
-import {
-  createFakeStore,
-  createStoreClient,
-} from '../delivery/testSupport/fakeStore';
+import { activityId, startLearner } from '../delivery/testSupport/startLearner';
 import { setCourseAUProgress } from '../redux/auReducer';
 import { setActiveTab, startNavigation } from '../redux/navigationReducer';
 import { store } from '../redux/store';
 import { cmi5Instance } from '../session/cmi5';
-import { PlayerCmi5 } from '../session/PlayerCmi5';
 import { resumeAU } from './AuUtils';
 import { beginCourseAUProgress } from './CourseAUProgressHelpers';
 import {
@@ -56,7 +49,7 @@ interface Held {
 type Question = (found: Held | undefined) => Response | Promise<Response>;
 
 const { Passed, NotApplicable } = QuizCompletionEnum;
-const activityId = 'https://example.com/course';
+
 const registration = '11111111-2222-4333-8444-555555555555';
 const nextRegistration = '66666666-7777-4888-9999-000000000000';
 const refusals: Step[] = ['refuse', 'refuse', 'refuse'];
@@ -91,7 +84,7 @@ const alone: Question = (found) => (found ? json(200, found) : json(404, ''));
  * repeated one with 400 or 409. An activity that has to be passed needs 70%. A test launch
  * never signs in, so it has no launch data and no client for the LMS.
  */
-function startLearner({
+function visitLesson({
   moveOn = 'CompletedOrPassed',
   masteryScore,
   isRunner = false,
@@ -108,14 +101,8 @@ function startLearner({
     | SlideActivityType.CONSOLES;
   isTest?: boolean;
 } = {}) {
-  localStorage.setItem(
-    'cmi5-player-logging-config',
-    JSON.stringify({ enabled: false }),
-  );
-  refreshLoggingConfig();
-  const clock = installFakeClock();
-  const lms = createFakeStore();
-  const realFetch = globalThis.fetch;
+  let progressGate: Promise<void> | undefined;
+
   const held = new Map<string, Held>();
   const log: string[] = [];
   const plans: Record<Verb, Step[]> = { passed: [], completed: [] };
@@ -129,6 +116,13 @@ function startLearner({
       hanging.add(() => reject(new TypeError('Failed to fetch')));
     });
 
+  const { clock, lms, end, launchParameters, launchData } = startLearner({
+    masteryScore,
+    registration,
+    isTest,
+    usePlayer: true,
+    progress: () => progressGate ?? Promise.resolve(),
+  });
   globalThis.fetch = async (url, init) => {
     const id = new URL(String(url)).searchParams.get('statementId');
     if (id) {
@@ -156,41 +150,6 @@ function startLearner({
     if (step === 'lose') throw new TypeError('Failed to fetch');
     return json(200, [body.id]);
   };
-
-  const xapi = createStoreClient();
-  const launchData = {
-    launchMode: 'Normal',
-    contextTemplate: { extensions: {}, contextActivities: {} },
-    masteryScore,
-  };
-  const launchParameters = {
-    fetch: isTest ? 'test' : 'https://lms.example.com/launch',
-    actor: {
-      objectType: 'Agent',
-      mbox: 'mailto:learner@example.com',
-    } as { objectType: string; mbox?: string; openid?: string },
-    activityId,
-    registration,
-  };
-  let progressGate: Promise<void> | undefined;
-  Object.assign(cmi5Instance, {
-    xapi: isTest ? null : xapi,
-    launchData: isTest ? undefined : launchData,
-    launchParameters,
-    initializedDate: new Date(),
-    getLaunchData: () => (isTest ? undefined : launchData),
-    getLaunchParameters: () => launchParameters,
-    progress: () => progressGate ?? Promise.resolve(),
-    complete: PlayerCmi5.prototype.complete,
-    pass: PlayerCmi5.prototype.pass,
-    sendXapiStatement: (
-      statement: Parameters<Cmi5['sendXapiStatement']>[0],
-      options?: Parameters<Cmi5['sendXapiStatement']>[1],
-    ) =>
-      xapi.sendStatement({
-        statement: options?.transform?.(statement) ?? statement,
-      }),
-  });
 
   const lakeNeeds = isRunner ? NotApplicable : Passed;
   let quizzes = ['lake'];
@@ -391,24 +350,20 @@ function startLearner({
     },
     end: async () => {
       learner.disconnect();
-      lms.disconnectAll();
-      await clock.settle();
-      await clock.advance(minuteMs);
-      globalThis.fetch = realFetch;
-      clock.restore();
+      await end(minuteMs);
     },
   };
   return learner;
 }
 
-let learner: ReturnType<typeof startLearner>;
+let learner: ReturnType<typeof visitLesson>;
 afterEach(() => learner.end());
 
 describe('saving a submitted attempt', () => {
   it.each([300, 1500])(
     'confirms the final save after a failed quiz with a %i ms grade save',
     async (delay) => {
-      learner = startLearner();
+      learner = visitLesson();
       await learner.start();
       const before = learner.lms.countSaves();
       const first = learner.lms.hold('save');
@@ -442,7 +397,7 @@ describe('saving a submitted attempt', () => {
   });
 
   it('reports a lesson pass as soon as the grade save answers', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.start();
     const first = learner.lms.hold('save');
     await learner.answer(4, 20);
@@ -487,11 +442,11 @@ describe('a visit that ends while grading requests are in flight', () => {
   ] as const)(
     'restores half of a two-activity unit for %j',
     async (options) => {
-      learner = startLearner(options);
+      learner = visitLesson(options);
       learner.publish('lake', 'river');
       await learner.start();
       const record = await closeOnSubmit(4);
-      learner = startLearner(options);
+      learner = visitLesson(options);
       learner.publish('lake', 'river');
       learner.lms.seedProgress(activityId, record);
       await learner.start();
@@ -509,10 +464,10 @@ describe('a visit that ends while grading requests are in flight', () => {
     ['Completed', ['completed']],
     ['CompletedAndPassed', ['completed', 'passed 100']],
   ])('reports the restored unit once for %s', async (moveOn, results) => {
-    learner = startLearner({ moveOn });
+    learner = visitLesson({ moveOn });
     await learner.start();
     const record = await closeOnSubmit(4);
-    learner = startLearner({ moveOn });
+    learner = visitLesson({ moveOn });
     learner.lms.seedProgress(activityId, record);
     await learner.start();
     expect(store.getState().au.courseAUProgress?.progress).toMatchObject({
@@ -551,7 +506,7 @@ describe('a visit that ends while grading requests are in flight', () => {
 
     it('resends the new pass after a close at submit', async () => {
       const record = await closeOnSubmit(4);
-      learner = startLearner(options);
+      learner = visitLesson(options);
       learner.lms.seedProgress(activityId, record);
       await learner.start();
       expect(learner.tries()).toEqual(['passed 100']);
@@ -559,7 +514,7 @@ describe('a visit that ends while grading requests are in flight', () => {
 
     it('keeps the pass withdrawn after another lower retake', async () => {
       const record = await closeOnSubmit(2);
-      learner = startLearner(options);
+      learner = visitLesson(options);
       learner.lms.seedProgress(activityId, record);
       await learner.start();
       expect(learner.note()).toMatch(/^withdrawn\//);
@@ -570,7 +525,7 @@ describe('a visit that ends while grading requests are in flight', () => {
   it('restores the lower retake and waits for another pass to resend', async () => {
     await earnRefusedPass({ moveOn: 'Passed' });
     const record = await closeOnSubmit(0);
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.lms.seedProgress(activityId, record);
     await learner.start();
     expect(store.getState().au.courseAUProgress?.progress).toMatchObject({
@@ -589,8 +544,8 @@ describe('a visit that ends while grading requests are in flight', () => {
 });
 
 /** The learner earns 100% and the LMS refuses every attempt to say so. */
-async function earnRefusedPass(options?: Parameters<typeof startLearner>[0]) {
-  learner = startLearner(options);
+async function earnRefusedPass(options?: Parameters<typeof visitLesson>[0]) {
+  learner = visitLesson(options);
   await learner.open();
   learner.plan('passed', refusals);
   await learner.answer(4);
@@ -621,7 +576,7 @@ describe.each(rulesWithPass)('a pass of a unit with the rule %s', (moveOn) => {
   });
 
   it('is held once by the LMS when each answer is lost', async () => {
-    learner = startLearner({ moveOn });
+    learner = visitLesson({ moveOn });
     await learner.open();
     learner.plan('passed', ['lose', 'lose', 'lose']);
     await learner.answer(4);
@@ -635,7 +590,7 @@ describe.each(rulesWithPass)('a pass of a unit with the rule %s', (moveOn) => {
   });
 
   it('is sent when a later attempt reaches the mastery score', async () => {
-    learner = startLearner({ moveOn, masteryScore: 0.8 });
+    learner = visitLesson({ moveOn, masteryScore: 0.8 });
     await learner.open();
     await learner.answer(3);
     expect(learner.tries()).not.toContain('passed 75');
@@ -648,7 +603,7 @@ describe.each(rulesWithPass)('a pass of a unit with the rule %s', (moveOn) => {
   });
 
   it('is sent when it reaches the mastery score in a later visit', async () => {
-    learner = startLearner({ moveOn, masteryScore: 0.8 });
+    learner = visitLesson({ moveOn, masteryScore: 0.8 });
     await learner.open();
     await learner.answer(3);
     learner.tries();
@@ -712,7 +667,7 @@ describe('a repeat at the start that waits for another attempt', () => {
   );
 
   it('sends no completion instead after the end of the visit', async () => {
-    learner = startLearner();
+    learner = visitLesson();
     await learner.open();
     learner.plan('passed', refusals);
     learner.plan('completed', refusals);
@@ -726,7 +681,7 @@ describe('a repeat at the start that waits for another attempt', () => {
   });
 
   it('stops for a new pass, also when that one is refused', async () => {
-    learner = startLearner();
+    learner = visitLesson();
     await learner.open();
     learner.plan('passed', refusals);
     learner.plan('completed', refusals);
@@ -794,7 +749,7 @@ describe('a refused pass that is sent again after another attempt', () => {
   it.each(troubles)(
     'leaves a new pass its turn after a score below the mastery score and a %s',
     async (step) => {
-      learner = startLearner({ moveOn: 'Passed', masteryScore: 0.8 });
+      learner = visitLesson({ moveOn: 'Passed', masteryScore: 0.8 });
       await learner.open();
       await learner.answer(3);
       await repeatWithoutAnswer(step);
@@ -844,7 +799,7 @@ describe('a refused pass that is sent again after another attempt', () => {
 
 describe('a new pass that waits for another attempt', () => {
   it('is not sent again when the question at the start finds it', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.plan('passed', ['lose']);
     learner.answerQuestions(() => json(200, empty));
@@ -894,7 +849,7 @@ describe('a test launch', () => {
   it.each<MoveOn>([...rulesWithPass, 'Completed', 'NotApplicable'])(
     'finishes the unit without launch data, with the rule %s',
     async (moveOn) => {
-      learner = startLearner({ isTest: true, moveOn });
+      learner = visitLesson({ isTest: true, moveOn });
       await learner.open();
       await learner.answer(4);
 
@@ -917,7 +872,7 @@ describe('a better score', () => {
   ])(
     'is sent when it comes %s during the last attempt to send',
     async (_name, later) => {
-      learner = startLearner();
+      learner = visitLesson();
       await learner.open();
       learner.plan('passed', ['refuse', 'refuse', 'hang']);
       await learner.answer(3, 5000);
@@ -935,7 +890,7 @@ describe('a better score', () => {
   );
 
   it('is sent after a report below the mastery score that still waits', async () => {
-    learner = startLearner({ masteryScore: 0.8 });
+    learner = visitLesson({ masteryScore: 0.8 });
     await learner.open();
     const answerProgress = learner.holdProgress();
     await learner.answer(3, 0);
@@ -947,7 +902,7 @@ describe('a better score', () => {
   });
 
   it('is not announced again while the pass is below the mastery score', async () => {
-    learner = startLearner({ masteryScore: 0.8 });
+    learner = visitLesson({ masteryScore: 0.8 });
     await learner.open();
     await learner.answer(3);
     expect(learner.lms.log).toContain('other POST auPassed');
@@ -964,7 +919,7 @@ describe('a better score', () => {
   ])(
     'followed by a lower one %s before the last refusal',
     async (_name, isRunner, expected) => {
-      learner = startLearner({ moveOn: 'Passed', isRunner });
+      learner = visitLesson({ moveOn: 'Passed', isRunner });
       await learner.open();
       learner.plan('passed', ['refuse', 'refuse', 'hang']);
       await learner.answer(4, 5000);
@@ -980,7 +935,7 @@ describe('a better score', () => {
   );
 
   it('that joins a failed report is not sent when the unit is no longer passed', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.plan('passed', refusals);
     const score = { raw: 100, min: 0, max: 100, scaled: 1 };
@@ -994,7 +949,7 @@ describe('a better score', () => {
   });
 
   it('is sent after a lower pass that was refused', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.plan('passed', refusals);
     await learner.answer(3);
@@ -1005,7 +960,7 @@ describe('a better score', () => {
   });
 
   it('is not sent after a pass that the LMS confirmed', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     await learner.answer(3);
     await learner.answer(4);
@@ -1016,7 +971,7 @@ describe('a better score', () => {
   });
 
   it('is sent at the next start when it was held back and then refused', async () => {
-    learner = startLearner({ moveOn: 'Passed', masteryScore: 0.8 });
+    learner = visitLesson({ moveOn: 'Passed', masteryScore: 0.8 });
     await learner.open();
     await learner.answer(3);
     learner.dropNotes();
@@ -1029,7 +984,7 @@ describe('a better score', () => {
   });
 
   it('is sent for a record without a note that was held back', async () => {
-    learner = startLearner({ moveOn: 'Passed', masteryScore: 0.8 });
+    learner = visitLesson({ moveOn: 'Passed', masteryScore: 0.8 });
     await learner.open();
     await learner.answer(3);
     learner.dropNotes();
@@ -1045,7 +1000,7 @@ describe('a pass that comes with the last slide', () => {
     ['is sent at the next start when it was refused', true, ['passed 100']],
     ['is not sent when reading the slide reports nothing', false, []],
   ])('%s', async (_name, makeProgress, expected) => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.addText('shore');
     await learner.open();
     await learner.answer(4);
@@ -1063,7 +1018,7 @@ describe('a completion', () => {
   it.each<MoveOn>(['Completed', 'CompletedAndPassed', 'NotApplicable'])(
     'is sent at the next start when it was refused, rule %s',
     async (moveOn) => {
-      learner = startLearner({ moveOn });
+      learner = visitLesson({ moveOn });
       // A unit without a rule is reported when it opens and after the answer.
       learner.plan('completed', [...refusals, ...refusals]);
       await learner.start();
@@ -1081,7 +1036,7 @@ describe('a completion', () => {
   );
 
   it('is sent again when it stood in for a pass below the mastery score', async () => {
-    learner = startLearner({ masteryScore: 0.8 });
+    learner = visitLesson({ masteryScore: 0.8 });
     await learner.open();
     learner.plan('completed', refusals);
     await learner.answer(3);
@@ -1093,7 +1048,7 @@ describe('a completion', () => {
 
 describe('a completion that was refused', () => {
   it('is sent with the next attempt, also when that one fails', async () => {
-    learner = startLearner({ moveOn: 'CompletedAndPassed', isRunner: true });
+    learner = visitLesson({ moveOn: 'CompletedAndPassed', isRunner: true });
     await learner.open();
     learner.plan('completed', refusals);
     learner.plan('passed', refusals);
@@ -1106,7 +1061,7 @@ describe('a completion that was refused', () => {
   });
 
   it('is not sent while a new version of the lesson is not finished', async () => {
-    learner = startLearner({ moveOn: 'Completed' });
+    learner = visitLesson({ moveOn: 'Completed' });
     await learner.open();
     learner.plan('completed', refusals);
     await learner.answer(4);
@@ -1117,7 +1072,7 @@ describe('a completion that was refused', () => {
   });
 
   it('is not needed after a pass that the LMS confirmed', async () => {
-    learner = startLearner({ masteryScore: 0.8 });
+    learner = visitLesson({ masteryScore: 0.8 });
     await learner.open();
     learner.plan('completed', refusals);
     await learner.answer(3);
@@ -1129,7 +1084,7 @@ describe('a completion that was refused', () => {
   });
 
   it('stands in for a pass that is refused at the next start too', async () => {
-    learner = startLearner();
+    learner = visitLesson();
     await learner.open();
     learner.plan('passed', [...refusals, ...refusals]);
     learner.plan('completed', refusals);
@@ -1145,7 +1100,7 @@ describe('a completion that was refused', () => {
   });
 
   it('is sent without a pass that a lower attempt took back', async () => {
-    learner = startLearner({ moveOn: 'CompletedAndPassed', isRunner: true });
+    learner = visitLesson({ moveOn: 'CompletedAndPassed', isRunner: true });
     await learner.open();
     learner.plan('completed', refusals);
     learner.plan('passed', refusals);
@@ -1160,7 +1115,7 @@ describe('a completion that was refused', () => {
 
 describe('a window that closes', () => {
   it('leaves a pass without an answer to the next start', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.plan('passed', ['hang']);
     await learner.answer(4, 0);
@@ -1170,7 +1125,7 @@ describe('a window that closes', () => {
   });
 
   it('leaves a pass that was not sent yet to the next start', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.holdProgress();
     await learner.answer(4, 0);
@@ -1211,7 +1166,7 @@ describe('the question at the start', () => {
     ['in a list', inList],
     ['alone', alone],
   ])('stores a pass that the LMS shows %s', async (_name, answer) => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.answerQuestions(() => json(403, ''));
     await learner.open();
     learner.plan('passed', ['lose']);
@@ -1333,7 +1288,7 @@ describe('the question at the start', () => {
   });
 
   it('comes before a better score that waited in the last opening', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.plan('passed', ['refuse', 'refuse', 'hang']);
     await learner.answer(3, 5000);
@@ -1349,7 +1304,7 @@ describe('the question at the start', () => {
   });
 
   it('is not asked before the first attempt of a visit', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.start();
     await learner.answer(4);
     expect(learner.tries()).toEqual(['passed 100']);
@@ -1362,7 +1317,7 @@ describe('two results that the rule needs together', () => {
     ['completed', 'passed 100'],
     ['passed', 'completed'],
   ])('do not wait for the question about %s', async (stalled, sent) => {
-    learner = startLearner({ moveOn: 'CompletedAndPassed' });
+    learner = visitLesson({ moveOn: 'CompletedAndPassed' });
     await learner.open();
     learner.plan('completed', refusals);
     learner.plan('passed', refusals);
@@ -1392,7 +1347,7 @@ describe('the question before another attempt', () => {
   ])(
     'decides about the answer %s for a result that the LMS %s',
     async (status, _name, isShown) => {
-      learner = startLearner({ moveOn: 'Passed' });
+      learner = visitLesson({ moveOn: 'Passed' });
       await learner.open();
       learner.answerRepeatedIds(status);
       learner.plan('passed', ['lose']);
@@ -1410,7 +1365,7 @@ describe('the question before another attempt', () => {
   it.each([['high'], [7], [null]])(
     'takes the pass but not a score that says %p',
     async (scaled) => {
-      learner = startLearner({ moveOn: 'Passed' });
+      learner = visitLesson({ moveOn: 'Passed' });
       await learner.open();
       learner.plan('passed', ['lose']);
       learner.answerQuestions((found) =>
@@ -1423,7 +1378,7 @@ describe('the question before another attempt', () => {
   );
 
   it('does not hold back the attempt', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.answerQuestions(() => learner.hang());
     await learner.open();
     learner.plan('passed', ['refuse', 'refuse']);
@@ -1482,7 +1437,7 @@ describe('a note about a pass', () => {
   });
 
   it('finds the pass also when a new version is not passed', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.answerQuestions(() => json(403, ''));
     await learner.open();
     learner.plan('passed', ['lose']);
@@ -1553,7 +1508,7 @@ describe('a note about a pass', () => {
   );
 
   it('counts only for a learner with the same OpenID', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.launch({ openid: 'https://example.com/one' });
     await learner.open();
     learner.plan('passed', refusals);
@@ -1583,7 +1538,7 @@ describe('a note about a pass', () => {
   });
 
   it('is not written in a launch that is not normal', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     learner.launch({ mode: 'Browse' });
     await learner.open();
     await learner.answer(4);
@@ -1594,7 +1549,7 @@ describe('a note about a pass', () => {
   });
 
   it('is not written in the test mode', async () => {
-    learner = startLearner({ isTest: true });
+    learner = visitLesson({ isTest: true });
     await learner.open();
     await learner.answer(4);
     await learner.start();
@@ -1605,7 +1560,7 @@ describe('a note about a pass', () => {
   });
 
   it('does not hold back the pass when it cannot be saved', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.lms.answerAll('save', 503);
     await learner.answer(4);
@@ -1641,7 +1596,7 @@ describe('a note about a pass', () => {
 
 describe('an answer that proves nothing', () => {
   it('is not repeated in the visit but at the next start', async () => {
-    learner = startLearner({ moveOn: 'Passed' });
+    learner = visitLesson({ moveOn: 'Passed' });
     await learner.open();
     learner.plan('passed', ['page']);
     await learner.answer(4);
@@ -1656,7 +1611,7 @@ describe('an answer that proves nothing', () => {
 describe('the id of a result', () => {
   it('differs only by verb, enrolment and learner', async () => {
     const readIds = async (launch: Parameters<typeof learner.launch>[0]) => {
-      learner = startLearner({ moveOn: 'CompletedAndPassed' });
+      learner = visitLesson({ moveOn: 'CompletedAndPassed' });
       learner.launch(launch);
       await learner.open();
       await learner.answer(4);
@@ -1673,6 +1628,6 @@ describe('the id of a result', () => {
 
     expect(again).toEqual(first);
     expect(new Set([...first, ...others]).size).toBe(6);
-    learner = startLearner();
+    learner = visitLesson();
   });
 });

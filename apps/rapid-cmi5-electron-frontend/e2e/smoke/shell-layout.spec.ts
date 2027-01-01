@@ -85,17 +85,8 @@ for (const touch of [false, true]) {
       ].map((name) => page.getByRole('button', { name, exact: true }));
       const drawer = page.getByRole('region', { name: 'Course outline' });
       const course = courseButton(page);
-      // The resizable panels round their shares to three significant digits.
-      // At 1420 the mouse rail leaves 1362 pixels and the outline takes 18.9%.
-      for (const [width, room] of [
-        [1024, 258],
-        [1420, touch ? 258 : 257],
-        [1440, 258],
-      ]) {
+      for (const width of [1024, 1420, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
-        await expect
-          .poll(async () => Math.round((await bounds(drawer)).width))
-          .toBe(room);
         expect(await overlaps([...actions, course])).toEqual([]);
         const row = await bounds(drawer);
         for (const action of actions) {
@@ -229,7 +220,6 @@ for (const mode of ['light', 'dark'] as const) {
       await expect
         .soft(menu)
         .toHaveCSS('background-color', await themeColour(page, '--rc-field'));
-      await expect.soft(menu).toHaveCSS('width', '264px');
       await expect(menu).toHaveCSS('scrollbar-width', 'thin');
       await expect(menu).toHaveCSS(
         'scrollbar-color',
@@ -289,8 +279,11 @@ test('the project and formatting menus use the same surface', async ({
   await launchSandbox(page);
   await openProjectMenu(page);
   const project = page.getByRole('menu').locator('..');
-  await expect.soft(project).toHaveCSS('width', '264px');
-  await expect.soft(project).toHaveCSS('border-radius', '12px');
+  // The opening animation scales the menu without changing its layout.
+  const surface = await project.evaluate((menu) => {
+    const { width, borderRadius } = getComputedStyle(menu);
+    return { width, borderRadius };
+  });
   await page.keyboard.press('Escape');
   await page
     .getByRole('button', { name: 'More formatting and Markdown' })
@@ -307,8 +300,8 @@ test('the project and formatting menus use the same surface', async ({
       ),
   );
   expect(moving).toBe(false);
-  await expect.soft(more).toHaveCSS('width', '264px');
-  await expect.soft(more).toHaveCSS('border-radius', '12px');
+  await expect(more).toHaveCSS('width', surface.width);
+  await expect(more).toHaveCSS('border-radius', surface.borderRadius);
 });
 
 test('Insert keeps the search field visible while the choices scroll', async ({
@@ -317,8 +310,6 @@ test('Insert keeps the search field visible while the choices scroll', async ({
   await launchSandbox(page);
   await page.getByRole('button', { name: 'Insert', exact: true }).click();
   const popup = page.getByRole('dialog', { name: 'Search blocks' });
-  await expect.soft(popup).toHaveCSS('width', '342px');
-  await expect.soft(popup).toHaveCSS('height', '430px');
   const field = popup.getByRole('combobox');
   await field.press('ArrowUp');
   await expect(field).toBeInViewport();

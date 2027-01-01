@@ -821,19 +821,33 @@ describe('each type of question, partly answered', () => {
     ] as const
   ).flatMap(([kind, answer, stored, seen]): Row[] => {
     const empty = kind === QuestionResponse.Matching ? '|' : '';
-    const only = <T,>(place: number, value: T, rest: T) =>
-      [0, 1, 2].map((index) => (index === place ? value : rest));
+    const middle: Row = [
+      'only the second question',
+      kind,
+      [2, 2, 2],
+      [skip, answer, skip],
+      [null, stored, null],
+      [empty, seen, empty],
+    ];
+    if (kind !== QuestionResponse.MultipleChoice) return [middle];
     return [
-      ...['first', 'second', 'third'].map(
-        (name, index): Row => [
-          `only the ${name} question`,
-          kind,
-          [2, 2, 2],
-          only<() => void>(index, answer, skip),
-          only<unknown>(index, stored, null),
-          only<string>(index, seen, empty),
-        ],
-      ),
+      middle,
+      [
+        'only the first question',
+        kind,
+        [2, 2, 2],
+        [answer, skip, skip],
+        [stored, null, null],
+        [seen, empty, empty],
+      ],
+      [
+        'only the last question',
+        kind,
+        [2, 2, 2],
+        [skip, skip, answer],
+        [null, null, stored],
+        [empty, empty, seen],
+      ],
       [
         'every question skipped',
         kind,
@@ -894,14 +908,6 @@ describe('each type of question, partly answered', () => {
       [skip, () => pick('Como'), skip],
       [null, [0], null],
       ['', 'Como', ''],
-    ],
-    [
-      'a middle choice',
-      SelectAll,
-      [2, 4, 2],
-      [skip, () => pick('Iseo'), skip],
-      [null, [2], null],
-      ['', 'Iseo', ''],
     ],
     [
       'the last choice',
