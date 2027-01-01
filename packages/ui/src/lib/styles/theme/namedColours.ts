@@ -1,3 +1,4 @@
+export const defaultHighlight = '#FFFF00';
 export const colourExtremes = ['#000000', '#FFFFFF'] as const;
 
 /** The colours that CSS knows by name. The colour tools of the theme read only values. */
@@ -148,7 +149,7 @@ export const namedColours = new Map([
   ['wheat', '#F5DEB3'],
   ['white', colourExtremes[1]],
   ['whitesmoke', '#F5F5F5'],
-  ['yellow', '#FFFF00'],
+  ['yellow', defaultHighlight],
   ['yellowgreen', '#9ACD32'],
   ['transparent', '#00000000'],
 ]);

@@ -8,10 +8,9 @@ import {
 } from '@lexical/selection';
 
 import { ColorSelectionPopover, HIGHLIGHT_PRESET_COLORS } from '@rapid-cmi5/ui';
-import { ToolButton } from '@rapid-cmi5/ui';
+import { ToolButton, defaultHighlight } from '@rapid-cmi5/ui';
 import { Highlighter } from 'lucide-react';
 
-export const DEFAULT_HIGHLIGHT = '#FFFF00';
 export const highlightColorLast$ = Cell<string>('');
 
 export function HighlightSplitButton({
@@ -46,7 +45,7 @@ export function HighlightSplitButton({
   };
 
   const handleMainClick = () => {
-    applyHighlight(lastColor || DEFAULT_HIGHLIGHT);
+    applyHighlight(lastColor || defaultHighlight);
   };
 
   const openPicker = (e: React.MouseEvent<HTMLElement>) => {
@@ -84,7 +83,7 @@ export function HighlightSplitButton({
         <ColorSelectionPopover
           anchorEl={anchorEl}
           onClose={closePicker}
-          lastColor={lastColor || DEFAULT_HIGHLIGHT}
+          lastColor={lastColor || defaultHighlight}
           palette={HIGHLIGHT_PRESET_COLORS}
           onPickColor={onPickColor}
           onClear={onClear}
