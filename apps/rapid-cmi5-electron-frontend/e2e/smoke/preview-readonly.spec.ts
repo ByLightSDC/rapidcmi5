@@ -1,3 +1,4 @@
+import { getContrastRatio } from '@mui/material/styles';
 import { previewButton, lessonPreview, backToEditor } from '../screens';
 import { expect, test, Page } from './support/test';
 import { readProjectFile, saveFiles } from './support/project';
@@ -67,6 +68,31 @@ test('Preview lets readers select and copy without editing the slide', async ({
   expect(await slideText(page)).toBe(before);
   await expect(saveButton(page)).toBeDisabled();
   expect(await readProjectFile(page, slidePath(1))).toBe(original);
+});
+
+test('Preview keeps its dialogs readable in the other theme', async ({
+  page,
+}) => {
+  await openBlock(page, blocks);
+  await preview(page);
+  await button(page, 'Keep reviewing').click();
+  for (const theme of ['Dark theme', 'Light theme']) {
+    await button(page, theme).click();
+    await button(page, 'Reading settings').click();
+    const dialog = page.getByRole('dialog', { name: 'Reading settings' });
+    await expect(dialog).toBeVisible();
+    const paper = await dialog.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    for (const text of ['Reading settings', 'Text size', 'Small', 'Default']) {
+      const ink = await dialog
+        .getByText(text, { exact: true })
+        .evaluate((element) => getComputedStyle(element).color);
+      expect(getContrastRatio(ink, paper), text).toBeGreaterThan(4.5);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
 });
 
 test('Preview keeps the unsaved text and slide history', async ({ page }) => {
