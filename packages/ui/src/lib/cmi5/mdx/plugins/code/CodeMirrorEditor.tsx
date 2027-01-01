@@ -28,11 +28,8 @@ import {
   matchesLanguage,
 } from './vars';
 import DeleteIconButton from '../../components/DeleteIconButton';
-import { ListOrdered, Workflow, WrapText } from 'lucide-react';
-import {
-  ToolButton,
-  ToolbarButton,
-} from '../../../../inputs/buttons/ToolButton';
+import { Workflow } from 'lucide-react';
+import { ToolbarButton } from '../../../../inputs/buttons/ToolButton';
 import { useToaster } from '../../../../utility/useToaster';
 import { editorInPlayback$ } from '../../state/vars';
 import { Box, Tooltip, useTheme } from '@mui/material';
@@ -46,7 +43,6 @@ import {
 import { blockLayout } from '../../../../styles/theme/blocks';
 import { codeMirrorExtensions$ } from '.';
 const themeCompartment = new Compartment();
-const wrapCompartment = new Compartment();
 
 const access = new Compartment();
 
@@ -92,20 +88,6 @@ export const CodeMirrorEditor = ({
   const muiTheme = useTheme();
   const displayToaster = useToaster();
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [numbered, setNumbered] = useState(true);
-  const [wrapped, setWrapped] = useState(true);
-  const wrap = React.useRef(true);
-
-  const toggleWrap = () => {
-    wrap.current = !wrap.current;
-    setWrapped(wrap.current);
-    editorViewRef.current?.dispatch({
-      effects: wrapCompartment.reconfigure(
-        wrap.current ? EditorView.lineWrapping : [],
-      ),
-    });
-  };
-
   const tools = useMemo(
     () => [codeTools, codeHistory(parentEditor, nodeKey, history)],
     [parentEditor, nodeKey, history],
@@ -151,7 +133,7 @@ export const CodeMirrorEditor = ({
       if (disposed) return;
       extensions.push(
         access.of(locked.current ? lockedCode : tools),
-        wrapCompartment.of(wrap.current ? EditorView.lineWrapping : []),
+        EditorView.lineWrapping,
       );
       el.innerHTML = '';
       editorViewRef.current = new EditorView({
@@ -250,32 +232,12 @@ export const CodeMirrorEditor = ({
                 onClick={() => changeLanguage('mermaid')}
               />
             )}
-            <ToolButton
-              compact
-              Icon={ListOrdered}
-              label="Line numbers"
-              pressed={numbered}
-              onClick={() => setNumbered(!numbered)}
-            />
-            <ToolButton
-              compact
-              Icon={WrapText}
-              label="Wrap lines"
-              pressed={wrapped}
-              onClick={toggleWrap}
-            />
             <DeleteIconButton blockKey={nodeKey} onDelete={onDelete} />
           </Box>
         )
       }
     >
-      <CodeSurface
-        className="codeMirrorWrapper"
-        sx={{
-          '& .cm-lineNumbers':
-            numbered || isPlayback ? {} : { width: 0, visibility: 'hidden' },
-        }}
-      >
+      <CodeSurface className="codeMirrorWrapper">
         <div ref={elRef} />
       </CodeSurface>
     </CodeBlockFrame>

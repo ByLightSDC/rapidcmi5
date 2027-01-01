@@ -10,7 +10,7 @@ import {
   saved,
 } from './support/clearAnimation';
 
-test('code display switches keep the typed code, history and clipboard text', async ({
+test('code blocks keep the typed code, history and clipboard text', async ({
   page,
 }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -22,13 +22,8 @@ test('code display switches keep the typed code, history and clipboard text', as
   await page.keyboard.type('x');
   const numbers = block.getByRole('button', { name: 'Line numbers' });
   const wrap = block.getByRole('button', { name: 'Wrap lines' });
-  await expect(numbers).toHaveCSS('width', '28px');
-  await expect(wrap).toHaveCSS('height', '28px');
-  await expect(numbers).toHaveAttribute('aria-pressed', 'true');
-  await numbers.click();
-  await expect(block.locator('.cm-lineNumbers')).toBeHidden();
-  await wrap.click();
-  await expect(code).not.toHaveClass(/cm-lineWrapping/);
+  await expect(numbers).toHaveCount(0);
+  await expect(wrap).toHaveCount(0);
   await block.getByRole('button', { name: 'Copy code', exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
@@ -36,8 +31,6 @@ test('code display switches keep the typed code, history and clipboard text', as
   await code.click();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(code).toHaveText('const total = 3;');
-  await numbers.click();
-  await wrap.click();
   await expect(block.locator('.cm-lineNumbers')).toBeVisible();
   await expect(code).toHaveClass(/cm-lineWrapping/);
 });
