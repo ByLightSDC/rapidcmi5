@@ -124,6 +124,9 @@ describe('CodeRunner', () => {
       screen.queryByText(/Code runs on the configured service/),
     ).toBeNull();
     expect(screen.getByText(/No code service is configured/)).toBeTruthy();
+    expect(screen.getByText('Double a number')).toBeTruthy();
+    expect(screen.getByDisplayValue(content.student)).toBeTruthy();
+    expect(screen.getByText(/Run your code in the LMS/)).toBeTruthy();
     expect(
       screen.getByText(/Your score and progress are not recorded/),
     ).toBeTruthy();

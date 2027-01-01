@@ -233,7 +233,7 @@ export function CodeRunner({
                   <Alert severity="info">
                     {isCodeRunnerEnabled
                       ? 'Code runs on the configured service.'
-                      : 'No code service is configured.'}{' '}
+                      : 'No code service is configured. Run your code in the LMS.'}{' '}
                     Your score and progress are not recorded.
                   </Alert>
                 )}

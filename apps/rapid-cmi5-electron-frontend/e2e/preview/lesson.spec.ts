@@ -79,9 +79,7 @@ async function measure(main: Locator) {
   await expect(
     main.getByText('Is Como a lake?', { exact: false }).first(),
   ).toBeVisible();
-  await expect(
-    main.getByText('CodeRunner is connecting...', { exact: true }),
-  ).toBeVisible();
+  await expect(main.locator('[data-activity-type=codeRunner]')).toBeVisible();
   await expect(main.getByText('Lake view')).toBeVisible();
   await expect(
     main.getByRole('button', { name: 'Show label content' }),
@@ -110,6 +108,9 @@ async function measure(main: Locator) {
     return Array.from(nodes)
       .filter((node) => node.getClientRects().length)
       .flatMap((node) => {
+        // A program runs only in the player, so the two bodies differ. Compare the place of the card.
+        const program = node.closest('[data-activity-type=codeRunner]');
+        if (program && program !== node) return [];
         if (
           node.closest('[data-activity-type=scenario]') &&
           node.tagName === 'P'
@@ -126,7 +127,7 @@ async function measure(main: Locator) {
           role: node.getAttribute('role'),
           width: Math.round(bounds.width),
           left: Math.round(bounds.left - box.left),
-          height: Math.round(bounds.height),
+          height: program ? 0 : Math.round(bounds.height),
           border: getComputedStyle(node).borderWidth,
         };
       });

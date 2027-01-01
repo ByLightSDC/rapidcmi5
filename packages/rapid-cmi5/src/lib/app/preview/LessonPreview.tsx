@@ -158,7 +158,7 @@ function Reader({
     setActiveTab: select,
     // The author sees what a learner sees after a launch.
     isAuthenticated: true,
-    isTestMode: false,
+    isTestMode: true,
     record: 'known',
     preferences: { mode: reading.mode },
     onError,
