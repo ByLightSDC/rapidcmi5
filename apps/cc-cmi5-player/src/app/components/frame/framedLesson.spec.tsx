@@ -159,7 +159,10 @@ describe('the real slide', () => {
       if (!twin) throw new Error('Missing editor heading');
       twin.id = depth.id;
       await isFocused(() => slide);
-      fireEvent.click(reader.getByRole('button', { name: 'On this page' }));
+      // The outline is drawn after the headings that it lists.
+      fireEvent.click(
+        await reader.findByRole('button', { name: 'On this page' }),
+      );
       const list = await reader.findByRole('navigation', {
         name: 'Table of Contents',
       });
