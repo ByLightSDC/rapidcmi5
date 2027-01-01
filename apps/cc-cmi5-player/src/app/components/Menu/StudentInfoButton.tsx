@@ -35,12 +35,14 @@ export default function StudentInfoButton() {
   const infoRows = (
     <Stack gap={1.5}>
       {studentId && (
-        <Typography variant="body2">Student Id:{studentId}</Typography>
+        <Typography variant="body2">Student Id: {studentId}</Typography>
       )}
-      <Typography variant="body2">Registration Id:{regId}</Typography>
-      {classId && <Typography variant="body2">Class Id:{classId}</Typography>}
-      <Typography variant="body2">User Name:{clearUserName}</Typography>
-      {password && <Typography variant="body2">Password:{password}</Typography>}
+      <Typography variant="body2">Registration Id: {regId}</Typography>
+      {classId && <Typography variant="body2">Class Id: {classId}</Typography>}
+      <Typography variant="body2">User Name: {clearUserName}</Typography>
+      {password && (
+        <Typography variant="body2">Password: {password}</Typography>
+      )}
     </Stack>
   );
 

@@ -194,7 +194,9 @@ test('a quiz is answered, submitted and reviewed from the keyboard', async ({
 
   await tabTo(page, button(page, 'Review Answers'));
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('group', { name: 'Name a sea' })).toBeFocused();
+  await expect(
+    page.getByRole('group', { name: 'Is water wet?' }),
+  ).toBeFocused();
   await tabTo(page, button(page, 'View question 2, correct'));
   await page.keyboard.press('Enter');
   await expect(

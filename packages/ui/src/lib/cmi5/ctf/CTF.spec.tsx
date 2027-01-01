@@ -210,9 +210,16 @@ describe('AuCTF', () => {
   });
 
   it.each([
-    ['0 passes 0%', 0, 0, '0%', 'Pass', [true]],
-    ['70, when it has none, passes 75%', undefined, 3, '70%', 'Pass', [true]],
-    ['70, when it has none, fails 50%', undefined, 2, '70%', 'Fail', []],
+    ['0 passes 0%', 0, 0, '0%', 'Passed', [true]],
+    ['70, when it has none, passes 75%', undefined, 3, '70%', 'Passed', [true]],
+    [
+      '70, when it has none, fails 50%',
+      undefined,
+      2,
+      '70%',
+      'Not passed yet',
+      [],
+    ],
   ])(
     'with a passing mark of %s',
     (_, passingScore, rightAnswers, shownMark, result, expectedProgress) => {

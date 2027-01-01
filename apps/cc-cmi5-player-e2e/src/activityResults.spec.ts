@@ -120,7 +120,7 @@ test('a flag activity without a passing mark is passed with 75%', async ({
     await page.keyboard.press('Enter');
   }
   await expect(page.getByText('75%', { exact: true })).toBeVisible();
-  await expect(page.getByText('Pass', { exact: true })).toBeVisible();
+  await expect(page.getByText('Passed', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Hand in' }).click();
   await expect.poll(() => verbs).toContain('activityPassed');
   expect(verbs).not.toContain('activityFailed');
@@ -151,7 +151,7 @@ test('a local flag grade makes no claim about a refused write', async ({
   await page.getByRole('button', { name: 'Check answer' }).click();
   lms.refusesWrites = true;
   await page.getByRole('button', { name: 'Hand in' }).click();
-  await expect(page.getByText('Pass', { exact: true })).toBeVisible();
+  await expect(page.getByText('Passed', { exact: true })).toBeVisible();
   await expect(page.getByText(/Progress not confirmed/).first()).toBeVisible();
   expect(await page.getByText('Your score was submitted.').count()).toBe(0);
 });
