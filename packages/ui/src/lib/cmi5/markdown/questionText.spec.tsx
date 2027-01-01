@@ -46,10 +46,6 @@ jest.mock('react-markdown', () => {
   };
 });
 
-jest.mock('react-syntax-highlighter', () => ({
-  Prism: ({ children }: { children: string }) => <pre>{children}</pre>,
-}));
-
 beforeAll(() => {
   Object.defineProperty(window, 'IntersectionObserver', {
     value: class {
@@ -325,11 +321,16 @@ describe('a tag that the player draws', () => {
     expect(show(typed).querySelector('code')?.innerHTML).toBe(inner);
   });
 
-  it('gives a code block of more than one line to the highlighter', () => {
-    const text = show('```js\nconst a = 1;\nconst b = 2;\n```');
-    expect(text.querySelector('pre pre')?.textContent).toBe(
-      'const a = 1;\nconst b = 2;\n',
-    );
+  it('shows a code block as on a slide, without a line for its end', () => {
+    show('```js\nconst a = 1;\nconst b = 2;\n```');
+    const block = screen.getByRole('group', { name: 'Code block' });
+    const lines = Array.from(block.querySelectorAll('.cm-line'));
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'const a = 1;',
+      'const b = 2;',
+    ]);
+    expect(block).toHaveTextContent('js');
+    expect(block.closest('pre')).toBeNull();
   });
 });
 

@@ -1,14 +1,5 @@
 /* You can add global styles to this file, and also import other style files */
 
-/* style for legacy inline code */
-.inline-code {
-  display: inline-block;
-  padding: 2px 4px;
-  color: var(--rc-text);
-  background-color: var(--rc-subtle);
-  border-radius: 3px;
-}
-
 /* :where keeps the states as weak as the plain rule, so a link that is drawn as a
    button keeps the text colour of its own class. A surface with a fill of its own
    names the link colour that is readable on it. */

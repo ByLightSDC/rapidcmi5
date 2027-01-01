@@ -138,11 +138,6 @@ jest.mock('mdast-util-math', () => ({
   mathToMarkdown: jest.fn(),
 }));
 
-jest.mock('react-syntax-highlighter', () => ({
-  __esModule: true,
-  Prism: {},
-}));
-
 jest.mock('hastscript', () => ({
   __esModule: true,
 }));

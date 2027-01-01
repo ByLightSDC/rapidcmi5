@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { isValidElement, useMemo, useRef } from 'react';
 import { styled, useTheme } from '@mui/material/styles';
 import Markdown, { type Components, defaultUrlTransform } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
@@ -12,7 +12,7 @@ import { customRemarkPlugin, typedTextPlugin } from './CustomPlugIn';
 import { imagePlugin } from './ImagePlugin';
 import { linkPlugin } from './LinkPlugin';
 import { rehypeLinkColours } from './rehypeLinkColours';
-import { customMarkdownParser } from './MarkDownParser';
+import { customMarkdownParser, isCodeBlock } from './MarkDownParser';
 import type { LookupState } from './CollapsibleThing';
 import { isSlideAddress, AuContextProps } from '@rapid-cmi5/cmi5-build-common';
 import { remarkKeyboardPlugin } from './KeyboardPlugin';
@@ -28,6 +28,8 @@ const QuestionText = styled('div')(({ theme }) => ({
   '& :where(select, input:not([type]), input[type=text], input[type=number], input[type=date])':
     activityLayout.questionField,
   '& select': { cursor: 'pointer' },
+  // The empty lines of the text already keep the paragraphs and the code apart.
+  '& > [aria-label="Code block"]': { marginBlock: 0 },
 }));
 
 const QuestionInput: Components['input'] = ({ node: _node, ...props }) =>
@@ -35,6 +37,15 @@ const QuestionInput: Components['input'] = ({ node: _node, ...props }) =>
     <QuizMark {...props} />
   ) : (
     <input {...props} />
+  );
+
+/** A block of code brings its own frame. */
+const QuestionPre: Components['pre'] = ({ node: _node, ...props }) =>
+  isValidElement(props.children) &&
+  isCodeBlock(props.children.props.children) ? (
+    props.children
+  ) : (
+    <pre {...props} />
   );
 
 export function MarkdownConvertorQuiz({
@@ -53,6 +64,7 @@ export function MarkdownConvertorQuiz({
     () => ({
       ...customMarkdownParser(auProps, lookupState),
       input: QuestionInput,
+      pre: QuestionPre,
     }),
     [auProps],
   );
