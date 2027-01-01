@@ -270,6 +270,7 @@ describe('a suggested edit', () => {
 
       expect(isError).toBeUndefined();
       expect(text).toContain(blockGuide);
+      expect(text).toMatch(/add a row to an existing HTML table/i);
       expect(text).not.toContain('begin with the text');
     },
   );
