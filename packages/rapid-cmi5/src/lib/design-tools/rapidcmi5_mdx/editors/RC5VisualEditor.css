@@ -63,6 +63,15 @@ a:where(:visited) {
   --rc-reading-width: calc(100% - 2 * var(--content-margin));
 }
 
+/* A course at full width has no margin of its own, so the page keeps its gutter. */
+.slide-body[data-course-width='100%'] {
+  --rc-reading-width: calc(100% - 2 * var(--rc-prose-gutter));
+}
+
+.slide-body[data-course-width='100%'] .mdxeditor-root-contenteditable {
+  margin-inline: var(--rc-prose-gutter);
+}
+
 /* Picture percentages use the text column even when the block spans the page. */
 .slide-body:not([data-course-width])
   .mdxeditor-root-contenteditable
