@@ -2,7 +2,6 @@ import {
   toolbarPlugin,
   realmPlugin,
   listsPlugin,
-  linkPlugin,
   linkDialogPlugin,
   tablePlugin,
   thematicBreakPlugin,
@@ -26,6 +25,7 @@ import { learnerLayout as layout } from '../../../../styles/theme/learner';
 import { courseReading } from '../../../../styles/theme/adapters';
 import { AdmonitionDirectiveDescriptor } from '../../../mdx/editors/AdmonitionDirectiveDescriptor';
 import { CodeMirrorEditor } from '../../../mdx/plugins/code/CodeMirrorEditor';
+import { textLinkPlugins } from '../../../mdx/plugins/autoLink';
 import { codeMirrorPlugin } from '../../../mdx/plugins/code';
 import { YoutubeDirectiveDescriptor } from '../../../mdx/editors/YouTubeDirectiveDescriptor';
 import { headingsPlugin } from '../../../mdx/plugins/TOC';
@@ -332,7 +332,7 @@ function Slide() {
       ariaOverridePlugin(),
       listsPlugin(),
       listFormattingPlugin(),
-      linkPlugin(),
+      ...textLinkPlugins(),
       linkDialogPlugin(),
       quotePlugin(),
       tablePlugin(),

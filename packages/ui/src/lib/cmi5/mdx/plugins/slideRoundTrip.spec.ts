@@ -24,6 +24,7 @@ type Bundle = typeof Editor &
     htmlPlugin: typeof Editor.linkPlugin;
     mathPlugin: typeof import('./math').mathPlugin;
     rc5TablePlugin: typeof Editor.linkPlugin;
+    textLinkPlugins: typeof import('./autoLink').textLinkPlugins;
   };
 
 /**
@@ -44,6 +45,7 @@ function loadEditor(): Bundle {
         export { Component, createElement, createRef } from 'react';
         export { createRoot } from 'react-dom/client';
         export { Provider } from 'react-redux';
+        export { textLinkPlugins } from './autoLink';
         export { cellToHastOptions } from './table/cellContents';
         export { frontmatterCheckPlugin } from './frontmatter';
         export { htmlPlugin } from './html';
@@ -128,7 +130,7 @@ async function openAndSave(
     plugins: [
       editor.headingsPlugin(),
       editor.listsPlugin(),
-      editor.linkPlugin(),
+      ...editor.textLinkPlugins(),
       editor.mathPlugin({
         mathEditorDescriptors: [
           { priority: 0, match: () => true, Editor: ({ code }) => code },
@@ -210,6 +212,26 @@ async function saveTwice(content: string, saveNested = true) {
     textAfter: second.text,
   };
 }
+
+it.each([
+  ['Open `www.example.com` first', 'Open `www.example.com` first'],
+  [
+    'Run `curl https://example.com/a`, then mail `me@example.com`',
+    'Run `curl https://example.com/a`, then mail `me@example.com`',
+  ],
+  [
+    '[`www.example.com`](https://example.com/guide)',
+    '[`www.example.com`](https://example.com/guide)',
+  ],
+  [
+    'Open www.example.com or `www.example.org`',
+    'Open [www.example.com](https://www.example.com) or `www.example.org`',
+  ],
+])('an address in inline code stays code: %s', async (content, saved) => {
+  const { first, second } = await saveTwice(content);
+  expect(first).toBe(saved);
+  expect(second).toBe(saved);
+});
 
 describe('styled text keeps its formats across edits', () => {
   const expectSaved = async (content: string, saved: string) => {
