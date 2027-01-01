@@ -141,6 +141,7 @@ export function BlockLibraryDrawer() {
 
   return (
     <Drawer
+      data-library-open={effectiveOpen || undefined}
       anchor="right"
       open={effectiveOpen}
       variant="persistent" // Stay open while user clicks elsewhere
