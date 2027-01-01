@@ -100,7 +100,7 @@ export function MonacoEditor({
         height: height === '100%' ? height : undefined,
         boxSizing: 'border-box',
         border: 1,
-        borderColor: error ? 'error.main' : 'divider',
+        borderColor: error ? 'warning.main' : 'divider',
         borderRadius: 1,
         overflow: 'hidden',
         ...(activity && {
@@ -114,7 +114,7 @@ export function MonacoEditor({
             },
         }),
         '&:focus-within': {
-          borderColor: error ? 'error.main' : 'primary.main',
+          borderColor: error ? 'warning.main' : 'primary.main',
           borderWidth: 2,
         },
       }}

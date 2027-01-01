@@ -54,7 +54,7 @@ export function FormControlMonacoField({
                   position: 'relative',
                   transform: 'none',
                   fontSize: '0.75rem',
-                  color: error ? 'error.main' : 'text.secondary',
+                  color: error ? 'warning.main' : 'text.secondary',
                   mb: 0.5,
                 }}
               >
