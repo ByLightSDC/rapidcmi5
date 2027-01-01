@@ -1,8 +1,8 @@
+import { useSectionAlignment } from '../shared/useSectionAlignment';
 import {
   DirectiveEditorProps,
   readOnly$,
   useCellValues,
-  useMdastNodeUpdater,
 } from '@mdxeditor/editor';
 import { blockLayout, columnCard } from '../../../../styles/theme/blocks';
 import { createPortal } from 'react-dom';
@@ -33,7 +33,7 @@ export const GridCellEditor: React.FC<
   const cards = grid?.cards;
   const [cellIndex, setCellIndex] = useState(-1);
   const { isFocused, ref: contentRef } = useFocusWithin<HTMLDivElement>();
-  const updateMdastNode = useMdastNodeUpdater();
+  const handleAlignmentChange = useSectionAlignment(mdastNode);
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
 
   const rawTextAlign = mdastNode.attributes?.textAlign;
@@ -59,16 +59,6 @@ export const GridCellEditor: React.FC<
       }
     });
   }, [lexicalNode, parentEditor]);
-
-  const handleAlignmentChange = (value: 'left' | 'center' | 'right') => {
-    updateMdastNode({
-      ...mdastNode,
-      attributes: {
-        ...mdastNode.attributes,
-        textAlign: value === 'left' ? undefined : value,
-      },
-    });
-  };
 
   return (
     <Box

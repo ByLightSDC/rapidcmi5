@@ -42,6 +42,7 @@ jest.mock('@mdxeditor/editor', () => ({
   realmPlugin: () => () => null,
   useCellValues: () => [true, true, []],
   useMdastNodeUpdater: () => jest.fn(),
+  useRealm: jest.fn(),
 }));
 jest.mock('../mdx/plugins/shared/RC5NestedLexicalEditor', () => ({
   RC5NestedLexicalEditor: ({

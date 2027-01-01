@@ -41,7 +41,9 @@ jest.mock('@mdxeditor/editor', () => ({
   MockBlock: jest.requireActual('react').createContext(undefined),
   $isDirectiveNode: (node: object) => 'getMdastNode' in node,
   useCellValues: () => [false, false, []],
+  Cell: jest.fn(),
   useMdastNodeUpdater: () => jest.fn(),
+  useRealm: jest.fn(),
 }));
 // The nested editor of a block shows an editor for each of its sections.
 jest.mock('./shared/RC5NestedLexicalEditor', () => {
