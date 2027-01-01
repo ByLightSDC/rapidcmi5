@@ -303,3 +303,33 @@ for (const language of ['text', 'py']) {
     },
   );
 }
+
+test('Find options fit a narrow window in code, diagrams and Markdown', async ({
+  page,
+}) => {
+  await openSlide(
+    page,
+    '```js\nfirst\n```\n\n```mermaid\ngraph TD\nA-->B\n```\n\nOutro',
+  );
+  await page.setViewportSize({ width: 390, height: 900 });
+  const checkFind = async () => {
+    await page.locator('.cm-content:visible').last().press('ControlOrMeta+f');
+    const bar = page.locator('.cm-search');
+    await expect(bar).toBeVisible();
+    for (const name of ['Regular expression', 'Whole words']) {
+      await expect(
+        bar.getByRole('checkbox', { name, exact: true }),
+      ).toBeVisible();
+      await expect(bar.getByText(name, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+    }
+    await page.keyboard.press('Escape');
+  };
+  await checkFind();
+  await button(page, 'Edit diagram').click();
+  await checkFind();
+  await button(page, 'Cancel').click();
+  await chooseMoreTool(page, 'Edit Markdown');
+  await checkFind();
+});

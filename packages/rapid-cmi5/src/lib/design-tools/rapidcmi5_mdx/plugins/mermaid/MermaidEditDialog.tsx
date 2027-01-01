@@ -1,4 +1,5 @@
 import {
+  codeSearchLabels,
   diagramPane,
   DiagramLoadNotice,
   EditorIcon,
@@ -251,6 +252,7 @@ function MermaidSourceEditor({
       state: EditorState.create({
         doc: initialCode,
         extensions: [
+          codeSearchLabels,
           basicSetup,
           mermaidLanguage(),
           themeCompartment.of(isDark ? githubDark : githubLight),
