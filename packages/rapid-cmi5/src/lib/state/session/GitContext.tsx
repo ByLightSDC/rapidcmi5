@@ -123,7 +123,7 @@ import {
 } from '../../services/course/authorError';
 import { FileRenameError } from '../../services/course/partialSaveError';
 import { useCourseOperations } from './useCourseOperations';
-import { usePublishActions } from './usePublishActions';
+import { type SavedCourse, usePublishActions } from './usePublishActions';
 import { IFlatMetadata } from 'react-accessible-treeview/dist/TreeView/utils';
 import { INode } from 'react-accessible-treeview';
 import {
@@ -261,7 +261,9 @@ interface IGitContext {
   clearExport: () => void;
   readSavedCourse: (
     reportMissingSlide?: (message: string) => void,
-  ) => Promise<CourseData | undefined>;
+  ) => Promise<SavedCourse | undefined>;
+  /** The bytes of the package, unless this host cannot tell before it is built. */
+  measurePackage: (course: SavedCourse) => Promise<number | undefined>;
   syncCurrentCourseWithGit: (
     courseData: CourseData,
     hasTypedText?: () => boolean,
@@ -444,6 +446,7 @@ const defaultGitContext: IGitContext = {
   handleDownloadCmi5Zip: async () => 'canceled',
   clearExport: () => undefined,
   readSavedCourse: async () => undefined,
+  measurePackage: async () => undefined,
   handleNavToDesigner: () => {},
   handleNavToGitView: async () => {},
   handleNavToFile: () => {},
@@ -631,12 +634,16 @@ export const GitContextProvider = (props: tProviderProps) => {
     return false;
   }, [fileSystemType, browserFileSystemLoaded, localFileSystemLoaded]);
 
-  const { handleDownloadCmi5Zip, readSavedCourse, clearExport } =
-    usePublishActions(
-      gitFs,
-      repoAccessObject,
-      rapidCmi5Opts.downloadCmi5Player,
-    );
+  const {
+    handleDownloadCmi5Zip,
+    readSavedCourse,
+    measurePackage,
+    clearExport,
+  } = usePublishActions(
+    gitFs,
+    repoAccessObject,
+    rapidCmi5Opts.downloadCmi5Player,
+  );
 
   const {
     modifiedFiles,
@@ -2153,6 +2160,7 @@ export const GitContextProvider = (props: tProviderProps) => {
         handleDownloadCmi5Zip,
         clearExport,
         readSavedCourse,
+        measurePackage,
         handleCommit: onOpenProject(handleCommit),
         handleResolveMerge: onOpenProject(handleResolveMerge),
         handleStageAll: onOpenProject(handleStageAll),

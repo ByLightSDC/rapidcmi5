@@ -86,6 +86,7 @@ import {
   importRefusedMessage,
 } from '../course/messages';
 import { createClashCheck, staysBelow } from './archivePaths';
+import { getPackageSize, requiredPlayerFiles } from './packageSize';
 import {
   isCaseRename,
   readTemporaryNames,
@@ -216,8 +217,6 @@ interface OpenFolderOptions {
   onCompatibilityWarning?: RepositoryCompatibilityWarning;
   onOpen?: OpenPickedProject;
 }
-
-const requiredPlayerFiles = ['index.html', 'cfg.json', 'favicon.ico'];
 
 function playerWriteFailed(error: unknown): never {
   if (error instanceof AuthorError) throw error;
@@ -819,6 +818,39 @@ export class GitFS {
       }
     }
   };
+
+  /**
+   * The bytes of the package that buildCmi5CourseBlob gives, without building
+   * it. The files of the course are only counted.
+   */
+  measurePackage = async (
+    r: RepoAccessObject,
+    coursePath: string,
+    downloadPlayer: () => Promise<Pick<Response, 'blob'>>,
+    content: { lessons: number; includeEditor: boolean },
+  ): Promise<number> => {
+    const courseBytes = await this.getFolderSize(
+      join(getRepoPath(r), coursePath),
+    );
+    const response = await downloadPlayer();
+    const player = await (await response.blob()).arrayBuffer();
+    return getPackageSize({ player, courseBytes, ...content });
+  };
+
+  /** The bytes of the files in a folder, as far as an export takes them. */
+  private async getFolderSize(dir: string): Promise<number> {
+    let bytes = 0;
+    const entries = await this.readEntries(dir, {
+      mustBeComplete: true,
+      isArchive: true,
+    });
+    for (const { path: itemPath, stat } of entries)
+      bytes += stat.isDirectory()
+        ? await this.getFolderSize(itemPath)
+        : Number(stat.size);
+    return bytes;
+  }
+
   /**
    * Downloads the cmi5-player zip file and extracts it into a build folder.
    *
