@@ -337,3 +337,52 @@ test('Preview switches a large table without a layout per cell', async ({
   );
   expect((await layouts()) - before).toBeLessThan(await cells.count());
 });
+
+test('quiz tags remain readable and a literal answer is graded unchanged', async ({
+  page,
+}) => {
+  const question =
+    'Which **tag** is <title> inside of? <b> or `<code>` [Help](https://example.com) <unknown>';
+  const quiz = block('quiz', {
+    cmi5QuizId: 'tags',
+    title: 'Tags',
+    passingScore: 80,
+    completionRequired: 'passed',
+    moveOnCriteria: 'passed',
+    rc5id: 'tags',
+    questions: [
+      {
+        question,
+        type: 'multipleChoice',
+        typeAttributes: {
+          options: [
+            { text: '<head>', correct: true },
+            { text: '`<body>`', correct: false },
+          ],
+        },
+        cmi5QuestionId: 'tags_one',
+      },
+    ],
+  });
+  await openBlock(page, quiz);
+  const before = await slideText(page);
+  await preview(page);
+  const activity = page.getByTestId('activity-quiz');
+  await expect(activity).toContainText(
+    'Which tag is <title> inside of? <b> or <code>',
+  );
+  await expect(activity.locator('strong')).toContainText('tag');
+  await expect(activity.getByRole('link', { name: 'Help' })).toBeVisible();
+  await expect(activity).toContainText('<unknown>');
+  await activity.getByText('<head>', { exact: true }).click();
+  await activity.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(activity).toContainText('100%');
+  await button(page, 'Keep reviewing').click();
+  await button(page, 'Review Answers').click();
+  await expect(
+    activity.getByRole('button', { name: /View question 1/ }),
+  ).toContainText('<title> inside of?');
+  await expect(activity).toContainText('<title> inside of?');
+  await back(page);
+  expect(await slideText(page)).toBe(before);
+});
