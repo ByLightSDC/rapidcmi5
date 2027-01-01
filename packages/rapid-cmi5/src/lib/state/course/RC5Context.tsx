@@ -158,6 +158,8 @@ interface IRC5Context {
   deleteSlide: (lessonIndex: number, slideIndex: number) => void;
   /** Closes a course that cannot be shown only if the author agreed to that. */
   discardLessonChanges: (canClose?: boolean) => Promise<void>;
+  courseStart?: CourseStart;
+  setCourseStart?: (start?: CourseStart) => void;
   pendingLesson?: string;
   setPendingLesson?: (name?: string) => void;
   saveCourseFile: () => Promise<string[]>;
@@ -296,6 +298,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     handleRenameCourse,
     storageEnd,
   } = useContext(GitContext);
+  const [courseStart, setCourseStart] = useState<CourseStart>();
   const [pendingLesson, setPendingLesson] = useState<string>();
   useAskBeforeUnload(useSelector(isDisplayDirty) || !!pendingLesson);
   const currentSlideIndex = useSelector(currentSlideNum);
@@ -935,6 +938,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
             name: null,
             meta: {
               title: 'Create Course',
+              courseRequest: message.meta?.courseRequest,
               leftFields: message.meta?.leftFields,
             },
           }),
@@ -995,6 +999,8 @@ export const RC5ContextProvider = (props: tProviderProps) => {
         deleteSlide: onDeleteSlide,
         discardLessonChanges: onDiscardLessonChanges,
         removeEditor: onRemoveEditor,
+        courseStart,
+        setCourseStart,
         pendingLesson,
         setPendingLesson,
         saveCourseFile: onSaveCourseFile,
@@ -1018,3 +1024,9 @@ export const RC5ContextProvider = (props: tProviderProps) => {
     </RC5Context.Provider>
   );
 };
+
+export interface CourseStart {
+  id: string;
+  lesson: string;
+  request: string;
+}

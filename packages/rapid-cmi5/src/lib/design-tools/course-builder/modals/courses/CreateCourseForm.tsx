@@ -49,7 +49,7 @@ export function CreateCourseForm({
   ) => void;
 }) {
   const { handleCreateCourse } = useContext(GitContext);
-  const { canLeaveFields } = useContext(RC5Context);
+  const { canLeaveFields, setCourseStart } = useContext(RC5Context);
 
   const [advanced, setAdvanced] = useState(false);
   const [initial] = useState(() => ({
@@ -58,9 +58,17 @@ export function CreateCourseForm({
   }));
   const createCourseWithUUID = async (req: CreateCourseType) => {
     req.courseId = withUuid(req.courseId.trim());
-    await handleCreateCourse(req, () =>
-      canLeaveFields(modalObj.meta?.leftFields),
-    );
+    const request = modalObj.meta?.courseRequest;
+    if (typeof request === 'string' && !req.zipFile)
+      setCourseStart?.({ id: req.courseId, lesson: req.firstAuName, request });
+    try {
+      await handleCreateCourse(req, () =>
+        canLeaveFields(modalObj.meta?.leftFields),
+      );
+    } catch (error) {
+      setCourseStart?.(undefined);
+      throw error;
+    }
   };
 
   const validationSchema = useMemo(() => {

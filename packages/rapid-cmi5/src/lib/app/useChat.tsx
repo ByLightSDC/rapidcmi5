@@ -13,7 +13,8 @@ import {
   LessonPage,
   SuggestedLessons,
 } from '../features/assistant/LessonReview';
-import { useLesson } from '../features/assistant/useLesson';
+import { useRC5Prompts } from '../state/dialogs/useRC5Prompts';
+import { useConversationKey, useLesson } from '../features/assistant/useLesson';
 import { AssistantChat } from '../features/assistant/AssistantChat';
 import { SuggestedSlide } from '../features/assistant/SuggestedSlide';
 import { RC5Context } from '../state/course/RC5Context';
@@ -22,6 +23,7 @@ import {
   currentAu,
   currentBlock,
   currentSlideNum,
+  isCourseLoading,
   navigateSlide,
   openSlide,
   openSlideMark,
@@ -62,7 +64,9 @@ export function useChat({
   const dispatch = useDispatch();
   const store = useStore<RootState>();
   const notify = useToaster();
-  const { saveSlide, setPendingLesson } = useContext(RC5Context);
+  const { promptCreateCourse } = useRC5Prompts();
+  const { saveSlide, setPendingLesson, courseStart, setCourseStart } =
+    useContext(RC5Context);
   const { changeLesson } = useCourseData();
   const block = useSelector(currentBlock);
   const lesson = useSelector(currentAu);
@@ -73,14 +77,21 @@ export function useChat({
     (state: RootState) => state.courseBuilder.courseSource,
   );
 
-  const courseKey = JSON.stringify([source?.repoPath, source?.basePath]);
+  const courseId = useSelector(
+    (state: RootState) => state.courseBuilder.courseData.courseId,
+  );
+  const courseKey = useConversationKey(source);
   const earlierCourse = useRef(courseKey);
-  const pending =
-    writing.plan?.title.trim() || (writing.plan ? 'New lesson' : undefined);
+  const pending = writing.course.pending
+    ? 'suggested lessons for “' + (course || 'New course') + '”'
+    : writing.plan
+      ? 'suggested lesson “' + (writing.plan.title.trim() || 'New lesson') + '”'
+      : undefined;
   useLayoutEffect(() => {
     if (earlierCourse.current !== courseKey) {
       writing.close();
-      writing.setApplied(undefined);
+      writing.course.close();
+      writing.clearApplied();
       earlierCourse.current = courseKey;
     }
   }, [courseKey, writing]);
@@ -100,6 +111,46 @@ export function useChat({
   }, [assistant, pending, setPendingLesson, notify]);
 
   const [isOpen, setIsOpen] = useState(false);
+  const transfer = useRef<typeof writing.course.items>();
+  const [start, setStart] = useState<{
+    items?: typeof writing.course.items;
+    key: number;
+    request: string;
+    starter: import('@rapid-cmi5/cmi5-build-common').CourseAU;
+  }>();
+  const loading = useSelector(isCourseLoading);
+  useLayoutEffect(() => {
+    if (start && start.key !== courseKey) setStart(undefined);
+    if (
+      loading ||
+      !assistant ||
+      !source ||
+      !courseStart ||
+      courseId !== courseStart.id
+    )
+      return;
+    const first = store.getState().courseBuilder.courseData.blocks[0]?.aus[0];
+    if (!first || first.auName !== courseStart.lesson) return;
+    setStart({
+      key: courseKey,
+      request: courseStart.request,
+      starter: first,
+      items: courseStart.request ? transfer.current : undefined,
+    });
+    transfer.current = undefined;
+    setIsOpen(true);
+    setCourseStart?.(undefined);
+  }, [
+    assistant,
+    courseId,
+    courseKey,
+    courseStart,
+    loading,
+    setCourseStart,
+    source,
+    start,
+    store,
+  ]);
   const [isWorking, setIsWorking] = useState(false);
   // AI Tools stands at the same place.
   if (isOpen && ai.open) setIsOpen(false);
@@ -161,17 +212,40 @@ export function useChat({
     );
   };
 
-  const reviewing = writing.selected !== undefined && isSlideShown && !ai.open;
+  const run = writing.course;
+  const review = run.selected ? run.view(run.selected.lesson) : writing;
+  const reviewing = review.selected !== undefined && isSlideShown && !ai.open;
   const { show } = writing;
-  useLayoutEffect(() => show(undefined), [mark, show, isSlideShown]);
+  const select = run.select;
+  useLayoutEffect(() => {
+    show(undefined);
+    select(undefined);
+  }, [mark, show, select, isSlideShown]);
+  const suggestions = run.items.flatMap((item, index) =>
+    item.draft &&
+    !item.applied &&
+    !item.declined &&
+    run.view(index).finished.length
+      ? [index]
+      : [],
+  );
   const suggestedLessons = assistant && {
     reviewing,
     appliedPath: writing.applied?.dirPath,
-    rows: <SuggestedLessons lesson={writing} />,
-    onOpenSlide: () => show(undefined),
+    rows: run.stage ? (
+      suggestions.map((i, k) => (
+        <SuggestedLessons key={i} lesson={run.view(i)} heading={k === 0} />
+      ))
+    ) : (
+      <SuggestedLessons lesson={writing} />
+    ),
+    onOpenSlide: () => {
+      show(undefined);
+      select(undefined);
+    },
   };
   const suggestedSlide = reviewing ? (
-    <LessonPage lesson={writing} />
+    <LessonPage lesson={review} />
   ) : (
     edit &&
     waitingId !== undefined && (
@@ -188,8 +262,12 @@ export function useChat({
   const frame: Pick<WorkspaceFrameProps, 'chat' | 'suggestionBar'> = {
     suggestionBar: reviewing ? (
       <LessonBar
-        lesson={writing}
+        lesson={review}
+        course={!!run.stage}
         working={isWorking}
+        canApplyWhileWriting={
+          run.selected !== undefined && run.selected.lesson !== run.turn?.index
+        }
         onChange={() => setIsOpen(true)}
       />
     ) : (
@@ -215,7 +293,18 @@ export function useChat({
           key={courseKey}
           api={assistant}
           lesson={writing}
-          onShowLesson={(index = writing.finished[0]) => {
+          courseStart={start?.key === courseKey ? start : undefined}
+          onNewCourse={(text) => {
+            if (saveSlide(true)) {
+              transfer.current = run.items;
+              promptCreateCourse(text);
+            }
+          }}
+          onShowLesson={(index = writing.finished[0], lessonIndex) => {
+            const show = (slide: number) =>
+              lessonIndex === undefined
+                ? writing.show(slide)
+                : select({ lesson: lessonIndex, slide });
             if (covers) setIsOpen(false);
             if (isSlideShown) show(index);
             else

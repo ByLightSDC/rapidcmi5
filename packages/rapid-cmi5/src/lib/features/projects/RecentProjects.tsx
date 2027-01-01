@@ -135,6 +135,7 @@ export interface RecentProjectsProps {
   host: ProjectHost;
   environment: ProjectsEnvironment;
   onNewProject: () => void;
+  onBuildCourse?: () => void;
   onClone: () => void;
   /** Without it the screen has no Open backup button. */
   onOpenBackup?: () => void;
@@ -199,6 +200,7 @@ function ProjectActions({
   newProjectRef,
   pickButtonRef,
   onNewProject,
+  onBuildCourse,
   onPickFolder,
   onClone,
   onOpenBackup,
@@ -217,6 +219,7 @@ function ProjectActions({
   newProjectRef: RefObject<HTMLButtonElement>;
   pickButtonRef: RefObject<HTMLButtonElement>;
   onNewProject: () => void;
+  onBuildCourse?: () => void;
   onPickFolder: () => void;
   onClone: () => void;
   onOpenBackup?: () => void;
@@ -242,6 +245,15 @@ function ProjectActions({
       >
         New project
       </Button>
+      {onBuildCourse && (
+        <Button
+          variant="text"
+          disabled={isOff || !canStart}
+          onClick={onBuildCourse}
+        >
+          Build a course with AI
+        </Button>
+      )}
       <Box>
         <Box sx={{ display: 'flex' }}>
           <Button
@@ -350,6 +362,7 @@ function RecentProjectsScreen({
   host,
   environment,
   onNewProject,
+  onBuildCourse,
   onClone,
   onOpenBackup,
   onDownloadBackup,
@@ -686,6 +699,7 @@ function RecentProjectsScreen({
             newProjectRef={newProject}
             pickButtonRef={pickButton}
             onNewProject={instead(onNewProject)}
+            onBuildCourse={onBuildCourse && instead(onBuildCourse)}
             onPickFolder={projects.pickFolder}
             onClone={instead(onClone)}
             onOpenBackup={onOpenBackup && instead(onOpenBackup)}

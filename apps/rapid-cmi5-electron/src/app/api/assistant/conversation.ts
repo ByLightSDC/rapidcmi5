@@ -193,7 +193,11 @@ export class Conversation {
     const answer = this.current();
     if (!answer) return { isError: true, text: STOPPED };
     const label = labelOf(
-      payload.outline ? 'rc5_propose_outline' : 'rc5_write_slide',
+      payload.words !== undefined
+        ? 'rc5_find_lab'
+        : payload.outline
+          ? 'rc5_propose_outline'
+          : 'rc5_write_slide',
     );
     if (label) this.tell({ type: 'tool', answer: answer.id, label });
     const reply = await askEditor(this.parts.tools, 'lesson:draft', {
@@ -211,6 +215,8 @@ export class Conversation {
     tools: chatTools,
     lesson: {
       propose: (outline) => this.draft({ outline }),
+      course: (outline) => this.draft({ outline, course: true }),
+      findLabs: (words) => this.draft({ words }),
       write: (number, markdown, verify, about) =>
         this.draft({ number, markdown, verify, about }),
     },

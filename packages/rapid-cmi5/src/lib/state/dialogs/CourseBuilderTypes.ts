@@ -47,6 +47,7 @@ export type Message = {
   type: string;
   meta?: {
     coursePath?: string;
+    courseRequest?: string;
     /** The slide to show once the course is open. */
     slide?: SlidePlace;
     /** Names the fields of which the author agreed to lose the text. */

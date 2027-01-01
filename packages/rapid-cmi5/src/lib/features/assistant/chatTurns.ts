@@ -27,6 +27,8 @@ export interface ChatSuggestion {
 export interface ChatTurn {
   id: string;
   message: AssistantMessage;
+  prompt?: string;
+  local?: boolean;
   /** The ID of the answer, once the assistant has taken the message. */
   answer?: string;
   state: 'working' | 'finished' | 'stopped' | 'failed';
@@ -49,7 +51,13 @@ export interface ChatState {
 }
 
 export type ChatAction =
-  | { type: 'ask'; id: string; message: AssistantMessage; at: number }
+  | {
+      type: 'ask';
+      id: string;
+      message: AssistantMessage;
+      at: number;
+      prompt?: string;
+    }
   | { type: 'taken'; id: string; answer: string }
   | { type: 'heard'; event: AssistantEvent; at: number }
   | { type: 'question'; id: string; request: string; text: string }
@@ -150,6 +158,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
           {
             ...turn,
             state: 'finished',
+            local: true,
             activity: undefined,
             text: action.text,
           },
@@ -159,7 +168,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case 'ask': {
       const { id, message, at } = action;
       const earlier = turns.filter((turn) => turn.id !== id);
-      return { ...state, turns: [...earlier, newTurn(id, message, at)] };
+      return {
+        ...state,
+        turns: [
+          ...earlier,
+          { ...newTurn(id, message, at), prompt: action.prompt },
+        ],
+      };
     }
     case 'taken':
       return change(action.id, (turn) => ({ ...turn, answer: action.answer }));

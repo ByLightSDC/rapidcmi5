@@ -82,7 +82,7 @@ export function CourseSave() {
   const dismissNotice = useRef<() => void>();
   const notify = useToaster(dismissNotice);
   const {
-    pendingLesson,
+    pendingLesson: suggestion,
     saveSlide,
     saveCourseFile,
     getUnsavedFieldMessage,
@@ -99,6 +99,7 @@ export function CourseSave() {
     pullReview,
     storageEnd,
   } = useContext(GitContext);
+  const pendingLesson = meta?.courseRequest ? undefined : suggestion;
   const saving = useSelector(isSavingCourse);
   const blocked = useSelector(hasUnfinishedSave);
   const failed = useSelector(hasRefusedSave);
@@ -400,8 +401,8 @@ export function CourseSave() {
       <Stack spacing={1}>
         {leaving && pendingLesson && (
           <Alert severity="warning">
-            Leaving will lose the suggested lesson “{pendingLesson}”. Save keeps
-            only changes already in the course.
+            Leaving will lose the {pendingLesson}. Save keeps only changes
+            already in the course.
           </Alert>
         )}
         {leaving &&

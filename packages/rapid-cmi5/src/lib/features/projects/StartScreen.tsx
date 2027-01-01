@@ -6,6 +6,7 @@ import { errorMessage } from '../../services/git/gitErrors';
 import { accountsForRemotes } from '../../services/git/savedAccounts';
 import { StorageHeldError } from '../../services/storage/writerLock';
 import { newCourseId } from '../../shared/courseId';
+import { RC5Context } from '../../state/course/RC5Context';
 import { GitContext } from '../../state/session/GitContext';
 import { useRapidCmi5Opts } from '../../state/session/RapidCmi5OptsContext';
 import { useKeepText } from '../../state/session/useKeepText';
@@ -54,6 +55,7 @@ function targetOf(opening: Opening): RecentTarget {
  */
 export function StartScreen() {
   const git = useContext(GitContext);
+  const { setCourseStart } = useContext(RC5Context);
   const {
     isElectron,
     heldStore,
@@ -72,7 +74,10 @@ export function StartScreen() {
   const hasUnsavedCourse = useSelector(isDisplayDirty);
   const [isAsking, setIsAsking] = useState(false);
   // Every opening of the dialog suggests another course ID.
-  const [newProject, setNewProject] = useState<{ courseId: string }>();
+  const [newProject, setNewProject] = useState<{
+    courseId: string;
+    build?: boolean;
+  }>();
   const [isCloning, setIsCloning] = useState(false);
   const [heldProblem, setHeldProblem] = useState<string>();
   // What another tab kept this one from opening.
@@ -256,6 +261,13 @@ export function StartScreen() {
           onNewProject={handleFormPrompt(() =>
             setNewProject({ courseId: newCourseId() }),
           )}
+          onBuildCourse={
+            isElectron
+              ? handleFormPrompt(() =>
+                  setNewProject({ courseId: newCourseId(), build: true }),
+                )
+              : undefined
+          }
           onClone={handleFormPrompt(() => setIsCloning(true))}
           // The project shows by itself, because opening it changes the view.
           onOpened={() => undefined}
@@ -279,7 +291,18 @@ export function StartScreen() {
             name: userAuth?.userName ?? '',
             email: userAuth?.userEmail?.toLowerCase() ?? '',
           }}
-          onCreate={createProject}
+          onCreate={async (request, onStep) => {
+            if (newProject.build && request.start.kind === 'blank') {
+              setCourseStart?.({
+                id: request.start.courseId,
+                lesson: request.start.lessonName,
+                request: '',
+              });
+            }
+            const result = await createProject(request, onStep);
+            if (result.kind !== 'done') setCourseStart?.(undefined);
+            return result;
+          }}
           requireCommitAuthor
           onClose={() => setNewProject(undefined)}
         />

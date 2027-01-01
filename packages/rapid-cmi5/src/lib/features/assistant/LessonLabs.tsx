@@ -4,6 +4,7 @@ import { chatLayout, useRangeApi, useRangeClient } from '@rapid-cmi5/ui';
 import type { Lab } from '@rapid-cmi5/cmi5-build-common';
 
 interface Props {
+  quiet?: boolean;
   words: string;
   onChoose: (name: string, lab?: Lab) => void;
   onSettings: () => void;
@@ -66,7 +67,10 @@ function Search({ words, onResults, ...props }: Props) {
           name?.trim() && uuid ? [{ name, uuid }] : [],
         )
       : undefined;
-  useEffect(() => onResults(names ?? []), [names, onResults]);
+  useEffect(() => {
+    if (!isPending && !isPlaceholderData) onResults(names ?? []);
+  }, [names, onResults, isPending, isPlaceholderData]);
+  if (props.quiet) return null;
   if (isPending || isPlaceholderData)
     return <Box sx={chatLayout.activity}>Looking for labs</Box>;
   return <Choices {...props} items={names} />;
@@ -74,5 +78,10 @@ function Search({ words, onResults, ...props }: Props) {
 
 export function LessonLabs(props: Props) {
   const { enabled, session } = useRangeClient();
+  const { quiet, onResults } = props;
+  useEffect(() => {
+    if (!enabled && quiet) onResults([]);
+  }, [enabled, quiet, onResults]);
+  if (!enabled && quiet) return null;
   return enabled ? <Search key={session} {...props} /> : <Choices {...props} />;
 }

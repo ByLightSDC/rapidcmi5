@@ -194,7 +194,7 @@ export function ChatTurn({
   );
   return (
     <Box sx={chatLayout.turn}>
-      <Box sx={chatLayout.message}>{message.text}</Box>
+      {message.text && <Box sx={chatLayout.message}>{message.text}</Box>}
       {worked !== undefined && (
         <ChatDetails
           text={`Worked for ${timeText(worked)}`}

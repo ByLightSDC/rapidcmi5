@@ -79,7 +79,7 @@ export const useRC5Prompts = () => {
         meta?.meta?.destination === ViewModeEnum.RepoSelector);
     if (
       (canSave &&
-        ((pendingLesson && leavesLesson) ||
+        ((pendingLesson && leavesLesson && !meta?.courseRequest) ||
           isDisplayDirty(state) ||
           hasPendingStage(state) ||
           getUnsavedPartMessage())) ||
@@ -146,7 +146,11 @@ export const useRC5Prompts = () => {
     );
   };
 
-  const promptCreateCourse = () => before(MessageType.createCourse);
+  const promptCreateCourse = (courseRequest?: string) =>
+    before(
+      MessageType.createCourse,
+      courseRequest ? { courseRequest } : undefined,
+    );
 
   const promptCreateLesson = (
     courseTitle: string,

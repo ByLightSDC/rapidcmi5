@@ -16,6 +16,7 @@ const resultOf = ({ text, isError }: DraftAnswer): CallToolResult => ({
 export function registerLessonTools(
   server: McpServer,
   draft: {
+    course?: (outline: LessonOutline) => Promise<DraftAnswer>;
     propose: (outline: LessonOutline) => DraftAnswer | Promise<DraftAnswer>;
     write: (
       number: number,
@@ -33,12 +34,29 @@ export function registerLessonTools(
       title: 'Propose the outline of a lesson',
       description:
         'Show the author the outline of a new lesson, before any slide is written. Count two minutes for a slide and one for a question, and give about half of the time to practice. If that is too long, leave out special cases and second methods. Use it again when the author wants another outline. The answer says how slides are written.',
-      inputSchema: findLabs
-        ? LessonOutlineSchema.shape
-        : LessonOutlineSchema.omit({ lab: true }).shape,
+      inputSchema: draft.course
+        ? {
+            ...LessonOutlineSchema.omit({ lab: true }).shape,
+            course: z
+              .boolean()
+              .optional()
+              .describe(
+                'For a whole course set true and call this once per lesson in order. End the answer after the last lesson.',
+              ),
+          }
+        : findLabs
+          ? LessonOutlineSchema.shape
+          : LessonOutlineSchema.omit({ lab: true }).shape,
       annotations: { destructiveHint: false },
     },
-    async (outline) => resultOf(await draft.propose(outline)),
+    async (outline: LessonOutline & { course?: boolean }) => {
+      const plan = LessonOutlineSchema.parse(outline);
+      return resultOf(
+        await (draft.course && 'course' in outline && outline.course
+          ? draft.course(plan)
+          : draft.propose(plan)),
+      );
+    },
   );
   server.registerTool(
     'rc5_write_slide',
@@ -78,8 +96,9 @@ export function registerLessonTools(
     'rc5_find_lab',
     {
       title: 'Find a lab',
-      description:
-        'Search the labs that the author can use by words of their name. Gives ID, name and description. Use it only when the author wants a lab and has not picked one.',
+      description: draft.course
+        ? 'Search by lab name. Gives names only. The author picks a lab in the editor. Never invent what learners do.'
+        : 'Search the labs that the author can use by words of their name. Gives ID, name and description. Use it only when the author wants a lab and has not picked one.',
       inputSchema: { words: z.string() },
       annotations: { readOnlyHint: true },
     },

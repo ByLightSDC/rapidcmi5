@@ -101,10 +101,13 @@ export function useAssistantChat(api: AssistantApi, edit: ChatEdit | null) {
     prompt?: string,
   ) => {
     const now = talk.current;
-    dispatch({ type: 'ask', id, message, at: Date.now() });
-    deliver(now, assistant, prompt ? { text: prompt } : message, id).catch(
-      (error) => giveUp(now, notSent, error),
-    );
+    dispatch({ type: 'ask', id, message, prompt, at: Date.now() });
+    deliver(
+      now,
+      assistant,
+      prompt ? { ...message, text: prompt } : message,
+      id,
+    ).catch((error) => giveUp(now, notSent, error));
   };
 
   const stop = () => {
@@ -122,5 +125,5 @@ export function useAssistantChat(api: AssistantApi, edit: ChatEdit | null) {
 
   const question = (request: string, text: string) =>
     dispatch({ type: 'question', id: crypto.randomUUID(), request, text });
-  return { turns, ask, stop, clear, question };
+  return { turns, ask, stop, clear, question, leave };
 }

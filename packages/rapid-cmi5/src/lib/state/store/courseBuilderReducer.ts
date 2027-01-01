@@ -44,6 +44,7 @@ export type CourseSandbox = {
 
 /** The folder of the project and of the course that the editor holds. */
 export type CourseSource = {
+  renamedFrom?: string;
   repoPath: string;
   basePath: string;
 };
@@ -451,24 +452,55 @@ export const courseBuilderSlice = createSlice({
     endFileChange: (state, action: PayloadAction<string[]>) => {
       state.endedFileChanges.push(...action.payload);
     },
-    appendLesson: (
+    changeSuggestedLessons: (
       state,
-      { payload }: PayloadAction<{ blockIndex: number; lesson: CourseAU }>,
+      {
+        payload,
+      }: PayloadAction<{
+        blockIndex: number;
+        add: CourseAU[];
+        remove: CourseAU[];
+        at: number[];
+        returnTo?: string;
+      }>,
     ) => {
-      const { blockIndex, lesson } = payload;
-      const aus = state.courseData.blocks[blockIndex].aus;
-      aus.push(lesson);
+      const { blockIndex, add, remove, at, returnTo } = payload;
+      const block = state.courseData.blocks[blockIndex];
+      const removed = new Set(remove.map((au) => au.dirPath));
+      for (const au of remove) {
+        dropFolderOperations(state, au.dirPath);
+        if (!state.newLessons?.includes(au.dirPath))
+          for (const slide of au.slides)
+            deleteSlideOperation(slide.filepath, state);
+      }
+      block.aus = block.aus.filter((au) => !removed.has(au.dirPath));
+      add.forEach((lesson, index) =>
+        block.aus.splice(at[index] + index, 0, lesson),
+      );
+      const fresh = (state.newLessons ?? []).filter((dir) => !removed.has(dir));
+      for (const au of add) {
+        for (const slide of au.slides) addSlideOperation(slide.filepath, state);
+        fresh.push(au.dirPath);
+      }
+      state.newLessons = fresh;
+      const target = returnTo ?? add[0]?.slides[0]?.filepath;
+      const found = block.aus.findIndex((au) =>
+        au.slides.some((slide) => slide.filepath === target),
+      );
+      const selected =
+        found < 0 ? Math.min(at[0] ?? 0, block.aus.length - 1) : found;
+      const au = block.aus[selected];
       state.currentBlockIndex = blockIndex;
-      state.currentAuIndex = aus.length - 1;
-      state.currentSlideIndex = 0;
-      state.currentAuPath = lesson.dirPath;
+      state.currentAuIndex = selected;
+      state.currentSlideIndex = Math.max(
+        0,
+        au.slides.findIndex((slide) => slide.filepath === target),
+      );
+      state.currentAuPath = au.dirPath;
       state.isLessonMounted = false;
       updateLastSlideAndAuPath(state);
-      for (const slide of lesson.slides)
-        addSlideOperation(slide.filepath, state);
-      state.newLessons = [...(state.newLessons ?? []), lesson.dirPath];
       state.lessonOrderMark = (state.lessonOrderMark ?? 0) + 1;
-      state.dirtyReason = 'created lesson';
+      state.dirtyReason = returnTo ? 'undid lesson' : 'created lesson';
       state.dirtyDisplay += 1;
     },
     addNewLesson: (state, action: PayloadAction<string>) => {
@@ -789,8 +821,6 @@ export const courseBuilderSlice = createSlice({
     removeCourseAu: (
       state,
       action: PayloadAction<{
-        undoAddition?: boolean;
-        returnTo?: string;
         blockIndex: number;
         lessonIndex: number;
       }>,
@@ -802,12 +832,6 @@ export const courseBuilderSlice = createSlice({
         1,
       );
       if (!removedAu) return;
-      if (action.payload.undoAddition) {
-        if (!state.newLessons?.includes(removedAu.dirPath))
-          state.courseOperations[removedAu.dirPath] = Operation.Delete;
-        state.dirtyDisplay += 1;
-        state.dirtyReason = 'undid lesson';
-      }
       state.lessonOrderMark = (state.lessonOrderMark ?? 0) + 1;
       dropFolderOperations(state, removedAu.dirPath);
       // A save can move another lesson into this folder.
@@ -815,23 +839,6 @@ export const courseBuilderSlice = createSlice({
         (folder) => folder !== removedAu.dirPath,
       );
 
-      if (action.payload.returnTo) {
-        for (const [index, au] of state.courseData.blocks[
-          blockIndex
-        ].aus.entries()) {
-          const slide = au.slides.findIndex(
-            (item) => item.filepath === action.payload.returnTo,
-          );
-          if (slide < 0) continue;
-          state.currentBlockIndex = blockIndex;
-          state.currentAuIndex = index;
-          state.currentSlideIndex = slide;
-          state.currentAuPath = au.dirPath;
-          state.isLessonMounted = false;
-          updateLastSlideAndAuPath(state);
-          return;
-        }
-      }
       if (blockIndex !== state.currentBlockIndex) return;
       if (lessonIndex < state.currentAuIndex) state.currentAuIndex -= 1;
       else if (lessonIndex === state.currentAuIndex) {
@@ -1188,7 +1195,7 @@ export function getReindexedPosition(
 // Export actions to dispatch from components
 export const {
   openCourse,
-  appendLesson,
+  changeSuggestedLessons,
   addNewLesson,
   clearNewLessons,
   closeCourse,
