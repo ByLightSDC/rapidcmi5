@@ -17,7 +17,12 @@ export function registerLessonTools(
   server: McpServer,
   draft: {
     propose: (outline: LessonOutline) => DraftAnswer | Promise<DraftAnswer>;
-    write: (number: number, text: string) => Promise<DraftAnswer>;
+    write: (
+      number: number,
+      text: string,
+      verify?: string,
+      about?: number[],
+    ) => Promise<DraftAnswer>;
     findLabs?: (words: string) => Promise<DraftAnswer>;
   },
 ): void {
@@ -44,6 +49,17 @@ export function registerLessonTools(
       // The text stands alone here. In a list of slides, assistants sometimes
       // forget to escape it, and the whole lesson is lost.
       inputSchema: {
+        verify: z
+          .string()
+          .max(400)
+          .optional()
+          .describe('Exact sentence that needs confirmation by the author.'),
+        about: z
+          .array(z.number().int().positive())
+          .optional()
+          .describe(
+            'For each quiz question, the number of the slide it asks about.',
+          ),
         number: z.number().int().describe('Its number in the outline.'),
         markdown: z
           .string()
@@ -53,8 +69,8 @@ export function registerLessonTools(
       },
       annotations: { destructiveHint: false },
     },
-    async ({ number, markdown }) =>
-      resultOf(await draft.write(number, markdown)),
+    async ({ number, markdown, verify, about }) =>
+      resultOf(await draft.write(number, markdown, verify, about)),
   );
   if (!findLabs) return;
   server.registerTool(

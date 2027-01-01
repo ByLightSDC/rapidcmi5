@@ -150,7 +150,11 @@ export function useChat({
   );
   const frame: Pick<WorkspaceFrameProps, 'chat' | 'suggestionBar'> = {
     suggestionBar: reviewing ? (
-      <LessonBar lesson={writing} working={isWorking} />
+      <LessonBar
+        lesson={writing}
+        working={isWorking}
+        onChange={() => setIsOpen(true)}
+      />
     ) : (
       isSlideShown &&
       !ai.open && (
@@ -173,13 +177,13 @@ export function useChat({
         <AssistantChat
           api={assistant}
           lesson={writing}
-          onShowLesson={() => {
+          onShowLesson={(index = writing.finished[0]) => {
             if (covers) setIsOpen(false);
-            if (isSlideShown) show(writing.finished[0]);
+            if (isSlideShown) show(index);
             else
               showSlides()
                 .then((result) => {
-                  if (result === 'moved') show(writing.finished[0]);
+                  if (result === 'moved') show(index);
                 })
                 .catch(() =>
                   notify({

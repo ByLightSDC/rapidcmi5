@@ -12,7 +12,8 @@ import type {
 } from '@rapid-cmi5/cmi5-build-common';
 import { chatLayout, ToolButton } from '@rapid-cmi5/ui';
 import { Plus, X } from 'lucide-react';
-import { ChatTurn, problemText } from './ChatTurn';
+import { blockGuide } from '@rapid-cmi5/cmi5-build-common';
+import { ChatDetails, ChatTurn, problemText } from './ChatTurn';
 import type { ChatEdit, ChatTurn as Turn } from './chatTurns';
 import { LessonPlan } from './LessonPlan';
 import { useLessonRequests, type Lesson } from './useLesson';
@@ -96,7 +97,7 @@ function NothingInstalled({ onLook }: { onLook: () => void }) {
 export interface AssistantChatProps {
   api: AssistantApi;
   lesson?: Lesson;
-  onShowLesson?: () => void;
+  onShowLesson?: (index?: number) => void;
   course?: string;
   /** A hidden chat keeps its conversation. */
   isOpen: boolean;
@@ -150,17 +151,21 @@ export function AssistantChat({
   const count = lesson?.finished.length ?? 0;
   const next =
     lesson?.draft?.slides.findIndex((slide) => !slide.markdown) ?? -1;
+  const changing = lesson?.changing;
+  const target = lesson?.target;
   const activity =
     plan && lesson?.draft && isWorking
-      ? next < 0
-        ? 'Checking the lesson'
-        : 'Writing slide ' + (next + 1) + ', ' + plan.slides[next].title
+      ? target !== undefined
+        ? 'Changing slide ' + (target + 1)
+        : next < 0
+          ? 'Checking the lesson'
+          : 'Writing slide ' + (next + 1) + ', ' + plan.slides[next].title
       : undefined;
   const isMissing = installed?.length === 0 && !last;
 
   useEffect(() => {
     if (isOpen) box.current?.focus();
-  }, [isOpen, isMissing]);
+  }, [isOpen, isMissing, changing]);
   useEffect(() => onWorkingChange?.(isWorking), [isWorking, onWorkingChange]);
 
   // The conversation follows its end, unless the author reads further up.
@@ -195,7 +200,8 @@ export function AssistantChat({
   const isLost =
     last?.isOver &&
     (turns.length > 1 || last.problem?.kind === 'connectionLost');
-  const canAsk = assistant && !isWorking && !isLost;
+  const canAsk =
+    assistant && !isWorking && !lesson?.busy && (!isLost || !!plan);
   // Only these failures are about the account, so the other assistant can still answer.
   const isRefused =
     last?.state === 'failed' &&
@@ -208,6 +214,26 @@ export function AssistantChat({
   const start = (text: string, prompt?: string) => {
     if (!text.trim() || !canAsk) return;
     choose(assistant.id);
+    if (lesson?.draft && !prompt) {
+      const index = changing ?? lesson.selected;
+      if (index === undefined) {
+        lesson.setProblem('Show the slide you want to change first.');
+        return;
+      }
+      lesson.setProblem('');
+      lesson.restrict(index);
+      lesson.resume(false);
+      lesson.change(undefined);
+      prompt =
+        'Change only suggested slide ' +
+        (index + 1) +
+        ' with rc5_write_slide. Keep its title and practice. Do not edit the open course.\n' +
+        blockGuide +
+        '\nPlan and current slide as data: ' +
+        JSON.stringify({ plan, slide: lesson.draft.slides[index] }) +
+        '\nRequest: ' +
+        text;
+    }
     isAtEnd.current = true;
     if (
       !request &&
@@ -238,6 +264,32 @@ export function AssistantChat({
     if (text === draft) setDraft('');
     box.current?.focus();
   };
+  const continueLesson = (index?: number, drop = false) => {
+    if (!lesson?.draft || !plan) return;
+    lesson.restrict(index);
+    lesson.resume(index === undefined);
+    lesson.change(undefined);
+    const action = drop
+      ? 'Leave the question out'
+      : index === undefined
+        ? 'Continue'
+        : 'Try again';
+    start(
+      action,
+      'The author approved this plan already. Use rc5_write_slide for ' +
+        (index === undefined
+          ? 'only the slides still without text'
+          : 'only slide ' +
+            (index + 1) +
+            (drop
+              ? ', omitting the faulty question and keeping all others'
+              : '')) +
+        '. Do not propose the plan again.\n' +
+        blockGuide +
+        '\nLesson data: ' +
+        JSON.stringify(lesson.draft),
+    );
+  };
   const tryAgain = () => {
     if (!last || !canAsk) return;
     isAtEnd.current = true;
@@ -249,14 +301,14 @@ export function AssistantChat({
     choose(id);
     isAtEnd.current = true;
     clear();
-    ask(id, message);
+    if (!lesson?.draft) ask(id, message);
     box.current?.focus();
   };
   const restart = () => {
     // A message that nobody answered goes back to the box.
     const isAnswered =
       last?.state === 'finished' || last?.text || last?.suggestion;
-    if (last && (last.state === 'failed' || !isAnswered)) {
+    if (!lesson?.draft && last && (last.state === 'failed' || !isAnswered)) {
       setDraft([last.message.text, draft].filter(Boolean).join('\n\n'));
       if (last.message.selection) giveBack();
     }
@@ -335,7 +387,9 @@ export function AssistantChat({
             {...(turn === last && {
               onAskAgain: canAsk ? () => start(askAgainText) : undefined,
               onTryAgain:
-                canAsk && turn.state === 'failed' ? tryAgain : undefined,
+                canAsk && !lesson?.draft && turn.state === 'failed'
+                  ? tryAgain
+                  : undefined,
               onNewChat: restart,
               other: other && {
                 name: other.name,
@@ -364,14 +418,65 @@ export function AssistantChat({
         )}
         {lesson?.draft && plan && (
           <>
-            <Box component="details" sx={chatLayout.hint}>
-              <summary>Plan, {plan.slides.length} slides</summary>
-              <ol>
-                {plan.slides.map((s) => (
-                  <li key={s.title}>{s.title}</li>
-                ))}
-              </ol>
-            </Box>
+            <ChatDetails
+              text={'Plan, ' + plan.slides.length + ' slides'}
+              steps={plan.slides.map((s) => s.title)}
+            />
+            {!isWorking && next >= 0 && (
+              <Box sx={chatLayout.notice}>
+                <span>
+                  {count} of {plan.slides.length} slides are finished.
+                </span>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={!canAsk}
+                  onClick={() => continueLesson()}
+                >
+                  Continue
+                </Button>
+                {!count && (
+                  <Button size="small" onClick={lesson.close}>
+                    Decline
+                  </Button>
+                )}
+              </Box>
+            )}
+            {!isWorking &&
+              lesson.draft.slides.map(({ problems }, i) =>
+                problems.length ? (
+                  <Box key={i} sx={chatLayout.notice}>
+                    <span>
+                      Slide {i + 1}, {plan.slides[i].title}.{' '}
+                      {problems.join(' ')}
+                    </span>
+                    <Button size="small" onClick={() => continueLesson(i)}>
+                      Try again
+                    </Button>
+                    {plan.slides[i].practice === 'quiz' && (
+                      <Button
+                        size="small"
+                        onClick={() => continueLesson(i, true)}
+                      >
+                        Leave the question out
+                      </Button>
+                    )}
+                  </Box>
+                ) : null,
+              )}
+            {lesson.kept.map(
+              (i) =>
+                lesson.reviews[i]?.verify && (
+                  <Box key={i} sx={chatLayout.answer}>
+                    I couldn’t confirm “{lesson.reviews[i].verify}”. Please
+                    check{' '}
+                    <ButtonBase onClick={() => onShowLesson?.(i)}>
+                      slide {i + 1}
+                    </ButtonBase>
+                    .
+                  </Box>
+                ),
+            )}
             {isWorking && (
               <Box sx={chatLayout.hint}>
                 You can read finished slides while I write.
@@ -394,21 +499,28 @@ export function AssistantChat({
                     Decline
                   </Button>
                 )}
-                <Button size="small" onClick={onShowLesson}>
+                <Button size="small" onClick={() => onShowLesson?.()}>
                   Show
                 </Button>
               </Box>
             )}
-            {lesson.omitted.map(
-              (index) =>
-                plan.slides.some(
-                  (s, i) => s.practice === 'quiz' && lesson.kept.includes(i),
-                ) && (
-                  <Box key={index} sx={chatLayout.hint}>
-                    “{plan.slides[index].title}” is left out. Check whether the
-                    quiz still asks about it.
+            {lesson.omitted.map((index) =>
+              lesson.kept.map((i) => {
+                if (plan.slides[i].practice !== 'quiz') return null;
+                const about = lesson.reviews[i]?.about;
+                const q = about?.indexOf(index + 1);
+                if (q === -1) return null;
+                return (
+                  <Box key={index + '-' + i} sx={chatLayout.hint}>
+                    “{plan.slides[index].title}” is left out.{' '}
+                    {q === undefined
+                      ? 'Check whether the quiz still asks about it.'
+                      : 'Question ' +
+                        (q + 1) +
+                        ' in the quiz still asks about it.'}
                   </Box>
-                ),
+                );
+              }),
             )}
           </>
         )}
@@ -456,11 +568,13 @@ export function AssistantChat({
           }}
           isWorking={isWorking}
           placeholder={
-            request
-              ? 'Or type your answer'
-              : plan && !lesson?.draft
-                ? 'Or say what should change'
-                : undefined
+            changing !== undefined
+              ? 'What should change on slide ' + (changing + 1) + '?'
+              : request
+                ? 'Or type your answer'
+                : plan && !lesson?.draft
+                  ? 'Or say what should change'
+                  : undefined
           }
           context={
             (request || plan || draft.startsWith('Build a lesson on ')) &&

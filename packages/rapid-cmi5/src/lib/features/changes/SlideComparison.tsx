@@ -35,18 +35,37 @@ export interface ComparisonSide {
 }
 
 export function SlidePreview({
+  verify,
   slide,
   readFile,
 }: {
   slide: SlideVersion;
+  verify?: string;
   readFile: ReadFile;
 }) {
   const { blocks } = useBlocks(slide, readFile);
   return (
     <ErrorBoundary resetKey={slide.text} fallback={<pre>{slide.text}</pre>}>
-      {blocks.map((block, i) => (
-        <Fragment key={i}>{block.content}</Fragment>
-      ))}
+      {blocks.map((block, i) =>
+        verify &&
+        (block.source.includes(verify) || block.plain?.includes(verify)) ? (
+          <Box
+            key={i}
+            sx={{
+              textDecorationLine: 'underline',
+              textDecorationStyle: 'dotted',
+              textDecorationColor: 'warning.main',
+            }}
+          >
+            {block.content}
+            <Typography variant="caption" color="text.secondary">
+              Not confirmed. Please check this statement.
+            </Typography>
+          </Box>
+        ) : (
+          <Fragment key={i}>{block.content}</Fragment>
+        ),
+      )}
     </ErrorBoundary>
   );
 }

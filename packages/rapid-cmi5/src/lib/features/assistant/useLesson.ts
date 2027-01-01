@@ -16,7 +16,12 @@ import type { RootState } from '../../state/store/store';
 import { RC5Context } from '../../state/course/RC5Context';
 import { inspectCourse } from '../courseProblems/courseProblems';
 
-interface Request {
+interface Review {
+  verify?: string;
+  about?: number[];
+  before?: string;
+}
+interface Request extends Review {
   requestId: string;
   answer: string;
   outline?: LessonOutline;
@@ -69,6 +74,10 @@ export function useLesson() {
   );
   const [plan, setPlan] = useState<LessonOutline>();
   const [draft, setDraft] = useState<LessonDraft>();
+  const [reviews, setReviews] = useState<Record<number, Review>>({});
+  const [changing, change] = useState<number>();
+  const [target, restrict] = useState<number>();
+  const [resuming, resume] = useState(false);
   const actions = useApplyLesson();
   const writing = useRef(false);
   const previous = useRef<{ draft: LessonDraft; omitted: number[] }>();
@@ -80,6 +89,9 @@ export function useLesson() {
     show(undefined);
     omit([]);
     actions.setProblem('');
+    change(undefined);
+    restrict(undefined);
+    resume(false);
   };
   const apply = () =>
     draft &&
@@ -120,6 +132,7 @@ export function useLesson() {
     if (result.isError) return result;
     setPlan(approved);
     writing.current = true;
+    setReviews({});
     const current = session.current();
     if (current) setDraft({ ...current, slides: current.slides.slice() });
     return result;
@@ -129,6 +142,8 @@ export function useLesson() {
     outline,
     number,
     markdown,
+    verify,
+    about,
   }: Request): Promise<DraftAnswer> => {
     if (outline && !writing.current) {
       const proposed = LessonOutlineSchema.parse(outline);
@@ -149,13 +164,36 @@ export function useLesson() {
       typeof markdown !== 'string'
     )
       throw new Error('Invalid slide.');
+    const index = number - 1;
+    const earlier = session.current()?.slides[index]?.markdown;
+    if ((target !== undefined && index !== target) || (resuming && earlier))
+      return {
+        isError: true,
+        text: 'Keep that slide as it is. Write only the requested slides.',
+      };
     const result = await session.write(number, markdown);
+    if (!result.isError)
+      setReviews((current) => ({
+        ...current,
+        [index]: {
+          verify,
+          about,
+          before: target === index ? earlier : undefined,
+        },
+      }));
     const next = session.current();
     if (next) setDraft({ ...next, slides: next.slides.slice() });
     return result;
   };
   return {
     ...actions,
+    reviews,
+    changing,
+    change,
+    target,
+    restrict,
+    resuming,
+    resume,
     apply,
     undo,
     close,

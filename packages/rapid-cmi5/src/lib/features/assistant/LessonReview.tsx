@@ -1,44 +1,64 @@
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { Box, Button, ButtonBase, Divider, Typography } from '@mui/material';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
-  chatLayout,
+  controlSizes,
+  reviewLayout,
   suggestedSlideLayout,
   suggestionBarLayout,
   ToolButton,
 } from '@rapid-cmi5/ui';
 import { GitContext } from '../../state/session/GitContext';
 import { SlideBody } from '../../design-tools/rapidcmi5_mdx/editors/SlidePage';
+import { SuggestedSlide } from './SuggestedSlide';
 import { SlidePreview } from '../changes/SlideComparison';
 import type { Lesson } from './useLesson';
 
 export function SuggestedLessons({ lesson }: { lesson: Lesson }) {
   const { finished, selected, show, draft, omitted } = lesson;
+  const [open, setOpen] = useState(true);
   if (!draft || !finished.length) return null;
   return (
-    <Box sx={{ px: 2, overflow: 'auto' }}>
+    <>
       <Divider />
       <Typography variant="caption" color="text.secondary">
         Suggested
       </Typography>
-      <Typography variant="subtitle2">{draft.outline.title}</Typography>
-      {finished.map((i) => (
-        <ButtonBase
-          key={i}
-          aria-current={i === selected ? 'step' : undefined}
-          data-settled={omitted.includes(i) || undefined}
-          sx={chatLayout.suggestion}
-          onClick={() => show(i)}
-        >
-          <span>
-            {i + 1}　{draft.slides[i].title}
-          </span>
-          <span>{omitted.includes(i) ? 'Left out' : ''}</span>
-        </ButtonBase>
-      ))}
-    </Box>
+      <ButtonBase
+        className="outline-row outline-lesson"
+        sx={{ width: '100%', textAlign: 'start' }}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <ChevronRight
+          size={controlSizes.smallIcon}
+          className={open ? 'expanded' : undefined}
+          aria-hidden
+        />
+        <span className="outline-name">{draft.outline.title}</span>
+      </ButtonBase>
+      {open &&
+        finished.map((i) => (
+          <ButtonBase
+            key={i}
+            sx={{ width: '100%', textAlign: 'start' }}
+            aria-current={i === selected ? 'page' : undefined}
+            className="outline-row outline-slide"
+            data-suggested={omitted.includes(i) ? 'omitted' : 'kept'}
+            onClick={() => show(i)}
+          >
+            <span className="slide-number">{i + 1}</span>
+            <span className="outline-name">{draft.slides[i].title}</span>
+            {omitted.includes(i) && (
+              <Typography variant="caption">Left out</Typography>
+            )}
+          </ButtonBase>
+        ))}
+    </>
   );
 }
+
+const ignoreScroll = () => undefined;
 
 export function LessonPage({ lesson }: { lesson: Lesson }) {
   const { readVersion } = useContext(GitContext);
@@ -46,6 +66,19 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
   if (selected === undefined || !draft) return null;
   const text = draft.slides[selected].markdown;
   if (!text) return null;
+  const review = lesson.reviews[selected];
+  if (review?.before)
+    return (
+      <SuggestedSlide
+        key={selected}
+        path=""
+        before={review.before}
+        after={text}
+        isWanted={false}
+        onLeave={ignoreScroll}
+        onShown={ignoreScroll}
+      />
+    );
   return (
     <Box
       sx={suggestedSlideLayout.cover}
@@ -64,12 +97,17 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
           suggestion={{ slide: selected, lesson: draft.outline.title }}
         >
           <Box sx={suggestedSlideLayout.text}>
-            <section aria-label="Suggestion">
+            <Box
+              component="section"
+              aria-label="Suggestion"
+              sx={reviewLayout.slide}
+            >
               <SlidePreview
                 slide={{ version: 'current', path: '', text }}
                 readFile={readVersion}
+                verify={review?.verify}
               />
-            </section>
+            </Box>
           </Box>
         </SlideBody>
       </Box>
@@ -80,7 +118,9 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
 export function LessonBar({
   lesson,
   working,
+  onChange,
 }: {
+  onChange: () => void;
   lesson: Lesson;
   working: boolean;
 }) {
@@ -118,6 +158,18 @@ export function LessonBar({
         <Button size="small" onClick={() => toggle(selected)}>
           {omitted.includes(selected) ? 'Keep' : 'Leave out'}
         </Button>
+        {!working && (
+          <Button
+            size="small"
+            disabled={lesson.busy}
+            onClick={() => {
+              lesson.change(selected);
+              onChange();
+            }}
+          >
+            Change
+          </Button>
+        )}
         {!working && (
           <Button
             variant="contained"
