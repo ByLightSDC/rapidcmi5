@@ -1,3 +1,4 @@
+export { defaultHighlight } from './namedColours';
 export { blockLayout, columnCard } from './blocks';
 export { changeLayout } from './changes';
 export { learnerLayout } from './learner';

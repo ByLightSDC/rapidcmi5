@@ -16,12 +16,12 @@ import { MuiColorInput } from 'mui-color-input';
 import { RoughNotation, types } from 'react-rough-notation';
 
 import { Check, RefreshCw } from 'lucide-react';
-import { DEFAULT_HIGHLIGHT } from './HighlightSplitButton';
 
 import { activeEditor$, useCellValue } from '@mdxeditor/editor';
 import {
   FxDirectiveAttributes,
   defaultFxColor,
+  defaultHighlight,
   EditorIcon,
   SHAPE_PRESET_COLORS,
   refreshTextFx$,
@@ -137,8 +137,8 @@ export function TextFxPopover({
   ) => {
     if (newType !== null) {
       if (newType === 'highlight' && borderColor === defaultFxColor) {
-        setBorderColor(DEFAULT_HIGHLIGHT);
-        setBorderPickerColor(DEFAULT_HIGHLIGHT);
+        setBorderColor(defaultHighlight);
+        setBorderPickerColor(defaultHighlight);
       }
       setShapeType(newType);
     }
