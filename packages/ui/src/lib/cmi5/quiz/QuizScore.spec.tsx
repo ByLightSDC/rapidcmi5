@@ -2,6 +2,8 @@ import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { render, screen } from '@testing-library/react';
 import {
   QuizContentSchemaZod,
+  QuestionGrading,
+  QuestionResponse,
   QuizCompletionEnum,
   type QuizContent,
 } from '@rapid-cmi5/cmi5-build-common';
@@ -31,6 +33,18 @@ describe('QuizScore', () => {
     render(<QuizScore quiz={unmarked as QuizContent} score={50} />);
 
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('shows no pass mark when every answer is accepted', () => {
+    const question = {
+      cmi5QuestionId: 'view',
+      question: 'What did you see?',
+      type: QuestionResponse.FreeResponse,
+      typeAttributes: { grading: QuestionGrading.None, correctAnswer: '' },
+    };
+    render(<QuizScore quiz={{ ...quiz, questions: [question] }} score={100} />);
+
+    expect(screen.queryByText(/Required score/)).toBeNull();
   });
 });
 it.each([

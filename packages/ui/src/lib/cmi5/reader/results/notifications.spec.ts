@@ -55,6 +55,20 @@ describe('buildActivityToast', () => {
     },
   );
 
+  it('names no pass mark when every answer is accepted', () => {
+    const toast = buildActivityToast({
+      activityTypeLabel: 'Quiz',
+      activityTitle: 'Practice',
+      result: { passed: true, score: score(100) },
+      metadata: {
+        ...gradedMeta,
+        questions: [{ typeAttributes: { grading: 'none' } }],
+      },
+    });
+
+    expect(toast.message).not.toContain('80%');
+  });
+
   it('reports a pass with both scores when passing is required', () => {
     const toast = buildActivityToast({
       activityTypeLabel: 'Quiz',
