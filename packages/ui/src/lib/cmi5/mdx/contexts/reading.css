@@ -66,6 +66,28 @@
   margin-block: 0 var(--rc-prose-gap);
 }
 
+/* A block keeps the same distance to what follows as a paragraph, or less when the
+   course asks for less. The header of a slide is empty and takes no room. A table has a
+   distance or a row of tools below it, and tabs without a fill end in a paragraph. */
+.mdxeditor-root-contenteditable
+  > div
+  > [data-lexical-editor]
+  > div[data-lexical-decorator]:where(
+    :not(
+      :empty,
+      :has(
+        > table,
+        > div > div > div > table[data-editing],
+        > [data-testid='directive-tabs']:not([data-bgcolor])
+      )
+    )
+  ) {
+  margin-block-end: min(
+    var(--rc-prose-gap),
+    var(--block-padding, var(--rc-prose-gap))
+  );
+}
+
 /* Only the opening paragraph after a slide title serves as the introduction. */
 .mdxeditor-root-contenteditable
   > div

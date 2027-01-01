@@ -277,7 +277,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 : tone.background,
             backgroundImage: 'none',
             overflow: 'hidden',
-            margin: 0,
+            '&, &.Mui-expanded': { margin: 0 },
             '&.MuiPaper-rounded': { borderRadius: layout.radius },
             '& [aria-label="Admonition Content"], & [aria-label="Admonition Title"]':
               {
