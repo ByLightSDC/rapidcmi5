@@ -1,6 +1,7 @@
 import { commitChangesModalId } from '../../../../state/dialogs/constants';
 
 /* MUI */
+import MenuItem from '@mui/material/MenuItem';
 import Grid from '@mui/material/Grid2';
 import Typography from '@mui/material/Typography';
 import TextField from '@mui/material/TextField';
@@ -10,29 +11,36 @@ import React from 'react';
 import {
   DEFAULT_SLIDE_DWELL_SECONDS,
   MoveOnCriteriaEnum,
-  moveOnCriteriaOptions,
 } from '@rapid-cmi5/cmi5-build-common';
-import {
-  SelectorMainUi,
-  ModalDialog,
-  FormControlUIProvider,
-  MiniForm,
-} from '@rapid-cmi5/ui';
+import { ModalDialog, FormControlUIProvider, MiniForm } from '@rapid-cmi5/ui';
 
-const moveOnOptionDescriptions = new Map<string, string>([
+import {
+  defaultMoveOn,
+  lessonMoveOnOptions,
+  type LessonRule,
+} from '../../../../services/course/moveOnCriteria';
+
+const descriptions = new Map<string, string>([
   [
-    'completed',
+    defaultMoveOn,
+    'The lesson is satisfied when all content is completed or passed.',
+  ],
+  [
+    MoveOnCriteriaEnum.Completed,
     'The Assignable Unit (AU) is satisfied when all content is completed.',
   ],
   [
-    'passed',
+    MoveOnCriteriaEnum.Passed,
     'The Assignable Unit (AU) is satisfied when all content is passed.',
   ],
   [
-    'completed-and-passed',
+    MoveOnCriteriaEnum.CompletedAndPassed,
     'The Assignable Unit (AU) is satisfied when all content is completed and passed.',
   ],
-  ['not-applicable', 'Not Applicable'],
+  [
+    MoveOnCriteriaEnum.NotApplicable,
+    'The lesson is satisfied without any condition.',
+  ],
 ]);
 
 export function MoveOnCriteriaForm({
@@ -42,16 +50,18 @@ export function MoveOnCriteriaForm({
   currentSlideDwellSeconds,
 }: {
   handleCloseModal: () => void;
+  /** An absent choice leaves both stored fields untouched. */
   handleModalAction: (
-    moveOn: MoveOnCriteriaEnum,
+    moveOn: LessonRule | undefined,
+    label: string,
     slideDwellSeconds: number,
   ) => void;
-  currentMoveOn?: MoveOnCriteriaEnum;
+  currentMoveOn: string;
   currentSlideDwellSeconds?: number;
 }) {
-  const [moveOnCriteria, setMoveOnCriteria] = React.useState(
-    currentMoveOn || MoveOnCriteriaEnum.CompletedAndPassed,
-  );
+  const [choice, setChoice] = React.useState<string>();
+  const shownRule = choice ?? currentMoveOn;
+  const option = lessonMoveOnOptions.find(({ value }) => value === shownRule);
   const [slideDwellSeconds, setSlideDwellSeconds] = React.useState(
     String(currentSlideDwellSeconds ?? DEFAULT_SLIDE_DWELL_SECONDS),
   );
@@ -75,7 +85,11 @@ export function MoveOnCriteriaForm({
 
   const onResponse = (isSuccess: boolean) => {
     if (isSuccess && isDwellValid) {
-      handleModalAction(moveOnCriteria, parsedDwellSeconds);
+      handleModalAction(
+        choice === undefined ? undefined : option?.rule,
+        option?.label ?? shownRule,
+        parsedDwellSeconds,
+      );
     }
   };
 
@@ -83,18 +97,35 @@ export function MoveOnCriteriaForm({
     return (
       <>
         <Grid size={12}>
-          <SelectorMainUi
+          <TextField
+            select
+            fullWidth
+            size="small"
             label="Move On Criteria"
-            defaultValue={moveOnCriteria}
-            options={moveOnCriteriaOptions}
-            onSelect={setMoveOnCriteria}
-            listItemProps={{
-              textTransform: 'capitalize',
-            }}
-          />
-          <Typography variant="body2">
-            {moveOnOptionDescriptions.get(moveOnCriteria)}
-          </Typography>
+            value={shownRule}
+            onChange={(event) => setChoice(event.target.value)}
+          >
+            {!option && (
+              <MenuItem disabled value={shownRule}>
+                {shownRule}
+              </MenuItem>
+            )}
+            {/* Choosing the displayed rule also replaces an old field. */}
+            {lessonMoveOnOptions.map(({ value, label }) => (
+              <MenuItem
+                key={value}
+                value={value}
+                onClick={() => setChoice(value)}
+              >
+                {label}
+              </MenuItem>
+            ))}
+          </TextField>
+          {option && (
+            <Typography variant="body2">
+              {descriptions.get(option.rule)}
+            </Typography>
+          )}
         </Grid>
         <Grid size={12}>
           <TextField

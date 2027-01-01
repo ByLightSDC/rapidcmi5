@@ -1,3 +1,7 @@
+import {
+  defaultMoveOn,
+  type LessonRule,
+} from '../../services/course/moveOnCriteria';
 import { MDXEditorMethods } from '@mdxeditor/editor';
 
 import {
@@ -48,7 +52,6 @@ import {
 import type { ILessonNode } from './lessonNode';
 import { getOpenSlide, unsavedSlides } from './unsavedSlides';
 import {
-  MoveOnCriteriaEnum,
   Operation,
   CourseAU,
   Rc5Theme,
@@ -144,7 +147,7 @@ interface IRC5Context {
   removeEditor: () => void;
   changeCourseName: (newName: string) => Promise<void>;
   changeLessonMoveOn: (
-    moveOn: MoveOnCriteriaEnum,
+    moveOn: LessonRule | undefined,
     element: ILessonNode,
     slideDwellSeconds?: number,
   ) => void;
@@ -232,7 +235,10 @@ export const RC5Context = createContext<IRC5Context>({
   changeCourseName: async (newName: string) => {
     // The default context does nothing until a provider supplies this.
   },
-  changeLessonMoveOn: (moveOn: MoveOnCriteriaEnum, element: ILessonNode) => {
+  changeLessonMoveOn: (
+    moveOn: LessonRule | undefined,
+    element: ILessonNode,
+  ) => {
     // The default context does nothing until a provider supplies this.
   },
   changeCourseTheme: (theme: Rc5Theme) => {
@@ -493,7 +499,7 @@ export const RC5ContextProvider = (props: tProviderProps) => {
   };
 
   const onChangeLessonMoveOn = (
-    moveOnCriteria: MoveOnCriteriaEnum,
+    moveOnCriteria: LessonRule | undefined,
     element: ILessonNode,
     slideDwellSeconds?: number,
   ) => {
@@ -504,9 +510,13 @@ export const RC5ContextProvider = (props: tProviderProps) => {
 
     const au: CourseAU = {
       ...courseData.blocks[currentBlockIndex].aus[lessonIndex],
-      moveOnCriteria: moveOnCriteria,
       ...(slideDwellSeconds !== undefined && { slideDwellSeconds }),
     };
+    if (moveOnCriteria !== undefined) {
+      delete au.moveOn;
+      if (moveOnCriteria === defaultMoveOn) delete au.moveOnCriteria;
+      else au.moveOnCriteria = moveOnCriteria;
+    }
 
     dispatch(
       updateCourseAuData({
