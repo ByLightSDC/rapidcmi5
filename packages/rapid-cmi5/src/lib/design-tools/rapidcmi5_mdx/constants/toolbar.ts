@@ -5,19 +5,17 @@ export const activityGuide = [
     icon: Flag,
     label: 'Capture The Flag',
     description:
-      'Participants solve independent challenges across several categories to “capture flags.”',
+      'Learners solve challenges and enter flags to show their progress.',
   },
   {
     icon: CodeXml,
-    label: 'CodeRunner',
-    description:
-      'Hands-on coding and execution environment that allows participants to write and run code inside an isolated sandbox without requiring local setup.',
+    label: 'Code Runner',
+    description: 'Learners write and run code without installing anything.',
   },
   {
     icon: ListChecks,
     label: 'Quiz',
-    description:
-      'Structured assessment tool used to measure participant understanding of course material.',
+    description: 'Check what learners have understood.',
   },
   {
     icon: SquareTerminal,

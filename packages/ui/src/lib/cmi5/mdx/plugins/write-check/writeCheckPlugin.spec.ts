@@ -317,7 +317,7 @@ describe.each([
     expect(slide.getUnwritablePart()).toBe('slide');
   });
 
-  it('is named in a notice with the reason and source mode', async () => {
+  it('is named in a notice with the reason and Edit Markdown', async () => {
     const slide = await openEditor('First slide');
     await slide.load(text);
 
@@ -325,7 +325,7 @@ describe.each([
       'The slide "Tides" cannot be edited in rich text.',
     );
     expect(slide.notice()).toContain(reason);
-    expect(slide.notice()).toContain('source mode');
+    expect(slide.notice()).toContain('Edit Markdown');
   });
 
   it('leaves the next slide as it is', async () => {

@@ -322,6 +322,7 @@ for (const command of [
   'layoutbox',
   'bullets',
   'steps',
+  'numbered',
   'paragraph',
   'blockquote',
   'code',
@@ -346,7 +347,7 @@ for (const command of [
         heading: 'h2',
         paragraph: ':scope > p:nth-child(2)',
         bullets: 'ul li',
-        steps: 'ol li',
+        numbered: 'ol li',
         blockquote: 'blockquote',
       };
       const textLine = lines[command] ? root.locator(lines[command]) : block;

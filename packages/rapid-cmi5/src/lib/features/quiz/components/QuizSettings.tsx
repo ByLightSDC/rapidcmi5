@@ -19,6 +19,7 @@ import LrsHeaderWithDetails from '../../../shared/forms/LrsStatementHelper';
 import { KSATsFieldGroup } from '../../ksats/components/KSATsFieldGroup';
 
 interface QuizSettingsProps {
+  activityType: RC5ActivityTypeEnum;
   crudType: FormCrudType;
   errors: FormStateType['errors'];
   formMethods: UseFormReturn;
@@ -26,6 +27,7 @@ interface QuizSettingsProps {
 }
 
 export function QuizSettings({
+  activityType,
   crudType,
   errors,
   formMethods,
@@ -86,7 +88,7 @@ export function QuizSettings({
         </Grid>
       )}
       <Grid size={12}>
-        <LrsHeaderWithDetails activityType={RC5ActivityTypeEnum.quiz} />
+        <LrsHeaderWithDetails activityType={activityType} />
       </Grid>
     </Grid>
   );

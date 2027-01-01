@@ -270,6 +270,7 @@ export const QuizForm = ({
           )}
           settings={
             <QuizSettings
+              activityType={activityType}
               crudType={crudType}
               errors={errors}
               formMethods={formMethods}

@@ -264,7 +264,13 @@ export function SectionBar({
       ) : (
         children
       )}
-      <Stack>
+      <Stack
+        direction={isInSection ? 'row' : 'column'}
+        sx={{
+          alignItems: isInSection ? 'center' : undefined,
+          flexWrap: 'wrap',
+        }}
+      >
         <Stack
           direction="row"
           sx={{
@@ -357,7 +363,8 @@ export function SectionBar({
               </Button>
             }
           >
-            Section removed
+            {noun === 'tab' ? 'Tab' : noun === 'step' ? 'Step' : 'Section'}{' '}
+            removed
           </Alert>
         )}
         {error && (
