@@ -9,7 +9,7 @@ import repoManager from '../../state/store/repoManagerReducer';
 import { fakeAssistants } from './test/fakeAssistants';
 import { useAssistantChat } from './useAssistantChat';
 import { useConversationKey, useLesson, type Request } from './useLesson';
-import { useLessonFlow } from './useLessonFlow';
+import { type CourseEntry, useLessonFlow } from './useLessonFlow';
 
 // The normal preset replaces the Markdown parser. These cases use the real lesson checks.
 jest.mock('@rapid-cmi5/cmi5-build-common', () => ({
@@ -34,7 +34,7 @@ const outline = {
   ],
 };
 
-function setup() {
+function setup(courseStart?: CourseEntry) {
   const store = configureStore({ reducer: { courseBuilder, repoManager } });
   const { fake, api } = fakeAssistants();
   const { result, rerender } = renderHook(
@@ -47,6 +47,7 @@ function setup() {
       const lesson = useLesson();
       const flow = useLessonFlow({
         chat,
+        courseStart,
         lesson,
         assistant: 'claude',
         take: () => 'selected words',
@@ -243,6 +244,20 @@ const coursePlan = async () => {
   await propose('South');
   return { ...all, run, propose, finish, limit, say };
 };
+
+it('uses the new project as the destination only for its first course', async () => {
+  const starter = defaultCourseData.blocks[0].aus[0];
+  const { result } = setup({ starter, request: '' });
+  const run = () => result.current.lesson.course;
+  await act(async () => result.current.flow.start('Build a course on maps'));
+  expect(run().accepted).toBe(true);
+  expect(run().starter).toBe(starter);
+  act(() => result.current.flow.restart());
+  act(() => result.current.flow.begin('course'));
+  await act(async () => result.current.flow.start('Build a course on rivers'));
+  expect(run().accepted).toBe(false);
+  expect(run().starter).toBeUndefined();
+});
 
 it('replaces an interrupted plan when the other assistant finishes', async () => {
   const { result, run, propose, finish, limit } = await coursePlan();
@@ -532,6 +547,30 @@ it('does not take a slide edit for the lab steps of a single lesson', async () =
   act(() => result.current.lesson.change(0));
   await act(async () => result.current.flow.start('Use a shorter title'));
   expect(result.current.lesson.brief).toBeUndefined();
+});
+
+it('asks for a course topic without offering slide edits in a new project', async () => {
+  const { result } = setup();
+  const { api } = fakeAssistants();
+  const view = render(
+    <AppNotificationsProvider>
+      <AssistantChat
+        api={api}
+        isOpen
+        lesson={result.current.lesson}
+        courseStart={{
+          starter: defaultCourseData.blocks[0].aus[0],
+          request: '',
+        }}
+        slide={{ mark: 1, key: 'intro' }}
+        edit={null}
+        onShowEdit={jest.fn()}
+      />
+    </AppNotificationsProvider>,
+  );
+  await view.findByDisplayValue('Build a course on');
+  expect(view.queryByText('Make this slide easier to read')).toBeNull();
+  expect(view.getByText('What should the course cover?')).toBeTruthy();
 });
 
 it('keeps Applied without Undo once a hand edit prevents undoing a lesson', async () => {

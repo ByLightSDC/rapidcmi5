@@ -31,7 +31,7 @@ export function useLessonFlow({
   focus,
 }: FlowOptions) {
   const [draft, setDraft] = useState('');
-  const [intake, setIntake] = useState<Intake>({});
+  const [intake, setIntake] = useState<Intake & { starter?: CourseAU }>({});
   const { turns, ask, clear, question } = chat;
   const last = turns.at(-1);
   const plan = lesson?.plan;
@@ -43,7 +43,7 @@ export function useLessonFlow({
     course,
     courseStart,
     setDraft,
-    () => begin('course'),
+    () => begin('course', courseStart?.starter),
     onNewCourse,
   );
   const isLost =
@@ -55,8 +55,8 @@ export function useLessonFlow({
     last?.state !== 'working' &&
     !lesson?.busy &&
     (!isLost || !!plan || (!!run?.stage && !run.settled));
-  const begin = (step: 'lesson' | 'course') => {
-    setIntake({ step });
+  const begin = (step: 'lesson' | 'course', starter?: CourseAU) => {
+    setIntake({ step, starter });
     setDraft(step === 'lesson' ? 'Build a lesson on ' : 'Build a course on ');
     focus();
   };
@@ -104,7 +104,7 @@ export function useLessonFlow({
   const start = (text: string, skip = false) => {
     if (!text.trim() || !canAsk) return;
     if (intake.step === 'course') {
-      conversation.begin(text, take());
+      conversation.begin(text, take(), intake.starter);
       setIntake({});
       return;
     }
@@ -389,10 +389,10 @@ export function useCourseConversation(
     const next = run.items.findIndex((item) => !doneWriting(item));
     if (next >= 0) write(next, '');
   });
-  const begin = (text: string, selected?: string) => {
+  const begin = (text: string, selected?: string, starter?: CourseAU) => {
     if (!run) return;
     selection.current = selected;
-    run.begin(text, entry?.starter);
+    run.begin(text, starter);
     chat.question(text, 'How long should the whole course take?');
     setDraft('');
   };

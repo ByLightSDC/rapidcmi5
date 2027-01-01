@@ -309,7 +309,12 @@ export function AssistantChat({
           />
         ))}
         {isMissing && <NothingInstalled onLook={look} />}
-        {!last && !plan && !run?.stage && limit && (
+        {step === 'course' && (
+          <Typography component="h3" variant="h3" sx={chatLayout.heading}>
+            What should the course cover?
+          </Typography>
+        )}
+        {!last && !step && !plan && !run?.stage && limit && (
           <Box sx={chatLayout.start}>
             <Typography component="h3" variant="h3" sx={chatLayout.heading}>
               What should we work on?
@@ -550,7 +555,7 @@ export function AssistantChat({
                       : undefined
           }
           context={
-            (step || plan || run?.stage || courseStart) && course
+            (step || plan || run?.stage) && course
               ? course
               : !slide
                 ? 'This course'
