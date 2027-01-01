@@ -576,13 +576,19 @@ jobs:
           retention-days: 7
 
   # Opens the player in a browser as an LMS would. The LMS and every other server
-  # are made up inside the browser, so it needs no address and no credentials.
+  # are made up inside the browser, so it needs no address and no credentials. When a
+  # shard nears fifteen minutes, add a number to the matrix.
   e2e-player:
-    name: Player tests
+    name: Player tests (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     needs: tested
     if: *release-only
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      # Every shard runs to the end, so one red shard does not hide the other.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - *smoke-checkout
       - *smoke-node
@@ -592,13 +598,15 @@ jobs:
       - *smoke-chromium
 
       - name: Run the player tests
-        run: npm run test:e2e:player
+        run: >-
+          npm run test:e2e:player --
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: player-report
+          name: player-report-shard-${{ matrix.shard }}
           path: |
             dist/.playwright/player/report
             dist/.playwright/player/results
