@@ -253,24 +253,26 @@ The same page now takes 1.7 seconds to load. It used to take half a second. Find
 
 Compare the two page loads below. Which request took the longest, and how much extra time did it add?
 
-:::scenario
-\`\`\`json
-{"name":"","uuid":"","moveOnCriteria":"not-applicable"}
-\`\`\`
-:::
-
 | Request | Normal load | Slow load |
 | --- | --- | --- |
 | Page | 100 ms | 100 ms |
 | Stylesheet | 100 ms | 100 ms |
 | Image | 300 ms | 1,500 ms |
 
-## Reading the timeline
+## Reading the table
 
-Each bar starts when the browser requests a file. Its length shows how long the request takes. Bars can overlap because several files can load together.
+Each row is one request. The files load one after another here, so the times in a column add up to the load time.
 
 :::tip{title="Compare the durations"}
 For each file, subtract its normal time from its slow time. Look for the biggest increase.
+:::
+
+A lab is a practice computer inside the lesson, which opens here when a lab service is connected.
+
+:::scenario
+\`\`\`json
+{"name":"","uuid":"","moveOnCriteria":"not-applicable"}
+\`\`\`
 :::
 `,
           },
