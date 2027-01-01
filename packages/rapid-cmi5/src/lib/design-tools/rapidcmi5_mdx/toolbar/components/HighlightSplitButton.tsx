@@ -11,7 +11,7 @@ import { ColorSelectionPopover, HIGHLIGHT_PRESET_COLORS } from '@rapid-cmi5/ui';
 import { ToolButton } from '@rapid-cmi5/ui';
 import { Highlighter } from 'lucide-react';
 
-const DEFAULT_HIGHLIGHT = '#FFFF00';
+export const DEFAULT_HIGHLIGHT = '#FFFF00';
 export const highlightColorLast$ = Cell<string>('');
 
 export function HighlightSplitButton({

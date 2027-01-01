@@ -15,12 +15,14 @@ import { MuiColorInput } from 'mui-color-input';
 
 import { RoughNotation, types } from 'react-rough-notation';
 
-import DoneIcon from '@mui/icons-material/Done';
-import RefreshIcon from '@mui/icons-material/Refresh';
+import { Check, RefreshCw } from 'lucide-react';
+import { DEFAULT_HIGHLIGHT } from './HighlightSplitButton';
 
 import { activeEditor$, useCellValue } from '@mdxeditor/editor';
 import {
   FxDirectiveAttributes,
+  defaultFxColor,
+  EditorIcon,
   SHAPE_PRESET_COLORS,
   refreshTextFx$,
   selFxNode$,
@@ -134,6 +136,10 @@ export function TextFxPopover({
     newType: types | null,
   ) => {
     if (newType !== null) {
+      if (newType === 'highlight' && borderColor === defaultFxColor) {
+        setBorderColor(DEFAULT_HIGHLIGHT);
+        setBorderPickerColor(DEFAULT_HIGHLIGHT);
+      }
       setShapeType(newType);
     }
   };
@@ -336,7 +342,7 @@ export function TextFxPopover({
           />
           <Divider sx={{ my: 1.5, visibility: 'hidden' }} />
           <ButtonMinorUi
-            startIcon={<RefreshIcon />}
+            startIcon={<EditorIcon as={RefreshCw} />}
             sxProps={{ borderStyle: 'none' }}
             onClick={() => {
               if (refreshTextFx) {
@@ -357,7 +363,7 @@ export function TextFxPopover({
               </ButtonModalCancelUi>
               <ButtonLoadingUi
                 loading={false}
-                startIcon={<DoneIcon />}
+                startIcon={<EditorIcon as={Check} />}
                 type="button"
                 onClick={handleApply}
               >

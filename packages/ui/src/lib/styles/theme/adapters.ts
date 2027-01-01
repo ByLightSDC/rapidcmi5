@@ -1,3 +1,4 @@
+import { controlSizes } from './controls';
 import { deepmerge } from '@mui/utils';
 import { fieldLayout, menuLayout, messageLayout } from './workspace';
 import { learnerVariables } from './learner';
@@ -417,6 +418,10 @@ export function muiColourOptions(t: ProductTokens, mode: ProductMode) {
       MuiCheckbox: { defaultProps: { disableRipple: true } },
       MuiSwitch: {
         styleOverrides: {
+          track: {
+            backgroundColor: c.text,
+            opacity: controlSizes.disabledOpacity,
+          },
           switchBase: {
             '&.Mui-focusVisible': { outlineOffset: -t.focusWidth },
           },

@@ -39,6 +39,10 @@ export const blockLayout = {
       '&:not(.Mui-focused) fieldset': { border: 0 },
     },
     '&& .MuiFormControl-root': { m: 0 },
+    '&& .MuiAutocomplete-endAdornment': {
+      top: '50%',
+      transform: 'translateY(-50%)',
+    },
     '&& .MuiAutocomplete-input': {
       fontWeight: 500,
       textOverflow: 'ellipsis',

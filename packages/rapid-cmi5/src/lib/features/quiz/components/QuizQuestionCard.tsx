@@ -502,7 +502,7 @@ export function QuizQuestionCard({
               }
               primaryTypographyProps={{ noWrap: true }}
               secondaryTypographyProps={{ color: 'error' }}
-              sx={{ maxWidth: '18rem' }}
+              sx={{ maxWidth: '18rem', textTransform: 'none' }}
             />
           </MenuItem>
         ))}

@@ -19,6 +19,7 @@ import {
   flushPendingFields,
   PanelTitle,
   propertiesLayout,
+  toolPaper,
   readingLayout,
   ToolButton,
 } from '@rapid-cmi5/ui';
@@ -352,7 +353,14 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
     />
   );
   return (
-    <PropertiesFrame ref={ref}>
+    <PropertiesFrame
+      ref={ref}
+      sx={{
+        '.mdxeditor:has([data-library-open]) &': {
+          marginInlineEnd: `clamp(0rem, 100% - ${editingAreaMinWidth}px, ${toolPaper.width}px)`,
+        },
+      }}
+    >
       {panels && <CourseSettings canEditSlide={!!available} />}
       <BlockPropertiesContext.Provider value={context}>
         {children}
