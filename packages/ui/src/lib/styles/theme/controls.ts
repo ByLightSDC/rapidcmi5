@@ -52,9 +52,10 @@ export const editorBar = {
 };
 
 export const scrollbarStyles = {
-  '*': {
+  // The list of block types hides its scrollbar unless a closer rule shows it.
+  '*, [role=presentation][data-radix-select-viewport]': {
     scrollbarWidth: 'thin',
-    scrollbarColor: 'var(--rc-divider) transparent',
+    scrollbarColor: 'var(--rc-scrollbar) transparent',
     '@media (forced-colors: active)': {
       scrollbarWidth: 'auto',
       scrollbarColor: 'auto',

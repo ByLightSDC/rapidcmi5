@@ -1,4 +1,5 @@
 export { blockLayout, columnCard } from './blocks';
+export { changeLayout } from './changes';
 export { learnerLayout } from './learner';
 export { readingLayout } from './reading';
 export * from './tokens';

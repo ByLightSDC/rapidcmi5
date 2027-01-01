@@ -166,6 +166,29 @@ describe.each(modes)('product roles in %s mode', (mode) => {
     }
   });
 
+  it('keep changed text readable and the line beside it visible', () => {
+    const low = (
+      [
+        ['text', 'added'],
+        ['heading', 'added'],
+        ['link', 'added'],
+        ['removed-text', 'removed'],
+        ['text', 'different'],
+        ['heading', 'different'],
+        ['link', 'different'],
+      ] as const
+    ).filter(
+      ([ink, fill]) =>
+        contrast(variables[`--rc-${ink}`], variables[`--rc-${fill}`]) < 4.5,
+    );
+    expect(low).toEqual([]);
+    for (const line of ['added-line', 'removed-line', 'link'] as const) {
+      expect(
+        contrast(variables[`--rc-${line}`], variables['--rc-canvas']),
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('carry a changed token into both outputs and leave the others alone', () => {
     const tokens = structuredClone(productTokens);
     tokens.radius.control = 15;
