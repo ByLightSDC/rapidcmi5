@@ -3,6 +3,7 @@ import { expect, test, Page } from './support/test';
 import { readProjectFile, saveFiles } from './support/project';
 import { block, field, openBlock } from './support/quiz';
 import { slideText } from './support/replaceText';
+import { keyBeforeSelectionChange } from './support/selection';
 import {
   openCourse,
   openSlide,
@@ -44,6 +45,7 @@ test('Preview lets readers select and copy without editing the slide', async ({
   await page.getByRole('button', { name: 'Keep reviewing' }).click();
   for (const word of ['Intro', 'Lake', 'Shore', 'Shallow', 'Sample']) {
     const text = slide.getByText(word, { exact: true }).first();
+    await keyBeforeSelectionChange(page, 'c');
     await text.dblclick();
     await page.keyboard.press('Control+c');
     await expect
