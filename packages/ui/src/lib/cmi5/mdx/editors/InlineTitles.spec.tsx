@@ -3,6 +3,7 @@ import { act, fireEvent, render } from '@testing-library/react';
 import type { ElementNode } from 'lexical';
 import type { Paragraph, RootContent } from 'mdast';
 import type { ContainerDirective } from 'mdast-util-directive';
+import { editorInPlayback$ } from '../state/vars';
 import * as conversion from '../util/conversion';
 import { AdmonitionEditor } from './AdmonitionEditor';
 import { ImageLabelEditor } from '../plugins/image-label/ImageLabelEditor';
@@ -11,10 +12,12 @@ import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor
 
 jest.mock('@mdxeditor/editor', () => ({
   Cell: (value: unknown) => value,
+  readOnly$: 'mockReadOnly',
   syntaxExtensions$: 'mockSyntax',
   useCellValues: (...cells: unknown[]) =>
     cells.map((cell) => {
       if (cell === 'mockSyntax') return mockSyntax;
+      if (mockPlayback.cells.includes(cell)) return mockPlayback.isOn;
       return cell instanceof Map ? cell : false;
     }),
   useLexicalNodeRemove: jest.fn(),
@@ -74,6 +77,10 @@ jest.mock('../../../colors/ColorSelectionPopover', () => ({
 jest.mock('../../../inputs/selectors/selectors', () => ({
   SelectorMainUi: () => null,
 }));
+const mockPlayback = {
+  cells: [editorInPlayback$, 'mockReadOnly'] as unknown[],
+  isOn: false,
+};
 const load = process.getBuiltinModule('module').createRequire(__filename);
 const mockSyntax = [
   load('micromark-extension-directive').directive(),
@@ -101,6 +108,7 @@ const formattedName: Paragraph = {
 const nestedEditor = jest.mocked(RC5NestedLexicalEditor);
 
 beforeEach(() => {
+  mockPlayback.isOn = false;
   nestedEditor.mockReset().mockReturnValue(<div />);
 });
 
@@ -306,6 +314,27 @@ describe.each([
     ]);
     expect(reopened.save(reopened.content)).toBe(saved);
   });
+});
+
+it.each([
+  ['its title', ':::note{title="Tides" collapse="open"}\nBody\n:::', 'Tides'],
+  ['its kind', ':::note{title="" collapse="open"}\nBody\n:::', 'Note'],
+])('tells a learner %s for a callout', (_, markdown, name) => {
+  mockPlayback.isOn = true;
+  const mdastNode = openBlock(markdown);
+  nestedEditor.mockImplementation(({ contentEditableProps, name }) => (
+    <div {...contentEditableProps}>
+      {name === 'title' ? mdastNode.attributes?.['title'] : 'Body'}
+    </div>
+  ));
+  const props = {
+    mdastNode,
+    lexicalNode: { getKey: () => 'callout' },
+  } as unknown as DirectiveEditorProps<ContainerDirective>;
+  const view = render(<AdmonitionEditor {...props} />);
+  expect(view.getByRole('button', { name })).toBeTruthy();
+  expect(view.getByRole('region', { name }).textContent).toBe('Body');
+  expect(view.container.innerHTML).not.toContain('Admonition');
 });
 
 it('writes only the name when a quote author is left', () => {

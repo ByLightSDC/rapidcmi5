@@ -49,6 +49,9 @@ import { SHAPE_PRESET_COLORS } from '../constants/colors';
 import { useBackgroundColors } from '../../../hooks/useBackgroundColors';
 import { RC5NestedLexicalEditor } from '../plugins/shared/RC5NestedLexicalEditor';
 
+const titleClass = 'rc-callout-title';
+const contentClass = 'rc-callout-content';
+
 /**
  * AdmonitionEditor
  * @param param0
@@ -105,6 +108,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
   const accent = typeof custom === 'string' && custom ? custom : undefined;
 
   const [isPlayback, readOnly] = useCellValues(editorInPlayback$, readOnly$);
+  // A field that takes text needs a name of its own.
+  const isLearning = isPlayback && readOnly;
   const toneMode = isPlayback
     ? surfaceMode(muiTheme.palette.background.default, mode)
     : mode;
@@ -205,11 +210,10 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
             overflow: 'hidden',
             '&, &.Mui-expanded': { margin: 0 },
             '&.MuiPaper-rounded': { borderRadius: layout.radius },
-            '& [aria-label="Admonition Content"], & [aria-label="Admonition Title"]':
-              {
-                padding: 0,
-                '--basePageBg': 'transparent',
-              },
+            [`& .${contentClass}, & .${titleClass}`]: {
+              padding: 0,
+              '--basePageBg': 'transparent',
+            },
           }}
         >
           <AccordionSummary
@@ -227,10 +231,9 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                   ? 'var(--rc-heading)'
                   : muiTheme.palette.text.primary,
               fontFamily: 'var(--rc-ui)',
-              '& [aria-label="Admonition Title"], & [aria-label="Admonition Title"] p':
-                {
-                  font: 'inherit',
-                },
+              [`& .${titleClass}, & .${titleClass} p`]: {
+                font: 'inherit',
+              },
               paddingInline: `${layout.inset}px`,
               paddingTop: `${layout.block}px`,
               paddingBottom: isCollapsible && !isOpen ? `${layout.block}px` : 0,
@@ -261,7 +264,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                   // words keep clear of the next column.
                   '& > div': { minWidth: isPlayback ? 0 : 'min-content' },
                   ...(!isPlayback && {
-                    '& [aria-label="Admonition Title"]': {
+                    [`& .${titleClass}`]: {
                       minWidth: controlSizes.touch,
                       minHeight: `${layout.leading}em`,
                     },
@@ -332,7 +335,13 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                   };
                 }}
                 contentEditableProps={{
-                  'aria-label': 'Admonition Title',
+                  className: titleClass,
+                  // A learner hears the title itself, or the kind without one.
+                  'aria-label': !isLearning
+                    ? 'Admonition Title'
+                    : savedTitle
+                      ? undefined
+                      : fallback,
                   'aria-placeholder': fallback,
                   placeholder: (
                     <Box
@@ -359,7 +368,7 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
               padding: `${layout.edge}px ${layout.inset}px ${layout.block}px`,
               paddingInlineStart: `${layout.inset + layout.icon + layout.gap}px`,
               ...(isPlayback && { color: 'var(--rc-text)' }),
-              '& [aria-label="Admonition Content"]': {
+              [`& .${contentClass}`]: {
                 fontFamily: 'var(--rc-ui)',
                 fontSize: layout.text,
                 lineHeight: layout.leading,
@@ -381,7 +390,8 @@ export const AdmonitionEditor: React.FC<DirectiveEditorProps> = ({
                 return { ...mdastNode, children: containerChildren };
               }}
               contentEditableProps={{
-                'aria-label': 'Admonition Content',
+                className: contentClass,
+                'aria-label': isLearning ? undefined : 'Admonition Content',
               }}
             />
           </AccordionDetails>
