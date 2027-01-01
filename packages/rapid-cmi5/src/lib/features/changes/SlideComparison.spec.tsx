@@ -1320,6 +1320,18 @@ it.each([
 /** A table as the editor writes it after an edit of a cell. */
 const editorTable = (cell: string) =>
   `<table class="rc5-table"><thead><tr><th>A</th></tr></thead><tbody><tr><td>${cell}</td></tr></tbody></table>`;
+const editorRows = (...[a, to, b, next]: string[]) =>
+  editorTable(
+    `${a}</td><td><a href="${to}">more</a></td></tr><tr><td>${b}</td><td><a href="${next}">more</a>`,
+  );
+const part = (title: string, background: string) =>
+  `:::accordionContent{title="${title}" backgroundColor="${background}"}\nFly.\n:::\n`;
+const parts = (first: string, second: string) =>
+  `::::accordion\n${part('Wren', first)}${part('Owl', second)}::::\n\nSee it`;
+const sized = (src: string, width: number) =>
+  `<img id="bird-${width}" src="${src}" width="${width}" />`;
+const smallQuiz = (id: string) =>
+  `:::quiz\n{"cmi5QuizId":"${id}","questions":[]}\n:::`;
 const birds = 'See the owl, then go.\n\nSee an owl then go home.';
 const list = '3. The wren, an owl\n4. Swift';
 it.each([
@@ -1338,6 +1350,24 @@ it.each([
   expect(screen.getByText('1 change')).toBeTruthy();
 });
 
+const threeLinks =
+  '- Wren, [more](./a)\n- Owl, [more](./b)\n- Swift, [more](./c)';
+it.each([
+  [threeLinks, '- Owl, [more](./b)\n- Swift, [more](./a)\n- Wren, [more](./c)'],
+  [threeLinks, '- Swift, [more](./a)\n- Wren, [more](./c)'],
+  [
+    '- Wren, [more](./a)\n- Owl, [more](./b)',
+    '- Owl, [more](./a)\n- Wren, [more](./b)',
+  ],
+  [
+    editorRows('Wren', './a', 'Owl', './b'),
+    editorRows('Owl', './a', 'Wren', './b'),
+  ],
+])('names exchanged addresses on moved lines in %s', (left, right) => {
+  render(compare(left, right));
+  expect(note()).toMatch(/link's address (also )?changed/);
+});
+
 it.each([
   [
     'addresses',
@@ -1349,6 +1379,18 @@ it.each([
     'addresses under one name',
     '[here](./a), [here](./b)',
     '[here](./b), [here](./a)',
+    'link',
+  ],
+  [
+    'addresses of two rows',
+    editorRows('Wren', './a', 'Owl', './b') + '\n\nSee it',
+    editorRows('Wren', './b', 'Owl', './a') + '\n\nSee it',
+    'link',
+  ],
+  [
+    'addresses of two equal sentences',
+    'Wren. Read [more](./a). Owl. Read [more](./b). See it',
+    'Wren. Read [more](./b). Owl. Read [more](./a). See it',
     'link',
   ],
   [
@@ -1382,6 +1424,30 @@ it.each([
     "picture's description",
   ],
   [
+    'backgrounds of an accordion',
+    parts('#ffeeee', '#eeeeff'),
+    parts('#eeeeff', '#ffeeee'),
+    'settings',
+  ],
+  [
+    'backgrounds of renamed sections',
+    parts('#ffeeee', '#eeeeff'),
+    parts('#eeeeff', '#ffeeee').replace('Wren', 'Bird').replace('Owl', 'Crow'),
+    'settings',
+  ],
+  [
+    'sizes of two pictures',
+    sized('./owl.svg', 100) + ' and ' + sized('./wren.svg', 200),
+    sized('./owl.svg', 200) + ' and ' + sized('./wren.svg', 100),
+    'size',
+  ],
+  [
+    'languages of two code blocks',
+    '- Look\n\n  ```js\n  a\n  ```\n\n  ```ts\n  b\n  ```\n- See it',
+    '- Look\n\n  ```ts\n  a\n  ```\n\n  ```js\n  b\n  ```\n- See it',
+    'language',
+  ],
+  [
     'comments',
     'One <!-- a --> two <!-- b -->',
     'One <!-- b --> two <!-- a -->',
@@ -1395,15 +1461,64 @@ it.each([
   },
 );
 
-it('has nothing more to say when links move with their words', () => {
-  render(
-    compare(
-      '[wren](./a) or [owl](./b) now.',
-      '[owl](./b) or [wren](./a) today.',
+it.each([
+  [
+    'links',
+    '[wren](./a) or [owl](./b) now.',
+    '[owl](./b) or [wren](./a) today.',
+  ],
+  [
+    'lines with the same link words',
+    '- Wren, [more](./a)\n- Owl, [more](./b)',
+    '- Owl, [more](./b)\n- Wren, [more](./a)',
+  ],
+  [
+    'sentences with the same link words',
+    'Wrens have [more](./a). Owls have [more](./b). See it now.',
+    'Owls have [more](./b). Wrens have [more](./a). See it today.',
+  ],
+  [
+    'rows of a table with the same link words',
+    editorRows('Wren', './a', 'Owl', './b'),
+    editorRows('Owl', './b', 'Wren', './a'),
+  ],
+  [
+    'parts of an accordion',
+    `::::accordion\n${part('Wren', '#ffeeee')}${part('Owl', '#eeeeff')}::::`,
+    `::::accordion\n${part('Owl', '#eeeeff')}${part('Wren', '#ffeeee')}::::`,
+  ],
+  [
+    'two quizzes in a tab',
+    tabs(
+      tab(
+        'Nest',
+        'See it now.\n\n' + smallQuiz('q1') + '\n\n' + smallQuiz('q2'),
+      ),
     ),
-  );
-  expect(note()).toBe('');
-});
+    tabs(
+      tab(
+        'Nest',
+        'See it today.\n\n' + smallQuiz('q2') + '\n\n' + smallQuiz('q1'),
+      ),
+    ),
+  ],
+  [
+    'sized pictures',
+    sized('./owl.svg', 100) + ' and ' + sized('./wren.svg', 200) + ' now.',
+    sized('./wren.svg', 200) + ' and ' + sized('./owl.svg', 100) + ' today.',
+  ],
+  [
+    'comments',
+    '- Wren <!-- a -->\n- Owl <!-- b -->',
+    '- Owl <!-- b -->\n- Wren <!-- a -->',
+  ],
+])(
+  'has nothing more to say when %s move with their words',
+  (_, left, right) => {
+    render(compare(left, right));
+    expect(note()).toBe('');
+  },
+);
 
 const hiddenStyle = 'style="background:url(https://example.com/a.png)"';
 it.each([
@@ -1562,6 +1677,18 @@ it.each([...ordinary])(
     expect(note()).toBe('');
   },
 );
+
+it('names only the address of a new picture with a link from the editor', () => {
+  render(
+    compare(
+      'Wren',
+      'Wren\n\n<a href="https://example.com" target="_blank"><img src="./owl.svg" /></a>',
+    ),
+  );
+  expect(note()).toBe(
+    "A link's address was added. It isn't visible on the slide.",
+  );
+});
 
 it.each([
   [
