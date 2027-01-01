@@ -1,4 +1,5 @@
-import { PlanRow } from './LessonPlan';
+import { isEqual } from 'lodash';
+import { PlanActions, PlanRow } from './LessonPlan';
 import { LessonLines } from './LessonLines';
 import { useState } from 'react';
 import { Box, Button, ButtonBase, TextField } from '@mui/material';
@@ -20,16 +21,19 @@ function CoursePlan({
   conversation,
   onWrite,
   onSettings,
+  onDiscard,
 }: {
   run: CourseRun;
   conversation: ReturnType<typeof useCourseConversation>;
   onWrite: () => void;
   onSettings: () => void;
+  onDiscard: () => void;
 }) {
   const [editing, edit] = useState<number>();
   const [search, searchFor] = useState<number>();
   const [words, setWords] = useState('');
   const { items, setItems, patch } = run;
+  const [original] = useState(items);
   const move = (from: number, to: number) => {
     const updated = items.slice();
     updated.splice(to, 0, ...updated.splice(from, 1));
@@ -191,7 +195,7 @@ function CoursePlan({
         Writing a whole course can use much of your assistant’s limit. If it
         stops, the finished slides stay here.
       </Box>
-      {!run.accepted ? (
+      {!run.accepted && (
         <>
           <Box sx={chatLayout.answer}>Where should the lessons go?</Box>
           <ButtonBase sx={chatLayout.row} onClick={() => run.accept(true)}>
@@ -204,22 +208,18 @@ function CoursePlan({
             Make a new course
           </ButtonBase>
         </>
-      ) : (
-        <Button
-          size="small"
-          sx={{ alignSelf: 'flex-start' }}
-          variant="contained"
-          onClick={onWrite}
-          disabled={
-            !items.length ||
-            items.some(
-              ({ outline }) => !outline.title.trim() || !outline.goal.trim(),
-            )
-          }
-        >
-          Write it
-        </Button>
       )}
+      <PlanActions
+        changed={!isEqual(original, items)}
+        onDiscard={onDiscard}
+        onWrite={run.accepted ? onWrite : undefined}
+        disabled={
+          !items.length ||
+          items.some(
+            ({ outline }) => !outline.title.trim() || !outline.goal.trim(),
+          )
+        }
+      />
     </Box>
   );
 }
@@ -231,6 +231,7 @@ export function CourseChat({
   onShow,
   showApplied,
   onSettings,
+  onDiscard,
   busy,
 }: {
   run: CourseRun;
@@ -240,6 +241,7 @@ export function CourseChat({
   showApplied?: (path: string) => void;
   onShow: (slide: number, lesson: number) => void;
   onSettings: () => void;
+  onDiscard: () => void;
 }) {
   const { stage, items, turn, patch } = run;
   const { input, write } = conversation;
@@ -269,6 +271,7 @@ export function CourseChat({
           run={run}
           conversation={conversation}
           onWrite={() => write(0, 'Write it')}
+          onDiscard={onDiscard}
           onSettings={onSettings}
         />
       </Box>

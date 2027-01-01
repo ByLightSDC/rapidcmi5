@@ -301,6 +301,13 @@ export function useLessonFlow({
     tryAgain,
     askOther,
     restart,
+    discardPlan: () => {
+      if (run?.stage === 'plan') run.close();
+      else lesson?.close();
+      setIntake({});
+      clear();
+      focus();
+    },
     labIndex,
     addSteps: () => {
       lesson?.change(labIndex, true);
