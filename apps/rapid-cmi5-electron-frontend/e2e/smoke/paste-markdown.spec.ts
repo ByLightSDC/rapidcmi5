@@ -380,3 +380,19 @@ test('neighbouring card links keep separate paragraphs and ordinary links stay i
     '[A\none](https://example.com/1)\n\n[B\ntwo](https://example.com/2)\n\nSee [A](https://example.com/1) and [B](https://example.com/2).',
   );
 });
+
+test('Word list levels keep their markers and text', async ({ page }) => {
+  await startLine(page);
+  const item = (level: number, marker: string, text: string) =>
+    `<p class="MsoListParagraph" style="mso-list:l0 level${level} lfo1"><!--[if !supportLists]--><span style="mso-list:Ignore">${marker}<span>&nbsp; </span></span><!--[endif]-->${text}</p>`;
+  await paste(
+    page,
+    '1. Lakes\n· Como\n2. Rivers',
+    item(1, '1.', 'Lakes') +
+      item(2, '·', '<b>Como</b>') +
+      item(1, '2.', 'Rivers'),
+  );
+  await expect(editor(page).locator('ol ul')).toHaveText('Como');
+  const { body } = await saved(page);
+  expect(body).toMatch(/1\. Lakes\n\s+[*+-] \*\*Como\*\*\n2\. Rivers/);
+});

@@ -1,3 +1,4 @@
+import { wordLists } from './wordLists';
 import { useEffect } from 'react';
 import {
   codeBlockEditorDescriptors$,
@@ -268,10 +269,26 @@ export function useMarkdownPaste(enabled: boolean) {
           !editor.isEditable() ||
           editor.isComposing() ||
           !(event instanceof ClipboardEvent) ||
-          !event.clipboardData ||
-          event.clipboardData.types.some((type) => type !== 'text/plain')
+          !event.clipboardData
         )
           return false;
+        const data = event.clipboardData;
+        if (data.types.some((type) => type !== 'text/plain')) {
+          // Word can add a picture of the text, so files do not matter here.
+          if (data.types.includes('application/x-lexical-editor')) return false;
+          const html = wordLists(data.getData('text/html'));
+          if (!html) return false;
+          // Use the same importers as a web paste, including the checks on links and media.
+          const clipboardData = new DataTransfer();
+          clipboardData.setData('text/plain', data.getData('text/plain'));
+          clipboardData.setData('text/html', html);
+          const handled = editor.dispatchCommand(
+            PASTE_COMMAND,
+            new ClipboardEvent('paste', { clipboardData }),
+          );
+          if (handled) event.preventDefault();
+          return handled;
+        }
         const selection = $getSelection();
         if (!$isRangeSelection(selection)) return false;
         const text = event.clipboardData
