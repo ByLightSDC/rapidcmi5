@@ -257,8 +257,8 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       activity('First').type('alpha');
       activity('First').press('Check answer');
 
-      expect(activity('First').queryByText('Pass')).not.toBeNull();
-      expect(activity('Second').queryByText('Fail')).not.toBeNull();
+      expect(activity('First').queryByText('Passed')).not.toBeNull();
+      expect(activity('Second').queryByText('Not passed yet')).not.toBeNull();
 
       activity('First').press('Hand in');
       activity('Second').press('Hand in');
@@ -426,7 +426,7 @@ describe.each<Layout>(['one slide', 'two tabs'])(
       await settle();
 
       expect(activity('First').field().value).toBe('alpha');
-      expect(activity('First').queryByText('Pass')).not.toBeNull();
+      expect(activity('First').queryByText('Passed')).not.toBeNull();
       expect(button('Hand in').disabled).toBe(true);
       expect(progress[id]).toMatchObject(attempt);
       expect(answers).toEqual({ [id]: { allAnswers: ['alpha'] } });
@@ -460,7 +460,7 @@ describe.each<Layout>(['one slide', 'two tabs'])(
         renderBoth(layout, auProps, contents);
         await settle();
 
-        expect(activity(title).queryByText('Pass')).not.toBeNull();
+        expect(activity(title).queryByText('Passed')).not.toBeNull();
         expect(activity(title).field().value).toBe(given[given.length - 1]);
         expect(progress['first']).toMatchObject(attempt);
         expect(answers).toEqual({ first: { allAnswers: given } });
@@ -510,7 +510,7 @@ describe('one CTF activity in a lesson', () => {
     activity('Lesson two').press('Hand in');
 
     expect(activity('Lesson one').field().value).toBe('alpha');
-    expect(activity('Lesson one').queryByText('Pass')).not.toBeNull();
+    expect(activity('Lesson one').queryByText('Passed')).not.toBeNull();
     otherLesson.unmount();
     lesson.unmount();
     expect(one.progress['flag']).toEqual(attempt);
@@ -548,7 +548,7 @@ describe('one CTF activity in a lesson', () => {
       slide.unmount();
 
       await open(content, auProps);
-      expect(activity('Again').queryByText('Pass')).not.toBeNull();
+      expect(activity('Again').queryByText('Passed')).not.toBeNull();
       activity('Again').press('Reset all');
       answerBy(step, 'Again', 'alpha');
 
@@ -866,7 +866,7 @@ describe('a page that changes while it is open', () => {
         await settle();
         for (const title of ['First', 'Joined']) {
           expect(activity(title).field().value).toBe('alpha');
-          expect(activity(title).queryByText('Pass')).not.toBeNull();
+          expect(activity(title).queryByText('Passed')).not.toBeNull();
         }
 
         await record.answerReads(null);
@@ -886,7 +886,7 @@ describe('a page that changes while it is open', () => {
       show(1);
       await record.answerReads(null);
 
-      expect(activity('First').queryByText('Pass')).not.toBeNull();
+      expect(activity('First').queryByText('Passed')).not.toBeNull();
       view.unmount();
       expect(record.writes.length).toBeGreaterThan(0);
       for (const state of record.writes) expect(state).toMatchObject(attempt);

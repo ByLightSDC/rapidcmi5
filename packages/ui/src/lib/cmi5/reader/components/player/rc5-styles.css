@@ -42,6 +42,8 @@
 :where([data-reader], [data-reader-slide]) button:focus-visible,
 :where([data-reader], [data-reader-slide]) a:focus-visible,
 :where([data-reader], [data-reader-slide]) [role='tab']:focus-visible,
+:where([data-reader], [data-reader-slide])
+  [role='group'][tabindex='-1']:focus-visible,
 :where([data-reader], [data-reader-slide]) input:focus-visible {
   outline: var(--rc-focus-width) solid var(--rc-focus);
   outline-offset: var(--rc-focus-width);
@@ -84,7 +86,6 @@
   font-size: 0.8em;
   font-weight: var(--rc-heading-weight);
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 :where([data-reader], [data-reader-slide]) .rc5-table tbody tr:last-child td {

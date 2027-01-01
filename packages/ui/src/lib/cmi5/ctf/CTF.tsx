@@ -501,7 +501,11 @@ function CTFActivity({
                           : 'text.secondary'
                     }
                   >
-                    {passed ? 'Pass' : finished ? 'Fail' : 'In Progress'}
+                    {passed
+                      ? 'Passed'
+                      : finished
+                        ? 'Not passed yet'
+                        : 'In Progress'}
                   </Typography>
                 </Stack>
                 <Stack direction="row" gap={1} alignItems="center">
