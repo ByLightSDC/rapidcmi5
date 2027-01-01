@@ -1,3 +1,4 @@
+import { animated, slide } from './support/clearAnimation';
 import { expect, test } from './support/test';
 import { openCourse, richText, writeFiles } from './support/slides';
 import {
@@ -233,6 +234,34 @@ test('the course paper and readable ink stay on the slide in Edit and Preview', 
     await expect(page.locator('header').first()).not.toHaveCSS(
       'background-color',
       'rgb(17, 17, 17)',
+    );
+  }
+});
+
+test('an animated introduction keeps its size in Edit and Preview', async ({
+  page,
+}) => {
+  await openCourse(page, [
+    'First',
+    slide(
+      ['intro'],
+      ['# Paper', animated('intro', 'Introduction.'), 'More text.'],
+    ),
+  ]);
+  await page.getByRole('button', { name: 'Next Slide', exact: true }).click();
+  for (const preview of [false, true]) {
+    if (preview)
+      await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const body = preview
+      ? lessonPreview(page).locator('[data-reader-slide]')
+      : richText(page);
+    await expect(body.getByText('Introduction.', { exact: true })).toHaveCSS(
+      'font-size',
+      '18.445px',
+    );
+    await expect(body.getByText('More text.', { exact: true })).toHaveCSS(
+      'font-size',
+      '17px',
     );
   }
 });
