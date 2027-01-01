@@ -130,7 +130,7 @@ export const LessonDrawer = ({
           <ToolbarButton
             Icon={Plus}
             label="create new lesson"
-            hint={lessonHint ?? 'Create Lesson'}
+            hint={lessonHint ?? 'Add lesson'}
             aria-describedby={lessonHint ? lessonHintId : undefined}
             variant="outlined"
             fullWidth

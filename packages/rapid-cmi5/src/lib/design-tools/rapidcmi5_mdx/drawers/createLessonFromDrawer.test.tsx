@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeProvider } from '@mui/material';
 import { configureStore } from '@reduxjs/toolkit';
 import {
@@ -208,7 +209,10 @@ it('starts a new course without errors and suggests its ID under Advanced', asyn
   expect(
     screen.getByRole<HTMLInputElement>('textbox', { name: /Course ID/ }).value,
   ).toMatch(/^https:\/\/course\/[a-f0-9-]{36}$/);
-  await submit();
+  await userEvent.type(
+    screen.getByRole('textbox', { name: /Course Name/ }),
+    '{Enter}',
+  );
   await waitFor(() =>
     expect(screen.getAllByText(/Field is required/).length).toBeGreaterThan(0),
   );
@@ -237,6 +241,17 @@ it('creates the lesson in the current block and under the course', async () => {
         ],
       ],
     ]),
+  );
+});
+
+it('creates the lesson with Enter in its name', async () => {
+  await openForm('Topic');
+  await userEvent.type(
+    screen.getByRole('textbox', { name: /Lesson Name/ }),
+    '{Enter}',
+  );
+  await waitFor(() =>
+    expect(lessonsByBlock()[1][1]).toContainEqual(['Topic', 'course/topic']),
   );
 });
 

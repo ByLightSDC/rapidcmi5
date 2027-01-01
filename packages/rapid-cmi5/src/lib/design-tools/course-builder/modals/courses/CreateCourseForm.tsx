@@ -122,11 +122,12 @@ export function CreateCourseForm({
           error={Boolean(errors?.firstAuName)}
           helperText={
             errors?.firstAuName?.message ??
-            'To add another lesson later, choose New and then Lesson.'
+            'To add another lesson later, choose Add lesson.'
           }
           name="firstAuName"
           required
           label="Name of First Lesson"
+          submitOnEnter
         />
       </Grid>
     );
@@ -172,6 +173,7 @@ export function CreateCourseForm({
             name="courseName"
             required
             label="Course Name"
+            submitOnEnter
           />
         </Grid>
         {defaultLessonField}
@@ -200,6 +202,7 @@ export function CreateCourseForm({
               name="courseId"
               required
               label="Course ID"
+              submitOnEnter
             />
           </Grid>
           <Grid size={12}>

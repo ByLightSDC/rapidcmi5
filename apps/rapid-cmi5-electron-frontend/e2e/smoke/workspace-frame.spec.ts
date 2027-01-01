@@ -646,3 +646,24 @@ test('a single broken course can be retried from the title after repair', async 
   await expect(courseButton(page)).toHaveAccessibleDescription('first');
   await expect(richText(page)).toContainText('Slide');
 });
+
+test('the course menu opens the outline over the slide at the first choice', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  await page.setViewportSize({ width: 600, height: 900 });
+  const choose = async (name: string) => {
+    await openProjectMenu(page);
+    await page.getByRole('menuitemcheckbox', { name }).click();
+  };
+  for (const tool of ['Changes', 'Project Files']) {
+    await choose(tool);
+    await expect(panelTitle(page, tool)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await choose('Course outline');
+    await expect(richText(page)).toBeAttached();
+    // The slide takes the focus a moment after it has opened.
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId('course-tree')).toBeVisible();
+  }
+});

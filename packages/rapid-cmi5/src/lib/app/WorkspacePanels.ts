@@ -52,9 +52,13 @@ export function useWorkspaceLayout(
   };
 }
 
-export const WorkspacePanelsContext = createContext<ReturnType<
-  typeof useWorkspaceLayout
-> | null>(null);
+export const WorkspacePanelsContext = createContext<
+  | (ReturnType<typeof useWorkspaceLayout> & {
+      /** Whether the side panel lies over the editing area. */
+      isCovered?: boolean;
+    })
+  | null
+>(null);
 
 /** A standalone editor can render its controls locally without the workspace. */
 export function useWorkspacePanels() {

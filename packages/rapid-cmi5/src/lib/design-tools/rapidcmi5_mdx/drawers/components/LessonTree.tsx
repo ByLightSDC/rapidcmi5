@@ -5,6 +5,7 @@ import TreeView, {
 } from 'react-accessible-treeview';
 
 import {
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -112,15 +113,19 @@ function LessonTree({
   const loading = useSelector(isCourseLoading);
   const addSlide = useAddSlide();
   const { ref: announceRef, announce } = useLiveAnnouncer();
-  const [move, setMove] = useState({ revision: 0, id: '' });
+  const [move, setMove] = useState<{
+    revision: number;
+    id: string;
+    /** What the tree unfolds while it is on screen. */
+    expanded?: NodeId[];
+  }>({ revision: 0, id: '' });
   const { promptDeleteLesson, promptDeleteSlide } = useRC5Prompts();
   const currentBlockIndex = useSelector(currentBlock);
   const localExpansion = useRef<NodeId[]>();
   const navigation = useRef<HTMLElement>(null);
   const [focusedName, setFocusedName] = useState<HTMLElement | null>(null);
 
-  // Only a change of selection should interrupt browsing the outline.
-  useLayoutEffect(() => {
+  const showOpenSlide = useCallback(() => {
     const nav = navigation.current;
     const row = nav?.querySelector('[aria-current="page"] > .outline-row');
     if (!nav || !row) return;
@@ -129,7 +134,14 @@ function LessonTree({
     if (selected.top < visible.top) nav.scrollTop += selected.top - visible.top;
     else if (selected.bottom > visible.bottom)
       nav.scrollTop += selected.bottom - visible.bottom;
-  }, [currentBlockIndex, currentAuIndex, currentSlideIndex]);
+  }, []);
+  // Only a change of selection should interrupt browsing the outline.
+  useLayoutEffect(showOpenSlide, [
+    showOpenSlide,
+    currentBlockIndex,
+    currentAuIndex,
+    currentSlideIndex,
+  ]);
   const expandedLessons = expansion ?? localExpansion;
 
   const [menuNode, setMenuNode] = useState<ILessonNode | null>(null);
@@ -239,6 +251,8 @@ function LessonTree({
 
   const handleNodeExpand = ({ treeState }: ITreeViewOnExpandProps) => {
     expandedLessons.current = Array.from(treeState.expandedIds);
+    if (isUnfolding.current) showOpenSlide();
+    isUnfolding.current = false;
   };
 
   const handleCancel = () => {
@@ -315,6 +329,23 @@ function LessonTree({
 
   const expandedIds = () =>
     expandedLessons.current ?? treeData[0]?.children ?? [];
+
+  // The lesson of a slide that opens is unfolded, and the author can fold it again.
+  const openLesson = getLessonId(currentBlockIndex, currentAuIndex);
+  const openPath =
+    courseData?.blocks?.[currentBlockIndex]?.aus?.[currentAuIndex]?.slides?.[
+      currentSlideIndex
+    ]?.filepath;
+  const shownPath = useRef<string>();
+  const isUnfolding = useRef(false);
+  useLayoutEffect(() => {
+    if (!openPath || openPath === shownPath.current) return;
+    shownPath.current = openPath;
+    const expanded = expandedLessons.current ?? [];
+    if (!expandedLessons.current || expanded.includes(openLesson)) return;
+    isUnfolding.current = true;
+    setMove((last) => ({ ...last, expanded: [...expanded, openLesson] }));
+  }, [openPath, openLesson, expandedLessons]);
 
   // The tree stores focus and expansion by position. Recreate it with the
   // new positions even if two successive moves end at the same index.
@@ -522,6 +553,7 @@ function LessonTree({
                 onNodeSelect={handleNodeSelect}
                 onExpand={handleNodeExpand}
                 defaultExpandedIds={expandedIds()}
+                expandedIds={move.expanded}
                 selectedIds={[]}
                 nodeRenderer={({
                   element,

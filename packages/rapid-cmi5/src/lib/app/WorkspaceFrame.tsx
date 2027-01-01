@@ -743,7 +743,7 @@ export function WorkspaceFrame({
                     <WorkspacePanelsContext.Provider
                       value={
                         activeTool === 'outline'
-                          ? layout
+                          ? { ...layout, isCovered: raised }
                           : { ...layout, headerActions: null, toolbar: null }
                       }
                     >

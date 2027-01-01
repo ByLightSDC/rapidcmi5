@@ -29,6 +29,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type MutableRefObject,
 } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 
@@ -126,6 +127,7 @@ import {
   type AssetUploadHandler,
   useAssetUploadHandlers,
 } from '../../../state/course/useUploadFile';
+import { useWorkspacePanels } from '../../../app/WorkspacePanels';
 import { GitContext } from '../../../state/session/GitContext';
 
 import { directiveLinter } from './code/codeMirrorUtils';
@@ -185,7 +187,12 @@ const teamScenarioOf = (text: string): ScenarioContent | undefined =>
  * its effects register the text editor and expect it to be there. Without that
  * registration a save does not see the text of the slide.
  */
-function SlideEditor() {
+function SlideEditor({
+  opensCovered,
+}: {
+  /** Whether the outline lies over the slide that opens first. */
+  opensCovered: MutableRefObject<boolean>;
+}) {
   const ref = React.useRef<MDXEditorMethods>(null);
   const slideFieldsRef = useRef<SlideFields>(null);
   const dispatch = useDispatch();
@@ -1043,8 +1050,17 @@ function SlideEditor() {
   useEffect(() => {
     if (isLoading || !needsFocusRef.current) return;
     needsFocusRef.current = false;
-    ref.current?.focus();
-  }, [content, currentSlideIndex, currentCourse, isLoading, shownSlideMark]);
+    const isCovered = opensCovered.current;
+    opensCovered.current = false;
+    if (!isCovered) ref.current?.focus();
+  }, [
+    content,
+    currentSlideIndex,
+    currentCourse,
+    isLoading,
+    shownSlideMark,
+    opensCovered,
+  ]);
   useSlideCursor(
     editorContainerRef,
     !isLoading && shownSlideMark !== undefined,
@@ -1111,10 +1127,14 @@ function SlideEditor() {
 function RC5VisualEditor() {
   const { currentCourse } = useContext(GitContext);
   const hiddenMessage = useSelector(courseHiddenMessage);
+  const isCovered = useWorkspacePanels()?.isCovered;
+  // An author who chose the outline in a narrow window has it over the slide. The
+  // slide that was already open must not take the focus, which would hide the outline.
+  const opensCovered = useRef(!!currentCourse && !!isCovered);
 
   const editor =
     currentCourse && !hiddenMessage ? (
-      <SlideEditor />
+      <SlideEditor opensCovered={opensCovered} />
     ) : (
       <Box
         sx={{
