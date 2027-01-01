@@ -1,5 +1,5 @@
 import { openBlockActions, reachGrip } from './support/properties';
-import { toRecentProjects } from '../screens';
+import { chooseInsert, toRecentProjects } from '../screens';
 import { expect, Page } from '@playwright/test';
 import {
   button,
@@ -254,6 +254,45 @@ for (const name of [
 
 const inDialog = (page: Page, name: string) =>
   page.getByRole('dialog').getByRole('button', { name, exact: true });
+
+for (const name of [
+  'Tabs',
+  'Accordion',
+  'Columns',
+  'Layout Box',
+  'Guided steps',
+  'Statement',
+  'Attributed quote',
+]) {
+  test(`Insert at the end of the slide takes one step for ${name}`, async ({
+    page,
+  }) => {
+    await openSlide(page, '# Slide', undefined, 'Slide');
+    await editor(page).first().locator(':scope > p').click();
+    await chooseInsert(page, name);
+    if (name === 'Attributed quote') {
+      await inDialog(page, 'Horizontal').click();
+      await page
+        .getByRole('dialog')
+        .locator('input[type="file"]')
+        .setInputFiles({
+          name: 'photo.svg',
+          mimeType: 'image/svg+xml',
+          buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+        });
+    }
+    if (name === 'Statement' || name === 'Attributed quote')
+      await inDialog(page, 'Apply').click();
+    await expect.poll(() => slideText(page)).toContain(':::');
+    const inserted = await slideText(page);
+    await button(page, 'Undo').click();
+    await expect.poll(() => slideText(page)).toBe('# Slide');
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Redo').click();
+    await expect.poll(() => slideText(page)).toBe(inserted);
+    await expect(button(page, 'Redo')).toBeDisabled();
+  });
+}
 
 /** The entries with a dialog, and how the author confirms it. */
 const dialogs: [string, ((page: Page) => Promise<void>)?][] = [
