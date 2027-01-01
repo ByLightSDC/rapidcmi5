@@ -212,6 +212,7 @@ async function openEditor(text: string) {
         nextText,
         () => ref.current?.getMarkdown() ?? '',
       ),
+    spellText: (text: string) => checkRef.current?.spellText(text),
     settleFields: () => checkRef.current?.settleFields(),
     showDialog: (isOpen: boolean) => {
       hasOpenDialog = isOpen;
@@ -696,12 +697,15 @@ describe('a new text for the slide', () => {
     const text = '__Bay__ &amp; shore';
     const written = { status: 'ready', text: '**Bay** & shore' };
     expect(slide.checkText(text)).toEqual(written);
+    expect(slide.spellText(text)).toBe(written.text);
+    expect(slide.spellText(UNREADABLE)).toBeUndefined();
     expect(await slide.replaceText(text)).toEqual({
       status: 'replaced',
       text: written.text,
     });
     await slide.setViewMode('source');
     expect(slide.checkText(text)).toEqual({ status: 'ready', text });
+    expect(slide.spellText(text)).toBe(text);
   });
 
   it('gives a stored text back after another slide was open', async () => {

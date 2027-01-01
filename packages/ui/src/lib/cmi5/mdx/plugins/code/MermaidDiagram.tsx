@@ -121,7 +121,7 @@ type RenderState =
  * laying out, so rendering inside a collapsed accordion / inactive tab
  * (display: none) produces clipped or overlapping labels.
  *
- * `data-mermaid-status` (loading | rendered | error) is exposed for e2e tests.
+ * `data-mermaid-status` (loading | rendered | error) tells when it is drawn.
  */
 export function MermaidDiagram({
   code,
@@ -129,6 +129,7 @@ export function MermaidDiagram({
   inEditor = false,
   fallback,
   isPicture = false,
+  isAtOnce = false,
 }: {
   code: string;
   align?: MermaidAlign;
@@ -137,6 +138,8 @@ export function MermaidDiagram({
   fallback?: ReactNode;
   /** Draws a picture that takes neither a click nor the focus. */
   isPicture?: boolean;
+  /** Draws it before it scrolls into view. Many of them hold up the page. */
+  isAtOnce?: boolean;
 }) {
   // useId returns ':r0:' style ids — mermaid uses the id in css selectors
   const diagramId = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -152,7 +155,8 @@ export function MermaidDiagram({
     const el = containerRef.current;
     if (!el || isVisible) return;
 
-    if (typeof IntersectionObserver === 'undefined') {
+    const isLaidOut = isAtOnce && el.getClientRects().length > 0;
+    if (isLaidOut || typeof IntersectionObserver === 'undefined') {
       setIsVisible(true);
       return;
     }
@@ -165,7 +169,7 @@ export function MermaidDiagram({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isVisible]);
+  }, [isAtOnce, isVisible]);
 
   useEffect(() => {
     if (!isVisible) return;

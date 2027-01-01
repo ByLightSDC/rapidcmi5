@@ -97,6 +97,11 @@ export interface WriteCheck {
     toSaved?: (text: string) => string,
   ) => TextCheck;
   /**
+   * Returns how the view that is open writes a text. Nothing for a text that the
+   * editor cannot show.
+   */
+  spellText: (text: string) => string | undefined;
+  /**
    * Returns the slide as its file held it, while the editor shows a state that
    * Undo or a new text brought back.
    */
@@ -285,6 +290,7 @@ export const writeCheckPlugin = realmPlugin<{
         settleFields: replacement.settleFields,
         replaceText: replacement.replaceText,
         checkText: replacement.checkText,
+        spellText: replacement.spellText,
         getStoredText: replacement.getStoredText,
         isSourceOpen: () => realm.getValue(sourceView$) !== null,
         showHeader: (text) => {
