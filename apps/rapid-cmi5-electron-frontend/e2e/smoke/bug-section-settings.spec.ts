@@ -1,5 +1,9 @@
 import { saveCourse, chooseMoreTool } from '../screens';
-import { chooseBlockSetting, chooseBlockWidth } from './support/properties';
+import {
+  openBlockActions,
+  chooseBlockSetting,
+  chooseBlockWidth,
+} from './support/properties';
 
 import { expect, Page, test } from './support/test';
 import { createFirstCourse, readProjectFile } from './support/project';
@@ -474,4 +478,75 @@ test('Slide properties lists headings and named blocks without paragraph excerpt
   await expect(pane).not.toContainText('Follow a packet');
   await pane.getByRole('button', { name: 'Diagram' }).click();
   await expect(pane.getByRole('heading', { name: 'Diagram' })).toBeVisible();
+});
+
+test('Properties shows a clicked paragraph and keeps it while it moves', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openSlide(page, 'First line\n\nSecond line\n\nAfter');
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  await editor(page).getByText('First line').click();
+  const down = page
+    .getByRole('complementary', { name: 'Properties' })
+    .getByRole('button', { name: 'Move down' });
+  await down.click();
+  await expect(editor(page)).toContainText(/Second.*First.*After/s);
+  await down.click();
+  await expect(editor(page)).toContainText(/Second.*After.*First/s);
+  await expect(editor(page).locator('[data-rc-selected-block]')).toHaveText(
+    'First line',
+  );
+});
+
+test('a pinned Course appearance stands beside the slide', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openSlide(page, `${'A long line of text. '.repeat(40)}\n\nAfter`);
+  await chooseMoreTool(page, 'Course Appearance');
+  const panel = page.locator('.MuiDrawer-paper', {
+    has: page.getByRole('heading', { name: 'Course appearance' }),
+  });
+  const gap = async () => {
+    const [slide, side] = [
+      await editor(page).boundingBox(),
+      await panel.boundingBox(),
+    ];
+    return slide && side ? side.x - (slide.x + slide.width) : -1;
+  };
+  await expect.poll(gap).toBeGreaterThanOrEqual(0);
+  const pin = page.getByRole('button', { name: /pin course appearance/i });
+  await pin.click();
+  await expect.poll(gap).toBeLessThan(0);
+  await expect(pin).toBeFocused();
+});
+
+test('Properties keeps a paragraph in a tab through two moves and Undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await openSlide(
+    page,
+    topLevel.replace('tabs body', 'First line\n\nSecond line\n\nThird line'),
+  );
+  const tab = editor(page)
+    .getByRole('tabpanel')
+    .filter({ hasText: 'First line' });
+  await openBlockActions(page, tab.getByText('First line'));
+  await page.getByRole('menuitem', { name: 'Block properties' }).click();
+  const panel = page.getByRole('complementary', { name: 'Properties' });
+  const paragraph = panel.getByRole('heading', { name: 'Paragraph' });
+  const down = panel.getByRole('button', { name: 'Move down' });
+  await expect(paragraph).toBeVisible();
+  await down.click();
+  await expect(tab).toContainText(/Second.*First.*Third/s);
+  await expect(paragraph).toBeVisible();
+  await down.click();
+  await expect(tab).toContainText(/Second.*Third.*First/s);
+  await expect(paragraph).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(tab).toContainText(/Second.*First.*Third/s);
+  await expect(paragraph).toBeVisible();
+  await expect(tab.locator('[data-rc-selected-block]')).toHaveText(
+    'First line',
+  );
 });

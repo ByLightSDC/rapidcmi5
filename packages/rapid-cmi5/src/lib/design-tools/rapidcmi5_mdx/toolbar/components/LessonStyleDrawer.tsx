@@ -1,4 +1,5 @@
 import {
+  pinnedToolDrawer,
   toolDrawer,
   toolPaper,
   PanelTitle,
@@ -19,7 +20,12 @@ import { useDrawerAutoHide } from './useDrawerAutoHide';
 
 import { CourseAppearance } from './CourseAppearance';
 
-export function LessonStyleDrawer() {
+export function LessonStyleDrawer({
+  hasRoom,
+}: {
+  /** Whether the slide keeps its width when the pinned drawer stands beside it. */
+  hasRoom: boolean;
+}) {
   useLexicalComposerContext(); // Ensures we are inside a Lexical editor context
   const drawerMode = useCellValue(drawerMode$);
   const changeViewMode = usePublisher(drawerMode$);
@@ -47,7 +53,11 @@ export function LessonStyleDrawer() {
       open={effectiveOpen}
       variant="persistent" // Stay open while user clicks elsewhere
       onClose={handleClose}
-      sx={toolDrawer(effectiveOpen)}
+      sx={
+        effectiveOpen && !autoHide && hasRoom
+          ? pinnedToolDrawer
+          : toolDrawer(effectiveOpen)
+      }
       PaperProps={{
         onMouseEnter: handleMouseEnter,
         onMouseLeave: handleMouseLeave,

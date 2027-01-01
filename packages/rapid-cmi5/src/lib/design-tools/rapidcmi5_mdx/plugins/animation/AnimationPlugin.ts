@@ -16,7 +16,6 @@ import { getMarkdownFn$, setMarkdownFn$ } from './state/animationCells';
 import { highlightAnimatedElement } from './utils/updateAnimationIndicators';
 import { debugLog, onAnimDirectiveClick$ } from '@rapid-cmi5/ui';
 import { BlockLibraryDrawer } from '../../toolbar/components/BlockLibraryDrawer';
-import { LessonStyleDrawer } from '../../toolbar/components/LessonStyleDrawer';
 
 /** The list that the editor was given last. */
 const givenAnimations$ = Cell<AnimationConfig[] | undefined>(undefined);
@@ -62,7 +61,6 @@ export const animationPlugin = realmPlugin<AnimationPluginParams>({
         AnimationDrawer,
         AnimationResolver,
         BlockLibraryDrawer,
-        LessonStyleDrawer,
       ],
       [getMarkdownFn$]: params?.getMarkdown ?? null,
       [setMarkdownFn$]: params?.setMarkdown ?? null,

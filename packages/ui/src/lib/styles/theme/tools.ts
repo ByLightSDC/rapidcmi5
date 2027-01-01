@@ -1,4 +1,5 @@
 import { styled } from '@mui/material/styles';
+import { readingLayout } from './reading';
 
 // Only the paper should intercept the pointer when a persistent drawer is open.
 const drawerLayer = 1400;
@@ -13,6 +14,18 @@ export const toolDrawer = (open: boolean) => ({
     pointerEvents: open ? 'auto' : 'none',
   },
 });
+
+/** A pinned drawer takes a place beside the slide, as Properties does. */
+export const pinnedToolDrawer = {
+  width: readingLayout.contentsWidth,
+  '& .MuiDrawer-paper': {
+    position: 'relative',
+    width: '100%',
+    zIndex: 'auto',
+    border: 0,
+    backgroundColor: 'transparent',
+  },
+};
 
 export const toolPaper = {
   width: 360,

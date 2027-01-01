@@ -23,6 +23,7 @@ import {
   readingLayout,
   ToolButton,
 } from '@rapid-cmi5/ui';
+import { blockUpdate } from '../draggable-block/blockCommands';
 import { $getNodeByKey, $getRoot, type LexicalEditor } from 'lexical';
 import { ArrowDown, ArrowUp, ArrowLeft, Palette, X } from 'lucide-react';
 import {
@@ -39,6 +40,7 @@ import { historyCommandOf } from '../../toolbar/historyKeys';
 import { editingAreaMinWidth } from '../../../../app/shellLayout';
 import { useElementWidth } from '../../../../hooks/useElementWidth';
 import { CourseSettings } from './CourseSettings';
+import { LessonStyleDrawer } from '../../toolbar/components/LessonStyleDrawer';
 import { useWorkspacePanels } from '../../../../app/WorkspacePanels';
 import { openSlideMark } from '../../../../state/store/courseBuilderReducer';
 import {
@@ -131,7 +133,7 @@ function SlideDetails({
 interface PaneProps {
   editor: LexicalEditor;
   selected: string | null;
-  select: (key: string | null) => void;
+  select: (key: string | null, field?: LexicalEditor) => void;
   target: (node: HTMLDivElement | null) => void;
   actions: (node: HTMLDivElement | null) => void;
   close: () => void;
@@ -180,12 +182,16 @@ function PropertiesPane({
   }, [editor, selected]);
   const move = (up: boolean) => {
     if (!block || !editor.isEditable()) return;
-    editor.update(() => {
-      const node = $getNodeByKey(block.key);
-      if (!node || node.getParent() !== $getRoot()) return;
-      if (up) node.getPreviousSibling()?.insertBefore(node);
-      else node.getNextSibling()?.insertAfter(node);
-    });
+    select(block.key, editor);
+    editor.update(
+      () => {
+        const node = $getNodeByKey(block.key);
+        if (!node || node.getParent() !== $getRoot()) return;
+        if (up) node.getPreviousSibling()?.insertBefore(node);
+        else node.getNextSibling()?.insertAfter(node);
+      },
+      editor._parentEditor ? blockUpdate(editor) : undefined,
+    );
   };
   return (
     <Stack ref={pane} spacing={1}>
@@ -261,6 +267,9 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
   );
   const slide = useSelector(openSlideMark);
   const [selected, setSelected] = useState<string | null>(null);
+  // A block that was only reached by the focus is left with it, but a block that
+  // the author clicked or moved stays chosen.
+  const chosen = useRef({ key: selected, byFocus: false });
   const [owner, setOwner] = useState(editor);
   const removers = useRef(new Map<string, () => void>());
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
@@ -275,6 +284,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
     (key: string | null, field = editor) => {
       // A pointer press can remove the field portal before the browser sends blur.
       if (open && selected && key !== selected) flushPendingFields(editor);
+      chosen.current = { key, byFocus: false };
       setOwner(field);
       setSelected(key);
     },
@@ -288,8 +298,21 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
     const pick = (event: Event) => {
       const root = editor.getRootElement();
       if (!root) return;
-      // Lexical can return focus to the slide after an edit in the properties pane.
-      if (event.type === 'focusin' && event.target === root) return;
+      const isFocus = event.type === 'focusin';
+      const { key: last, byFocus } = chosen.current;
+      // The editor itself also gets the focus after a click and after a move.
+      if (
+        isFocus &&
+        !byFocus &&
+        (event.target === root || event.target === owner.getRootElement())
+      )
+        return;
+      if (
+        event.type === 'keyup' &&
+        owner !== editor &&
+        event.target === owner.getRootElement()
+      )
+        return;
       const element =
         event.type === 'keyup'
           ? root.ownerDocument.getSelection()?.anchorNode?.parentElement
@@ -298,7 +321,9 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
         root,
         element instanceof Element ? element : null,
       );
-      select(block ? findKeyForDOMElement(editor, block) : null);
+      const key = block ? findKeyForDOMElement(editor, block) : null;
+      select(key);
+      chosen.current.byFocus = isFocus && (key !== last || byFocus);
     };
     const events = ['pointerdown', 'focusin', 'keyup'];
     return editor.registerRootListener((root, previous) => {
@@ -307,7 +332,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
         root?.addEventListener(event, pick, true);
       }
     });
-  }, [editor, select]);
+  }, [editor, owner, select]);
   const show = useCallback(
     (key: string, button: HTMLElement, field = editor) => {
       if (!available || !field.getElementByKey(key)) return false;
@@ -406,6 +431,7 @@ function PropertiesLayout({ children }: { children: ReactNode }) {
             {pane}
           </Box>
         ))}
+      <LessonStyleDrawer hasRoom={!narrow && !open} />
     </PropertiesFrame>
   );
 }
