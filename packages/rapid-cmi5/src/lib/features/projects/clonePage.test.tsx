@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import type { ReactNode } from 'react';
+import { type ContextType, type ReactNode, useContext } from 'react';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { ProductThemeProvider, setModal } from '@rapid-cmi5/ui';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NotificationsProvider } from '@toolpad/core';
+import { fs as zenFs } from '@zenfs/core';
 import { Provider } from 'react-redux';
 import { SelectGitDialogs } from '../../design-tools/course-builder/modals/git/SelectGitDialogs';
 import { repoNameInUseMessage } from '../../services/course/messages';
@@ -19,8 +20,10 @@ import {
   forgetTypedAccounts,
   typedAccountFor,
 } from '../../services/git/typedAccounts';
+import { BrowserStore } from '../../services/storage/browserStore';
 import type { GitFS } from '../../services/storage/fileSystem';
 import { createNewFsInstance } from '../../services/storage/gitFsInstance';
+import { projectsOn } from '../../services/storage/test/browserProjects';
 import { TestFolder } from '../../services/storage/test/folderHandle';
 import {
   createWebLocks,
@@ -28,7 +31,7 @@ import {
 } from '../../services/storage/test/webLocks';
 import { gitPushModalId } from '../../state/dialogs/constants';
 import { ViewModeEnum } from '../../state/dialogs/CourseBuilderTypes';
-import { GitContextProvider } from '../../state/session/GitContext';
+import { GitContext, GitContextProvider } from '../../state/session/GitContext';
 import { RapidCmi5OptsProvider } from '../../state/session/RapidCmi5OptsContext';
 import {
   changeViewMode,
@@ -49,6 +52,7 @@ jest.mock('@zenfs/core', () => {
     StoreFS: class {},
     SyncTransaction: class {},
     Sync: (FileSystem: unknown) => FileSystem,
+    configure: async () => undefined,
   };
 });
 
@@ -308,6 +312,37 @@ it('opens a repository that has no saves', async () => {
   await clone();
   await expectOpen({ hasCourse: false });
   expect(parent.text('harbor/.rapid-git/config')).toContain(`url = ${url}`);
+});
+
+it('takes only the project that is deleted off the list', async () => {
+  let git: ContextType<typeof GitContext> | undefined;
+  const Probe = () => {
+    git = useContext(GitContext);
+    return null;
+  };
+  commitCourse();
+  await show(undefined, <Probe />);
+  const listed = async () =>
+    (await gitFs.getRecentProjects()).map(({ name }) => name);
+  await clone();
+  await expectOpen();
+  const folder = store.getState().repoManager.repoAccessObject;
+  expect(await listed()).toEqual(['harbor']);
+
+  jest.spyOn(BrowserStore, 'open').mockResolvedValue(projectsOn(() => zenFs));
+  await zenFs.promises.mkdir('/inBrowser');
+  await act(async () => git?.openSandbox());
+  expect(store.getState().repoManager.repoAccessObject).not.toEqual(folder);
+  await act(async () => git?.handleDeleteCurrentRepo());
+  expectNotOpen();
+  expect(await listed()).toEqual(['harbor']);
+
+  act(() => {
+    store.dispatch(setCurrentRepo(folder));
+  });
+  await act(async () => git?.handleDeleteCurrentRepo());
+  expect(await listed()).toEqual([]);
+  expect(parent.files()).toEqual(['other/notes.md']);
 });
 
 describe('a repository that needs a sign-in', () => {

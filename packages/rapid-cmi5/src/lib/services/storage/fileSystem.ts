@@ -246,9 +246,6 @@ export class GitFS {
   public isMountStarted = false;
   public isElectron = false;
   public cache = {};
-  // This allows us to remove a recent project from the recents list
-  // If we delete it in the UI
-  public currentProjectRecentsId?: string = undefined;
 
   /** The lease under which each store was opened. */
   private leases = new Map<StorageRoot, WriterLease>();
@@ -256,6 +253,7 @@ export class GitFS {
   private mounts = new Map<string, FileSystem>();
   /** The folders on the author's disk that this tab has open. */
   private folders = new PickedFolders();
+  /** The entry of each opened folder in the list of recent projects. */
   private readonly recentFolders = new Map<
     string,
     { id: string; folder: FileSystemDirectoryHandle }
@@ -1108,7 +1106,8 @@ export class GitFS {
             : [];
         await options.onOpen?.(r, warnings);
         opened = true;
-        this.currentProjectRecentsId = sameId;
+        // An earlier folder can have had the same place.
+        this.recentFolders.delete(root);
         if (sameId) {
           this.recentFolders.set(root, { id: sameId, folder });
           if (names.length) await saveTemporaryNames(sameId, []);
@@ -1146,6 +1145,15 @@ export class GitFS {
       // still remove them after a failure was reported.
       await listAnswer(delMany(['courses/' + id, temporaryNamesKey(id)]));
     }
+  }
+
+  /** Takes a deleted folder off the list, where a browser project is not. */
+  async removeDeletedFolder(r: RepoAccessObject) {
+    const root = getRepoPath(r);
+    const recent = this.recentFolders.get(root);
+    if (!recent) return;
+    this.recentFolders.delete(root);
+    await this.removeRecentProject(recent.id);
   }
 
   /**
@@ -1284,7 +1292,7 @@ export class GitFS {
         this.openLocalDirectory(repoDir, getRepoPath(r));
       } catch (error) {
         console.error(error);
-        this.currentProjectRecentsId = undefined;
+        this.recentFolders.delete(getRepoPath(r));
         throw new UnfinishedProjectError(repoName, error);
       }
     } catch (error) {
@@ -1380,7 +1388,6 @@ export class GitFS {
         IDB_TIMEOUT_MS,
       );
       this.recentFolders.set(root, { id: same.id, folder: dirHandle });
-      this.currentProjectRecentsId = same.id;
       if (replaced && replaced !== same.id)
         await this.removeUnlessRenaming(replaced);
       return;
@@ -1411,7 +1418,6 @@ export class GitFS {
       IDB_TIMEOUT_MS,
     );
     this.recentFolders.set(root, { id, folder: dirHandle });
-    this.currentProjectRecentsId = id;
     if (replaced) await this.removeUnlessRenaming(replaced);
 
     // Enforce 10-project limit: remove oldest entries beyond the cap
