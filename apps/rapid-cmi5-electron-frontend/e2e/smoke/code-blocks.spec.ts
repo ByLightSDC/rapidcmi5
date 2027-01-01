@@ -205,9 +205,11 @@ test('diagram errors count front matter and comments in the editor', async ({
   await source.fill(
     '---\ntitle: Water\n---\n%% summary\ngraph TD\nA-->B\n%% next\nB[Lake',
   );
-  const alert = dialog.getByRole('alert');
+  // A second message follows when the first diagram was drawn in time.
+  const alert = dialog
+    .getByRole('alert')
+    .filter({ hasText: 'at or before line 8' });
   await expect(alert).toBeVisible();
-  await expect(alert).toContainText('at or before line 8');
   await expect(alert.locator('pre:visible')).toContainText('A-->BB[Lake');
 });
 
