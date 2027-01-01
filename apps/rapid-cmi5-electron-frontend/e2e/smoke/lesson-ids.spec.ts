@@ -1,3 +1,4 @@
+import { writeFiles } from './support/slides';
 import {
   startNewCourse,
   openAdvancedCourseFields,
@@ -8,6 +9,7 @@ import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 import {
   chooseProject,
+  openProject,
   courseDirectory,
   createFirstCourse,
   readProjectFile,
@@ -69,7 +71,10 @@ async function exportCourse(page: Page) {
   expect(
     aus.map(({ id }: { id: string }) => id.replace(`${courseId}/`, '')),
   ).toEqual(lessons.map(([, id]) => id));
-  return { content, lessons };
+  const rules = [...manifest.matchAll(/moveOn="([^"]*)"/g)].map(
+    ([, rule]) => rule,
+  );
+  return { content, lessons, rules };
 }
 
 test.beforeEach(async ({ context }) => {
@@ -124,4 +129,96 @@ test('a renamed lesson keeps its id, and a new lesson with the old name gets ano
     ['Start', 'copy/start'],
     ['Introduction', 'copy/introduction'],
   ]);
+});
+
+function lessonRuleDialog(page: Page) {
+  const open = async () => {
+    await page.getByRole('button', { name: 'lesson options' }).click();
+    await page.getByRole('menuitem', { name: 'Move On Criteria' }).click();
+  };
+  const dialog = page.getByRole('dialog');
+  const rule = dialog.getByRole('combobox', { name: 'Move On Criteria' });
+  const save = async () => {
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(await saveFiles(page)).toBeHidden();
+  };
+  return { dialog, rule, open, save };
+}
+
+test('Move On Criteria shows the rule of a new lesson and changes it only when asked', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const { dialog, rule, open, save } = lessonRuleDialog(page);
+  await open();
+  await expect(rule).toHaveText('Completed or passed');
+  await dialog.getByRole('spinbutton').fill('5');
+  await save();
+  const file = await readProjectFile(page, 'first/RC5.yaml');
+  expect(file).toContain('slideDwellSeconds: 5');
+  expect(file).not.toContain('moveOnCriteria');
+  expect((await exportCourse(page)).rules).toEqual(['CompletedOrPassed']);
+
+  await open();
+  await rule.click();
+  await page.getByRole('option', { name: 'Completed and passed' }).click();
+  await save();
+  expect((await exportCourse(page)).rules).toEqual(['CompletedAndPassed']);
+});
+
+test('a legacy lesson rule survives a time change and can be reset to the default', async ({
+  page,
+}) => {
+  await createFirstCourse(page);
+  const path = 'first/RC5.yaml';
+  const original = await readProjectFile(page, path);
+  const { dialog, rule, open, save } = lessonRuleDialog(page);
+  const load = async (fields: string) => {
+    await writeFiles(page, {
+      [path]: (original ?? '').replace(
+        '        slides:',
+        `        ${fields}\n        slides:`,
+      ),
+    });
+    await openProject(page);
+    await open();
+  };
+  await load('moveOn: CompletedAndPassed');
+  await expect(rule).toHaveText('Completed and passed');
+  await dialog.getByRole('spinbutton').fill('5');
+  await save();
+  const timed = await readProjectFile(page, path);
+  expect(timed).toContain('slideDwellSeconds: 5');
+  expect(timed).toContain('moveOn: CompletedAndPassed');
+  expect(timed).not.toContain('moveOnCriteria');
+  expect((await exportCourse(page)).rules).toEqual(['CompletedAndPassed']);
+  await open();
+  await rule.click();
+  await page.getByRole('option', { name: 'Completed or passed' }).click();
+  await save();
+  expect(await readProjectFile(page, path)).not.toContain('moveOn');
+  expect((await exportCourse(page)).rules).toEqual(['CompletedOrPassed']);
+
+  await load('moveOn: CustomRule');
+  await expect(rule).toHaveText('CustomRule');
+  await dialog.getByRole('spinbutton').fill('6');
+  await save();
+  expect(await readProjectFile(page, path)).toContain('moveOn: CustomRule');
+  expect((await exportCourse(page)).rules).toEqual(['CustomRule']);
+
+  await load('moveOn: Completed\n        moveOnCriteria: passed');
+  await expect(rule).toHaveText('Passed');
+  await dialog.getByRole('spinbutton').fill('7');
+  await save();
+  const both = await readProjectFile(page, path);
+  expect(both).toContain('moveOn: Completed');
+  expect(both).toContain('moveOnCriteria: passed');
+  expect((await exportCourse(page)).rules).toEqual(['Passed']);
+  await open();
+  await rule.click();
+  await page.getByRole('option', { name: 'Passed', exact: true }).click();
+  await save();
+  expect(await readProjectFile(page, path)).not.toContain('moveOn:');
+  expect((await exportCourse(page)).rules).toEqual(['Passed']);
 });

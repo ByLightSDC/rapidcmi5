@@ -1,4 +1,8 @@
-import { CourseAU, getStoredActivities } from '@rapid-cmi5/cmi5-build-common';
+import {
+  CourseAU,
+  getStoredActivities,
+  lessonMoveOn,
+} from '@rapid-cmi5/cmi5-build-common';
 
 export const MANY_LABS_ERROR =
   'This lesson has more than one lab. Keep one lab in each lesson.';
@@ -42,10 +46,7 @@ export const addLabs = (counts: LabCount[]): LabCount => ({
  */
 export const isLessonRuleOn = (
   lesson?: Pick<CourseAU, 'moveOn' | 'moveOnCriteria'>,
-): boolean =>
-  lesson?.moveOnCriteria
-    ? lesson.moveOnCriteria !== 'not-applicable'
-    : lesson?.moveOn !== 'NotApplicable';
+): boolean => lessonMoveOn(lesson) !== 'NotApplicable';
 
 /** Returns what is wrong with the labs of a lesson together. */
 export const getLabProblem = (

@@ -1,4 +1,4 @@
-import { CourseAU, CourseData } from '../types';
+import { CourseAU, CourseData, lessonMoveOn } from '../types';
 import { RC5_FILENAME } from './courseParser';
 import { getLessonFolder } from './lessonFolder';
 import { checkCourseId, NOT_ALLOWED_IN_XML } from './xmlCharacters';
@@ -287,24 +287,8 @@ export function generateCmi5Xml(courseData: CourseData) {
     for (const au of block.aus) {
       const auId = getLessonId({ blockId, au });
 
-      // Map moveOnCriteria (lowercase) to CMI5 spec format
-      // Or use legacy moveOn field if moveOnCriteria is not set
-      let moveOnValue = 'CompletedOrPassed'; // Default
-      if (au.moveOnCriteria) {
-        const moveOnMap: Record<string, string> = {
-          completed: 'Completed',
-          passed: 'Passed',
-          'completed-and-passed': 'CompletedAndPassed',
-          'not-applicable': 'NotApplicable',
-        };
-        moveOnValue = moveOnMap[au.moveOnCriteria] || 'CompletedOrPassed';
-      } else if (au.moveOn) {
-        // Use legacy moveOn field (already in correct format)
-        moveOnValue = au.moveOn;
-      }
-
       cmi5XmlContent += `
-                <au id="${toXmlAttribute(auId)}" moveOn="${toXmlAttribute(moveOnValue)}">
+                <au id="${toXmlAttribute(auId)}" moveOn="${toXmlAttribute(lessonMoveOn(au))}">
                     <title>
                         <langstring lang="en-US">${toXmlText(au.auName)}</langstring>
                     </title>

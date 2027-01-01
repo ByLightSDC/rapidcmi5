@@ -585,6 +585,10 @@ describe('a course with two blocks', () => {
       expect(
         screen.getByRole('combobox', { name: /Move On Criteria/i }),
       ).toBeTruthy();
+      fireEvent.mouseDown(
+        screen.getByRole('combobox', { name: /Move On Criteria/i }),
+      );
+      await click(screen.getByRole('option', { name: 'Completed and passed' }));
       await click(screen.getByRole('button', { name: 'Save' }));
 
       expect(

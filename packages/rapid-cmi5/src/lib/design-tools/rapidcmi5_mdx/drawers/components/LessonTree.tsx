@@ -32,11 +32,12 @@ import {
   outlineLabel,
 } from '../../../../state/course/lessonNode';
 import { ILessonNodeSelectProps, LessonTreeNode } from './LessonTreeNode';
-import { CourseData, MoveOnCriteriaEnum } from '@rapid-cmi5/cmi5-build-common';
+import { CourseData, lessonMoveOn } from '@rapid-cmi5/cmi5-build-common';
 
 import { RC5Context } from '../../../../state/course/RC5Context';
 import { useRC5Prompts } from '../../../../state/dialogs/useRC5Prompts';
 import { Renamer } from './Renamer';
+import { type LessonRule } from '../../../../services/course/moveOnCriteria';
 import { MoveOnCriteriaForm } from './MoveOnCriteriaForm';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -143,8 +144,16 @@ function LessonTree({
   // The tree clears a selection only when it renders again, so a refused
   // selection renders it to let the author pick the same slide again.
   const [, renderTreeAgain] = useReducer((count: number) => count + 1, 0);
+  const lessonForRule =
+    moveOnCriteriaForm?.lesson !== undefined &&
+    moveOnCriteriaForm.block !== undefined
+      ? courseData?.blocks?.[moveOnCriteriaForm.block]?.aus?.[
+          moveOnCriteriaForm.lesson
+        ]
+      : undefined;
   const handleMoveOn = (
-    moveOn: MoveOnCriteriaEnum,
+    moveOn: LessonRule | undefined,
+    label: string,
     slideDwellSeconds: number,
   ) => {
     if (moveOnCriteriaForm) {
@@ -152,7 +161,7 @@ function LessonTree({
     }
     setMoveOnCriteriaForm(null);
     displayToaster({
-      message: `Move on criteria for AU changed to ${moveOn.replace('-', ' ')}`,
+      message: `Move On Criteria: ${label}`,
       severity: 'success',
     });
   };
@@ -618,22 +627,8 @@ function LessonTree({
                     setMoveOnCriteriaForm(null);
                   }}
                   handleModalAction={handleMoveOn}
-                  currentMoveOn={
-                    moveOnCriteriaForm.lesson !== undefined &&
-                    moveOnCriteriaForm.block !== undefined
-                      ? courseData?.blocks?.[moveOnCriteriaForm.block]?.aus?.[
-                          moveOnCriteriaForm.lesson
-                        ]?.moveOnCriteria
-                      : undefined
-                  }
-                  currentSlideDwellSeconds={
-                    moveOnCriteriaForm.lesson !== undefined &&
-                    moveOnCriteriaForm.block !== undefined
-                      ? courseData?.blocks?.[moveOnCriteriaForm.block]?.aus?.[
-                          moveOnCriteriaForm.lesson
-                        ]?.slideDwellSeconds
-                      : undefined
-                  }
+                  currentMoveOn={lessonMoveOn(lessonForRule)}
+                  currentSlideDwellSeconds={lessonForRule?.slideDwellSeconds}
                 />
               )}
             </div>

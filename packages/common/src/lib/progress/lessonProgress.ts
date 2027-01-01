@@ -5,6 +5,8 @@ import { EXIT, SKIP, visit } from 'unist-util-visit';
 import {
   AdmonitionTypes,
   CourseAU,
+  lessonMoveOn,
+  moveOnValues,
   defaultCodeDescription,
   defaultPassingScore,
   SlideActivityStatus,
@@ -50,14 +52,6 @@ type ActivityDirectiveData = {
 };
 
 const DEFAULT_MOVE_ON: CourseStructure['moveOn'] = 'CompletedOrPassed';
-
-const moveOnCriteriaMap: Record<string, CourseStructure['moveOn']> = {
-  completed: 'Completed',
-  passed: 'Passed',
-  'completed-and-passed': 'CompletedAndPassed',
-  'completed-or-passed': 'CompletedOrPassed',
-  'not-applicable': 'NotApplicable',
-};
 
 function createSlideIdentifiers(auJson: CourseAU): SlideIdentifier[] {
   const slides = auJson.slides ?? [];
@@ -518,9 +512,9 @@ export function countProgressSteps(
 }
 
 function getMoveOn(auJson: CourseAU): CourseStructure['moveOn'] {
-  return auJson.moveOnCriteria
-    ? moveOnCriteriaMap[auJson.moveOnCriteria] || auJson.moveOn
-    : auJson.moveOn;
+  if (!auJson.moveOnCriteria && !auJson.moveOn) return undefined;
+  const rule = lessonMoveOn(auJson);
+  return Object.values(moveOnValues).find((value) => value === rule);
 }
 
 export function createLessonProgress(

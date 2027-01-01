@@ -20,15 +20,8 @@ export const CourseAuSchema = z.object({
   description: z.string().optional(),
   promptClassId: z.boolean().optional(),
   defaultClassId: z.string().optional(),
-  moveOn: z
-    .enum([
-      'Passed',
-      'Completed',
-      'CompletedAndPassed',
-      'CompletedOrPassed',
-      'NotApplicable',
-    ])
-    .optional(),
+  // Older courses can carry a rule the editor does not offer.
+  moveOn: z.string().optional(),
   slides: z.array(SlideSchema),
   title: z.string().optional(),
   rangeosScenarioName: z.string().optional(),
@@ -55,3 +48,20 @@ export const CourseAuSchema = z.object({
 export const DEFAULT_SLIDE_DWELL_SECONDS = 60;
 
 export type CourseAU = z.infer<typeof CourseAuSchema>;
+
+export const moveOnValues = {
+  completed: 'Completed',
+  passed: 'Passed',
+  'completed-and-passed': 'CompletedAndPassed',
+  'not-applicable': 'NotApplicable',
+  'completed-or-passed': 'CompletedOrPassed',
+} as const;
+
+/** Returns the rule written to the manifest, including rules from older courses. */
+export function lessonMoveOn(
+  lesson?: Pick<CourseAU, 'moveOn' | 'moveOnCriteria'>,
+) {
+  if (lesson?.moveOnCriteria)
+    return moveOnValues[lesson.moveOnCriteria] ?? 'CompletedOrPassed';
+  return lesson?.moveOn || 'CompletedOrPassed';
+}
