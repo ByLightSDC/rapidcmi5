@@ -1,5 +1,6 @@
 import {
   SlideActivityType,
+  averageScore,
   type CourseAUProgress,
 } from '@rapid-cmi5/cmi5-build-common';
 
@@ -209,6 +210,20 @@ function progressFixture(): CourseAUProgress {
 }
 
 describe('buildUnitResult', () => {
+  it('ignores stored full marks for a survey without changing the record', () => {
+    const unit = progressFixture();
+    unit.slideActivitiesMeta['a.md'] = {
+      one: {
+        ...gradedMeta,
+        questions: [{ typeAttributes: { grading: 'none' } }],
+      },
+    };
+    const statuses = unit.progress.activityStatus;
+    statuses['a.md::one'] = { ...statuses['a::one'], score: score(100) };
+    delete statuses['a::one'];
+    expect(averageScore(unit)?.raw).toBe(84);
+    expect(statuses['a.md::one'].score?.raw).toBe(100);
+  });
   it('builds a passed result on the transition into passed', () => {
     const result = buildUnitResult({
       previous: { completed: false, passed: false },

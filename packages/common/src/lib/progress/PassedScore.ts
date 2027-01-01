@@ -5,6 +5,8 @@ import type {
 
 import type { CourseAUProgress } from './CourseAUProgress';
 
+import { acceptsEveryAnswer } from './quizScore';
+import { SlideActivityType } from '../types/activities';
 import { readActivityId } from './ActivityStatusKey';
 
 // The omission belongs only to the metadata parsed for this visit.
@@ -74,12 +76,31 @@ export function readPassedScore(
   return status?.passed ? readStoredScore(status.passedScore) : undefined;
 }
 
+// Older records include full marks for surveys. Keep the record as it was.
+export function activityGrade(
+  unit: CourseAUProgress,
+  key: string,
+  status: SlideActivityStatus,
+) {
+  const id = readActivityId(key, status.slideGuid);
+  const meta =
+    id === undefined
+      ? undefined
+      : unit.slideActivitiesMeta[status.slideGuid]?.[id];
+  if (
+    meta?.type === SlideActivityType.QUIZ &&
+    acceptsEveryAnswer(meta.questions ?? [])
+  )
+    return undefined;
+  return readPassedScore(status) ?? status.score;
+}
+
 /** The grade of a lesson is the average of the activities that count. */
 export function averageScore(
   courseAUProgress: CourseAUProgress,
 ): SlideActivityScore | null {
   const scores = countedActivities(courseAUProgress)
-    .map(([, status]) => readPassedScore(status) ?? status.score)
+    .map(([key, status]) => activityGrade(courseAUProgress, key, status))
     .filter((score) => score !== undefined);
 
   if (!scores.length) return null;

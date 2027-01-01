@@ -55,6 +55,7 @@ describe('QuizScore', () => {
     render(<QuizScore quiz={{ ...quiz, questions: [question] }} score={100} />);
 
     expect(screen.queryByText(/Required score/)).toBeNull();
+    expect(screen.queryByText(/Your score/)).toBeNull();
   });
 });
 it.each([

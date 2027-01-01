@@ -117,6 +117,7 @@ export function visitLesson(lesson: CourseAU, show: Dispatch) {
         required,
         score,
         passingScore,
+        metadata?.questions,
       );
       const now = new Date().toISOString();
       const credit = keepEarnedPass(unit, id, {

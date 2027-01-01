@@ -151,6 +151,55 @@ describe('the results that the learner sees', () => {
     shown = [];
   });
 
+  it('completes a survey without a grade, even alongside a scored quiz', () => {
+    const survey = QuizContentSchemaZod.parse({
+      ...question,
+      title: 'Thoughts',
+      cmi5QuizId: 'thoughts',
+      questions: [
+        {
+          ...question.questions[0],
+          typeAttributes: { grading: 'none', correctAnswer: '' },
+        },
+      ],
+    });
+    const poll = activity('quiz', survey);
+    const respond = (session: ReturnType<typeof start>) => {
+      session.view(0);
+      session.submit(0, {
+        activityType: RC5ActivityTypeEnum.quiz,
+        activityContent: survey,
+        scoreData: { allAnswers: ['Good'] },
+      });
+    };
+    const alone = start(poll);
+    respond(alone);
+    expect(alone.get().progress.auProgress).toBe(100);
+    expect(lessons()[0].payload).toMatchObject({
+      scoredActivityCount: 0,
+      gradePercent: undefined,
+    });
+    const both = start(
+      [
+        poll,
+        activity('quiz', {
+          ...quiz,
+          title: 'Lakes',
+          completionRequired: 'attempted',
+        }),
+      ].join('\n\n'),
+    );
+    respond(both);
+    answer(both, 0, 'Como');
+    expect(lessons()[1].payload).toMatchObject({
+      scoredActivityCount: 1,
+      gradePercent: 0,
+      activities: [
+        { title: 'Thoughts', scoreLabel: 'Complete' },
+        { title: 'Lakes', scoreLabel: '0%' },
+      ],
+    });
+  });
   it('are the grade of each attempt and the lesson result once', () => {
     const session = start(activity('quiz', quiz));
     session.view(0);

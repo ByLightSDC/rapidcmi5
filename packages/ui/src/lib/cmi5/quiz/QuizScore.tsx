@@ -29,6 +29,8 @@ export function QuizScore({
   quiz: QuizContent;
   score: number;
 }) {
+  if (acceptsEveryAnswer(quiz.questions))
+    return <Typography role="status">Answers submitted</Typography>;
   const passMark = quizPassMark(quiz);
   const hasPassMark = passMark !== undefined;
   const isPassed = hasPassMark && score >= passMark;

@@ -11,7 +11,7 @@ import { doesScorePass } from './ScoreUtils';
 import { getActivityStatusKey } from './ActivityStatusKey';
 import { readPassedScore } from './PassedScore';
 import { acceptsAnyAttempt } from './lessonProgress';
-import { scoreAnswers } from './quizScore';
+import { acceptsEveryAnswer, scoreAnswers } from './quizScore';
 
 type CompletionPolicy = {
   meetsCriteria: boolean;
@@ -95,7 +95,16 @@ export function evaluateAttempt(
   requirement: string | undefined,
   score?: SlideActivityScore,
   passingScore?: number,
+  questions?: unknown[],
 ) {
+  if (type === SlideActivityType.QUIZ && acceptsEveryAnswer(questions ?? [])) {
+    return {
+      passed: true,
+      meetsCriteria: true,
+      sendCompletedVerb: true,
+      sendGradingVerb: false,
+    };
+  }
   const passed = determinePassed(score, passingScore);
   return { passed, ...getCompletionPolicy(type, requirement, passed) };
 }
@@ -132,7 +141,13 @@ export function calculateActivityScore(
   activityData: ActivityScore,
   activityType: ActivityType,
   calculateQuizScore = scoreAnswers,
-): { score: SlideActivityScore; passingScore: number } {
+): { score?: SlideActivityScore; passingScore?: number } {
+  if (
+    activityType === SlideActivityType.QUIZ &&
+    'questions' in activityData.activityContent &&
+    acceptsEveryAnswer(activityData.activityContent.questions)
+  )
+    return {};
   if (activityType === SlideActivityType.CODE_RUNNER) {
     const response = activityData.scoreData as { isSuccess?: boolean };
     return {
