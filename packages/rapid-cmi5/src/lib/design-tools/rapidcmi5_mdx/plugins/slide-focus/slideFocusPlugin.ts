@@ -340,6 +340,56 @@ function followClickFromBlock(editor: LexicalEditor) {
   );
 }
 
+// The page has no caret while a whole block is selected, so a click with Shift
+// would select from the start of the slide. It selects from that block instead.
+function extendFromBlock(editor: LexicalEditor) {
+  const start = (event: MouseEvent) => {
+    const { target } = event;
+    if (
+      !event.shiftKey ||
+      event.button !== 0 ||
+      !editor.isEditable() ||
+      !(target instanceof Node)
+    )
+      return;
+    const key = editor.read(() => {
+      const selection = $getSelection();
+      return $isNodeSelection(selection) &&
+        !$isDecoratorNode($getNearestNodeFromDOMNode(target))
+        ? selection.getNodes()[0]?.getKey()
+        : undefined;
+    });
+    const block = key ? editor.getElementByKey(key) : null;
+    const parent = block?.parentNode;
+    const page = block?.ownerDocument.getSelection();
+    if (!block || !parent || !page) return;
+    const index = Array.from<Node>(parent.childNodes).indexOf(block);
+    const isBefore =
+      block.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING;
+    // The block itself belongs to the selection in both directions.
+    const offset = isBefore ? index + 1 : index;
+    page.collapse(parent, offset);
+    // The browser moves this start into the text beside the block.
+    block.ownerDocument.addEventListener(
+      'mouseup',
+      () => {
+        if (parent.isConnected && page.focusNode)
+          page.setBaseAndExtent(
+            parent,
+            offset,
+            page.focusNode,
+            page.focusOffset,
+          );
+      },
+      { capture: true, once: true },
+    );
+  };
+  return editor.registerRootListener((root, previous) => {
+    previous?.removeEventListener('mousedown', start, true);
+    root?.addEventListener('mousedown', start, true);
+  });
+}
+
 // Waiting for the active editor would miss the first key after a click
 // into a nested editor when selectionchange is still pending.
 function PageSelection() {
@@ -349,6 +399,7 @@ function PageSelection() {
   useEffect(() => protectSelectedBlock(editor), [editor]);
   useEffect(() => followPageSelection(editor, realm), [editor, realm]);
   useEffect(() => followClickFromBlock(editor), [editor]);
+  useEffect(() => extendFromBlock(editor), [editor]);
   return null;
 }
 
