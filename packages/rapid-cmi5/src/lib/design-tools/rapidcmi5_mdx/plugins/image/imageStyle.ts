@@ -111,8 +111,8 @@ function readImageParts(parts: Part[]): ImageStyle {
   const lengths = shadow.filter((word) => !Number.isNaN(parseFloat(word)));
   return {
     opacity: readNumber(opacity, 1) / (opacity.endsWith('%') ? 100 : 1),
-    isFlipVertical: scale.x < 0,
-    isFlipHorizontal: scale.y < 0,
+    isFlipVertical: scale.y < 0,
+    isFlipHorizontal: scale.x < 0,
     borderStyle: readValue(parts, 'border-style') || 'solid',
     borderWidth: readNumber(readValue(parts, 'border-width'), 0),
     borderColor: readValue(parts, 'border-color') || '#000000',
@@ -188,8 +188,8 @@ export function updateImageStyle(style: string, next: ImageStyle): string {
   );
   update(['isFlipVertical', 'isFlipHorizontal'], () => {
     const scale = readScale(parts);
-    const x = Math.abs(scale.x) * (next.isFlipVertical ? -1 : 1);
-    const y = Math.abs(scale.y) * (next.isFlipHorizontal ? -1 : 1);
+    const x = Math.abs(scale.x) * (next.isFlipHorizontal ? -1 : 1);
+    const y = Math.abs(scale.y) * (next.isFlipVertical ? -1 : 1);
     const transform = readValue(parts, 'transform');
     const content = x === 1 && y === 1 ? '' : `${x}, ${y}`;
     write('transform', withFunction(transform, 'scale', content));
