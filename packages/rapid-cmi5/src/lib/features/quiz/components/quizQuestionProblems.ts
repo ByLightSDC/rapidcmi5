@@ -7,6 +7,7 @@ import * as yup from 'yup';
 import {
   hasManyCorrectOptions,
   isMissingCorrectOption,
+  listOf,
   MANY_CORRECT_OPTIONS_ERROR,
   NO_CORRECT_ANSWER_ERROR,
   NO_CORRECT_OPTION_ERROR,
@@ -18,12 +19,6 @@ export const NO_QUESTIONS = 'Add a question';
 const NO_OPTIONS = 'Add an option';
 
 const NUMBER_ERROR = 'Enter a number as the correct answer';
-const ANSWER_ERRORS = [
-  NUMBER_ERROR,
-  NO_CORRECT_OPTION_ERROR,
-  MANY_CORRECT_OPTIONS_ERROR,
-  NO_CORRECT_ANSWER_ERROR,
-];
 
 /** The checks of one question, whose messages the author sees. */
 export const questionSchema = yup
@@ -68,6 +63,7 @@ export const questionSchema = yup
  */
 export const getQuestionProblems = (
   question: StoredQuestion,
+  isCtf = false,
 ): Record<string, string> => {
   const problems: Record<string, string> = {};
   try {
@@ -78,20 +74,37 @@ export const getQuestionProblems = (
       problems[path] ??= message;
     }
   }
-  if (
-    question.type === QuestionResponse.Number &&
-    question.typeAttributes?.grading !== QuestionGrading.None
-  ) {
-    const answer = String(question.typeAttributes?.correctAnswer ?? '').trim();
-    if (!answer || !Number.isFinite(Number(answer))) {
-      problems['typeAttributes.correctAnswer'] = NUMBER_ERROR;
+  const { type, typeAttributes } = question;
+  if (typeAttributes?.grading !== QuestionGrading.None) {
+    const answer = typeAttributes?.correctAnswer;
+    if (
+      type === QuestionResponse.FreeResponse &&
+      !String(answer ?? '').trim()
+    ) {
+      problems['typeAttributes.correctAnswer'] = isCtf
+        ? 'Enter an accepted flag'
+        : 'Enter the correct answer';
     }
-  }
-  if (
-    question.type === QuestionResponse.TrueFalse &&
-    !readTrueFalse(question.typeAttributes?.correctAnswer)
-  ) {
-    problems['typeAttributes.correctAnswer'] = NO_CORRECT_ANSWER_ERROR;
+    if (type === QuestionResponse.Number) {
+      const text = String(answer ?? '').trim();
+      if (!text || !Number.isFinite(Number(text))) {
+        problems['typeAttributes.correctAnswer'] = NUMBER_ERROR;
+      }
+    }
+    if (type === QuestionResponse.TrueFalse && !readTrueFalse(answer)) {
+      problems['typeAttributes.correctAnswer'] = NO_CORRECT_ANSWER_ERROR;
+    }
+    if (type === QuestionResponse.Matching) {
+      const pairs = listOf(typeAttributes?.matching);
+      const incomplete = pairs.findIndex(
+        (pair) =>
+          !String(pair?.option ?? '').trim() ||
+          !String(pair?.response ?? '').trim(),
+      );
+      if (!pairs.length) problems['typeAttributes.matching'] = 'Add a pair';
+      else if (incomplete >= 0)
+        problems['typeAttributes.matching'] = `Complete pair ${incomplete + 1}`;
+    }
   }
   if (
     (question.type === QuestionResponse.MultipleChoice ||
@@ -108,17 +121,13 @@ export const getAnswerProblems = (
   question: StoredQuestion,
   isCtf = false,
 ): string[] => {
-  const problems = getQuestionProblems(question);
+  const problems = getQuestionProblems(question, isCtf);
   const messages: string[] = [];
   if (problems['question']) messages.push('Enter the question');
-  const answer = question.typeAttributes?.correctAnswer;
-  if (
-    isCtf &&
-    question.type === QuestionResponse.FreeResponse &&
-    (answer == null || (typeof answer === 'string' && !answer.trim()))
-  ) {
-    messages.push('Enter an accepted flag');
-  }
+  const answer = problems['typeAttributes.correctAnswer'];
+  if (answer) messages.push(answer);
+  const matching = problems['typeAttributes.matching'];
+  if (matching) messages.push(matching);
   const options = question.typeAttributes?.options;
   const choice =
     question.type === QuestionResponse.MultipleChoice ||
@@ -136,12 +145,12 @@ export const getAnswerProblems = (
       }
     });
   }
-  if (question.typeAttributes?.grading !== QuestionGrading.None) {
-    messages.push(
-      ...Object.values(problems).filter((message) =>
-        ANSWER_ERRORS.includes(message),
-      ),
-    );
+  const optionError = problems['typeAttributes.options'];
+  if (
+    optionError === NO_CORRECT_OPTION_ERROR ||
+    optionError === MANY_CORRECT_OPTIONS_ERROR
+  ) {
+    messages.push(optionError);
   }
   return messages;
 };

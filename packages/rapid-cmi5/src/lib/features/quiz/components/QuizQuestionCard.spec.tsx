@@ -1465,3 +1465,36 @@ it('can erase the untouched default title with Backspace', async () => {
   await savedQuestions();
   expect(onSave.mock.lastCall?.[1].title).toBe('');
 });
+
+it.each([
+  ['freeResponse', { correctAnswer: ' ' }, 'Enter the correct answer'],
+  ['number', { correctAnswer: '' }, 'Enter a number as the correct answer'],
+  ['matching', { matching: [] }, 'Add a pair'],
+  [
+    'matching',
+    { matching: [{ option: 'One', response: ' ' }] },
+    'Complete pair 1',
+  ],
+])(
+  'shows the missing answer in a %s question',
+  async (type, attributes, message) => {
+    await openQuestions(question('A', type, attributes));
+    expect(screen.getByText(message)).toBeTruthy();
+  },
+);
+
+it('shows the missing accepted flag in the card', async () => {
+  await open(
+    quiz([question('A', 'freeResponse', { correctAnswer: '' })]),
+    FormCrudType.edit,
+    RC5ActivityTypeEnum.ctf,
+  );
+  expect(screen.getByText('Enter an accepted flag')).toBeTruthy();
+});
+
+it('accepts a true or false question with no key when any answer counts', async () => {
+  await openQuestions(
+    question('A', 'trueFalse', { grading: 'none', correctAnswer: '' }),
+  );
+  expect(screen.queryByText('Choose the correct answer')).toBeNull();
+});
