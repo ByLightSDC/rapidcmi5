@@ -399,3 +399,27 @@ test('table headers, stripes and individual cells use their own reading colours'
   await checkText(table.getByText('Quay'), 'rgb(255, 243, 206)');
   await checkText(table.getByText('Route'), 'rgb(0, 0, 128)');
 });
+
+test('dark tab labels stay readable on hover and selection with a custom fill', async ({
+  page,
+  openLesson,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openLesson({
+    labs: [],
+    text: '::::tabs{backgroundColor="#d5bdf3"}\n:::tabContent{title="Preparation"}\nPrepare.\n:::\n\n:::tabContent{title="Practice"}\nPractise.\n:::\n::::',
+  });
+  const tab = page.getByRole('tab', { name: 'Practice' });
+  await checkText(tab);
+  await tab.hover();
+  await tab.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished)),
+  );
+  await checkText(tab);
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await tab.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished)),
+  );
+  await checkText(tab);
+});
