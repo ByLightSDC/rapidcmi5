@@ -2,7 +2,12 @@ import { firstEditor } from './first-editor';
 import { expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { enableDeveloperTools, runInTerminal, test } from './app-profile';
+import {
+  enableDeveloperTools,
+  makeProject,
+  runInTerminal,
+  test,
+} from './app-profile';
 
 test.skip(process.platform === 'win32', 'The commands are those of a shell.');
 
@@ -49,6 +54,36 @@ test('the Terminal runs what the author types and follows the size of the window
   await window.getByRole('button', { name: 'Terminal', exact: true }).click();
   await typed('exit 3');
   await expect(terminal).toContainText('[process exited: 3]');
+});
+
+test('the Terminal starts in the open project, and a running one stays in its own', async ({
+  profile,
+}) => {
+  const app = await profile.launch({ ...env, HOME: profile.folder });
+  const window = await firstEditor(app);
+  const terminal = window.locator('.xterm-screen');
+  const typed = async (command: string) => {
+    await terminal.click();
+    await window.keyboard.type(command);
+    await window.keyboard.press('Enter');
+  };
+  const nameFolder = 'basename "$PWD" | tr a-z A-Z';
+  await enableDeveloperTools(window);
+  await makeProject(window, 'first');
+  await window.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await typed(nameFolder);
+  await expect(terminal).toContainText('FIRST');
+
+  await window
+    .getByRole('button', { name: 'Recent projects', exact: true })
+    .click();
+  await makeProject(window, 'second');
+  await typed(`printf 'still '; ${nameFolder}`);
+  await expect(terminal).toContainText('still FIRST');
+  await typed('exit');
+  await window.getByRole('button', { name: 'Start again' }).click();
+  await typed(nameFolder);
+  await expect(terminal).toContainText('SECOND');
 });
 
 test('the app closes while a program in the Terminal ignores the request to end', async ({

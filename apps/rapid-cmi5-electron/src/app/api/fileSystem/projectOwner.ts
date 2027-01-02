@@ -153,6 +153,8 @@ export class ProjectOwner {
   private readonly instance = randomUUID();
   private installation: Promise<string> | null = null;
   private held: Held | null = null;
+  /** The folder of the open project, also of one that keeps no record. */
+  private open: string | null = null;
   /** Counts the changes of the open project, so that a record that is written late is noticed. */
   private changes = 0;
   /** The last record that is being written, because two at once could remove each other. */
@@ -167,6 +169,10 @@ export class ProjectOwner {
     private readonly settings: string,
     private readonly onDiskLimit: ReplaceOptions['onDiskLimit'],
   ) {}
+
+  get openFolder() {
+    return this.open;
+  }
 
   private getInstallation() {
     this.installation ??= readInstallation(this.settings, this.onDiskLimit);
@@ -226,6 +232,7 @@ export class ProjectOwner {
   /** Records that this program has a project open, and no longer the one before it. */
   async hold(folder: string): Promise<void> {
     this.release();
+    this.open = folder;
     const change = this.changes;
     this.writing = this.writing.then(async () => {
       if (change !== this.changes) return;
@@ -257,12 +264,13 @@ export class ProjectOwner {
     return true;
   }
 
-  /** Keeps the record of the open project when its folder gets another name. */
+  /** Keeps the open project and its record when its folder gets another name. */
   async follow(from: string, to: string): Promise<void> {
     const accepted = this.accepted.get(from);
     this.accepted.delete(from);
     if (accepted) this.accepted.set(to, accepted);
     if (this.held?.folder === from) await this.hold(to);
+    else if (this.open === from) this.open = to;
   }
 
   /** Says that the project is still open, unless its record is gone or is another program's by now. */
@@ -302,6 +310,7 @@ export class ProjectOwner {
   /** Notes that no project is open, and removes the record. It is done at once, because the app can be quitting. */
   release(): void {
     this.changes++;
+    this.open = null;
     this.drop();
   }
 

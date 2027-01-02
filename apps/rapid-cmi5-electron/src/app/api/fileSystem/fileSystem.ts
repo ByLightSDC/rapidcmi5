@@ -1773,6 +1773,24 @@ export class ElectronFsHandler {
     return true;
   }
 
+  /**
+   * The folder of the open project, or null when none is open. Another program
+   * can move the folder away or put a link in its place while the project is
+   * open, so it is looked at each time. That is done at once, because a start
+   * that waits would lose what the author types meanwhile.
+   */
+  getOpenProjectFolder(): string | null {
+    const folder = this.owner.openFolder;
+    if (!folder) return null;
+    try {
+      const found = fs.lstatSync(folder, { throwIfNoEntry: false });
+      return found?.isDirectory() ? folder : null;
+    } catch (error) {
+      console.warn('The folder of the open project is not available', error);
+      return null;
+    }
+  }
+
   /** Notes that no project is open any more. */
   closeProject() {
     this.owner.release();

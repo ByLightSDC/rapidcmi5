@@ -469,7 +469,7 @@ function SettingsWindow({
                 </Typography>
                 <Typography variant="body2" sx={{ mt: 1 }}>
                   {isDesktop
-                    ? 'Turn on Developer tools to show Terminal and AI Tools at the top of Recent projects and on the side rail or in the course menu. Terminal opens a shell on your computer, and AI Tools opens Codex in one. Turning Developer tools off hides both and keeps their sessions running.'
+                    ? 'Turn on Developer tools to show Terminal and AI Tools at the top of Recent projects and on the side rail or in the course menu. Terminal opens a shell in the folder of the open project, and AI Tools opens Codex in one. Turning Developer tools off hides both and keeps their sessions running.'
                     : 'Terminal requires the desktop app because a browser cannot open a shell on your computer.'}
                 </Typography>
               </>

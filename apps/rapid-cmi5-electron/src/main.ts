@@ -1050,12 +1050,14 @@ handleOwned('assistant:end', (_e, conversation: unknown) =>
 );
 
 // Terminal Handlers (direct OS shell)
+// A shell starts in the open project, so that Git commands work there at once.
+// One that runs stays where it is when the author opens another project.
 handleOwned('terminal:start', (e, { cols, rows }: PanelSize = {}) => {
   return startPtySession(e.sender, 'terminal', {
     cols,
     rows,
     command: defaultShell(),
-    cwd: getLocalFsBase(),
+    cwd: getFsHandler().getOpenProjectFolder() ?? getLocalFsBase(),
   });
 });
 
