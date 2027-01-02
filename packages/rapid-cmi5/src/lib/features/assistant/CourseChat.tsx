@@ -249,7 +249,7 @@ export function CourseChat({
   if (stage === 'length')
     return (
       <>
-        {['About 2 hours', 'About 4 hours', 'You decide'].map((text) => (
+        {['30 minutes', '1 hour', '2 hours', 'You decide'].map((text) => (
           <ButtonBase
             key={text}
             sx={chatLayout.row}

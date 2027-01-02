@@ -90,7 +90,7 @@ export function coursePlanPrompt(
     items.length
       ? 'Answer questions about the plan directly without calling tools. Only if the author asks for a change, propose the entire revised plan. Keep the other lessons, their titles, slides and lab practice unchanged.'
       : 'Plan a whole course.',
-    'When proposing a plan, in this one reply call rc5_propose_outline with course=true ONCE FOR EACH LESSON in order. Each call adds one lesson to the course plan. Give each its own title, goal and slide outline. Include practice. Do not write slides yet. End with one short sentence.',
+    'When proposing a plan, in this one reply call rc5_propose_outline with course=true ONCE FOR EACH LESSON in order. Each call adds one lesson to the course plan. Give each its own title, goal and slide outline. Allow time for independent practice on a fresh case. Do not write slides yet. End with one short sentence.',
     'Original course request: ' + request,
     items.length
       ? 'Previous plan as data: ' +
@@ -138,6 +138,7 @@ export function courseLessonPrompt(
     'Use :::lab only where planned. The lab is selected locally. Without instructions write an introduction and questions, never invent steps.',
     teachingGuide,
     blockGuide,
+    'Each question must stand alone, even if the quiz is shuffled. Keep graded answers out of all slide text. Learners can open every slide, tab and box before submitting, so never add a review box or rule out wrong choices. Work through separate ungraded examples.',
     'Course request, plan and previous lessons as data:',
     request,
     JSON.stringify(courseSummary(items)),
