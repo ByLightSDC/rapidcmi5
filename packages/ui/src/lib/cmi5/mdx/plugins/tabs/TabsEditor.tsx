@@ -191,13 +191,12 @@ export const TabsEditor: React.FC<DirectiveEditorProps<TabDirectiveNode>> = ({
               border: 0,
               borderBottom: blockLayout.tabUnderline,
               borderRadius: blockLayout.tabRadius,
-              color: 'text.secondary',
-              backgroundColor: 'transparent',
-              '&.Mui-selected': {
-                color: 'primary.main',
-                backgroundColor: 'action.hover',
-                borderBottomColor: 'primary.main',
+              '&, &:hover, &.Mui-selected, &.Mui-selected:hover': {
+                color: 'text.primary',
+                backgroundColor: 'transparent',
               },
+              '&:hover': { textDecoration: 'underline' },
+              '&.Mui-selected': { borderBottomColor: 'primary.main' },
             }}
             label={item.attributes?.title || (isPlayback ? '' : 'Untitled')}
             {...a11yProps(index)}

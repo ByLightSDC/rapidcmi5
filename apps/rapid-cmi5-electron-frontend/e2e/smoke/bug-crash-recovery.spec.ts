@@ -279,8 +279,6 @@ test('the neighbouring slide accepts edits in Designer after a failed mount', as
   await twoSlides(page);
   await failMount(page);
   const text = await visitFirst(page);
-  // The author cannot edit even a healthy slide after the crash.
-  test.fail(true, 'The failed editor stays broken on the next slide.');
   expect(text).toContain(first + edit);
 });
 

@@ -271,7 +271,16 @@ export const ImageDialog: React.FC = () => {
     return null;
   }
 
-  // the dialog is open, so show the form
+  const fileNames = Array.from(selectedFiles ?? [], (file) => file.name).join(
+    ', ',
+  );
+
+  // The picker treats an option equal to the displayed value as already selected.
+  const localFile =
+    fileNames && fileOptions.includes(fileNames)
+      ? `Local file: ${fileNames}`
+      : fileNames;
+
   return (
     <ModalDialog
       compact
@@ -300,7 +309,7 @@ export const ImageDialog: React.FC = () => {
           label={
             state.type === 'editing' ? 'Replace image' : 'Choose local image'
           }
-          files={selectedFiles}
+          files={null}
           accept="image/*"
           onChange={handleFileSelected}
           multiple
@@ -311,14 +320,18 @@ export const ImageDialog: React.FC = () => {
           label="Image"
           id="image"
           options={fileOptions}
-          defaultValue={src.replace(IMAGE_DIR, '')}
+          defaultValue={localFile || src.replace(IMAGE_DIR, '')}
           showAllOptions={true}
           autocompleteProps={{
             freeSolo: true,
           }}
           error={!!sourceError}
           helperText={sourceError}
-          onSelect={(value: string) => selectSource(value, setAltText)}
+          onSelect={(value: string) => {
+            if (localFile && value === localFile) return;
+            setSelectedFiles(null);
+            selectSource(value, setAltText);
+          }}
           infoText={`Specify URL or choose from uploaded files. Images that appear here can be found in Project Files. Expand the lesson folder and look for 'Assets/Images'.`}
         />
 

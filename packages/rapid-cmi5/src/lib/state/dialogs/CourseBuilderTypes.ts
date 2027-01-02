@@ -26,6 +26,8 @@ export enum MessageType {
 
 /** A place in the words of a slide, by up to 80 letters on each side without spaces. */
 export type TextPlace = { before: string; after: string };
+export type QuestionPlace = { card: number; question: number };
+export type SlideCursor = TextPlace | QuestionPlace;
 
 /** A slide in the outline of its course, as the author saw it. */
 export type SlidePlace = {

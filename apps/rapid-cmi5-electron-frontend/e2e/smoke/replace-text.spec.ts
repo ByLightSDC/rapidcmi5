@@ -336,8 +336,12 @@ for (const isBold of [false, true]) {
       isBold ? 'Inside <strong>one two</strong>' : 'Inside one two',
     );
 
-    const cellOf = (shown: string) =>
-      /Inside( one)?( two)?/.exec(shown.replace(/<\/?strong>/g, ''))?.[0];
+    const cellOf = (shown: string | null | undefined) => {
+      if (!shown) throw new Error('The slide text is missing.');
+      return /Inside( one)?( two)?/.exec(
+        shown.replace(/<\/?strong>/g, ''),
+      )?.[0];
+    };
     const isInCell = () =>
       page.evaluate(() => Boolean(document.activeElement?.closest('td')));
     // The first presses change only the cell. Once the cursor has left it, the
@@ -637,7 +641,7 @@ for (const [name, block] of Object.entries(fieldBlocks)) {
   test(`a new text beside ${name} is saved as it was given`, async ({
     page,
   }) => {
-    const stored = `Keep :nope[AUTHOR] here.\r\n\r\n${block('North').replaceAll('\n', '\r\n')}\r\n`;
+    const stored = `Keep __AUTHOR__ here.\r\n\r\n${block('North').replaceAll('\n', '\r\n')}\r\n`;
     await openCourse(page, ['First text', stored, 'Last']);
     await openSlide(page, 2);
     await openSource(page);
@@ -645,7 +649,7 @@ for (const [name, block] of Object.entries(fieldBlocks)) {
     const shown = (await source(page).locator('.cm-line').allInnerTexts())
       .map((line) => line.replace(/\n$/, ''))
       .join('\n');
-    expect(shown).not.toContain('AUTHOR');
+    expect(shown).toContain('Keep **AUTHOR** here.');
     for (const isSaved of [false, true]) {
       await replace(page, 'Other');
       if (isSaved) await saveAgain(page);
@@ -1285,7 +1289,7 @@ test('an unreadable text is refused, and an empty one is accepted', async ({
       'nope',
     ],
     [grid('::nope'), 'nope'],
-    ['| Bay |\n| --- |\n| Inside <nope>it</nope> |', 'nope'],
+    ['| Bay |\n| --- |\n| Inside <nope title="Lake">it</nope> |', 'nope'],
     ['Word[^1]\n\n[^1]: ::nope', 'nope'],
   ]) {
     const result = await replaceText(page, text);

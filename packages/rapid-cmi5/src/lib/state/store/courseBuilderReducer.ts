@@ -16,7 +16,7 @@ import { RootState } from './store';
 import { defaultCourseData, resetPersistance } from '@rapid-cmi5/ui';
 import { filesChangingMessage } from '../../services/course/messages';
 import type { SlideChoice } from '../../services/course/partialSaveError';
-import { type TextPlace, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
+import { type SlideCursor, ViewModeEnum } from '../dialogs/CourseBuilderTypes';
 import {
   applySaveSteps,
   dropFolderOperations,
@@ -81,7 +81,7 @@ export type CourseBuilderState = {
   /** The request to open a slide that the author still waits for. */
   openingSlide?: string;
   /** Where the cursor goes in the slide that was just opened. */
-  slideCursor?: TextPlace;
+  slideCursor?: SlideCursor;
   courseOperations: Record<string, Operation>;
   // The slides that the author edited since the last save, also when the text
   // ended as it was. Their files belong to the next save.
@@ -439,7 +439,7 @@ export const courseBuilderSlice = createSlice({
     setOpeningSlide: (state, action: PayloadAction<string | undefined>) => {
       state.openingSlide = action.payload;
     },
-    setSlideCursor: (state, action: PayloadAction<TextPlace | undefined>) => {
+    setSlideCursor: (state, action: PayloadAction<SlideCursor | undefined>) => {
       state.slideCursor = action.payload;
     },
     /** Notes that an action has changed the files, for what was read before. */

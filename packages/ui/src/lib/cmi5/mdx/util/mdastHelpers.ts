@@ -4,22 +4,57 @@ import {
   createCellLineBreak,
   discardCellContents,
   cellAttributes,
+  isCellBlock,
   isCellElement,
   isJsxElement,
 } from '../plugins/table/cellContents';
 
+// Markdown also wraps inline media in paragraphs. A div starts no line, because
+// older releases wrote one for each styled word.
+const separateLines = (left: Mdast.RootContent, right: Mdast.RootContent) =>
+  (left.type === 'paragraph' && right.type === 'paragraph') ||
+  isCellBlock(left) ||
+  isCellBlock(right);
+
+/** Tells if the cell already starts a new line at this edge of the content. */
+const hasLineBreak = (node: Mdast.PhrasingContent | undefined, edge: RegExp) =>
+  node?.type === 'html'
+    ? /^<br\b/i.test(node.value)
+    : node?.type === 'text' && edge.test(node.value);
+
 /**
- * Returns the content of an HTML table cell as inline nodes. A cell is edited
+ * Returns the content of a table cell as inline nodes. A cell is edited
  * as a single paragraph, so paragraphs and unsupported elements are unwrapped.
  * Scripts and styles are discarded with their contents.
  */
 export function normalizeTableCellChildren(
   nodes: Mdast.RootContent[] = [],
+  parent?: Mdast.Nodes,
 ): Mdast.PhrasingContent[] {
-  console.log('normalizeTableCellChildren', nodes);
-
-  const result = nodes.flatMap((node) => toCellContent(node));
-  console.log('result', result);
+  const result: Mdast.PhrasingContent[] = [];
+  let previous: Mdast.RootContent | undefined;
+  for (const [index, node] of nodes.entries()) {
+    const next = nodes[index + 1];
+    if (
+      node.type === 'text' &&
+      !node.value.trim() &&
+      previous &&
+      next &&
+      separateLines(previous, next)
+    )
+      continue;
+    const content = toCellContent(node, parent);
+    if (!content.length) continue;
+    if (
+      previous &&
+      separateLines(previous, node) &&
+      !hasLineBreak(result.at(-1), /\n\s*$/) &&
+      !hasLineBreak(content[0], /^\s*\n/)
+    )
+      result.push(createCellLineBreak());
+    result.push(...content);
+    previous = node;
+  }
   return result;
 }
 
@@ -28,16 +63,14 @@ function toCellContent(
   parent?: Mdast.Nodes,
 ): Mdast.PhrasingContent[] {
   if (node.type === 'paragraph') {
-    return node.children.flatMap((child) => toCellContent(child, parent));
+    return normalizeTableCellChildren(node.children, parent);
   }
   if (isTag(node, 'br') || node.type === 'break') {
     return [createCellLineBreak()];
   }
   if (isJsxElement(node)) {
     if (discardCellContents(node)) return [];
-    const children = node.children.flatMap((child) =>
-      toCellContent(child, node),
-    );
+    const children = normalizeTableCellChildren(node.children, node);
     return isCellElement(node, parent)
       ? [
           {
@@ -62,7 +95,7 @@ function toCellContent(
   return [
     {
       ...node,
-      children: node.children.flatMap((child) => toCellContent(child)),
+      children: normalizeTableCellChildren(node.children),
     } as unknown as Mdast.PhrasingContent,
   ];
 }

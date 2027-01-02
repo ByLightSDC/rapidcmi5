@@ -25,17 +25,20 @@ export function quizPassMark(quiz: QuizContent) {
 export function QuizScore({
   quiz,
   score,
+  earlierPass,
 }: {
   quiz: QuizContent;
   score: number;
+  earlierPass?: 'kept' | 'unconfirmed';
 }) {
   if (acceptsEveryAnswer(quiz.questions))
     return <Typography role="status">Answers submitted</Typography>;
   const passMark = quizPassMark(quiz);
   const hasPassMark = passMark !== undefined;
   const isPassed = hasPassMark && score >= passMark;
+  const kept = earlierPass === 'kept';
   const colour = !hasPassMark ? 'primary' : isPassed ? 'success' : 'warning';
-  const Icon = isPassed ? CircleCheck : RotateCcw;
+  const Icon = isPassed || kept ? CircleCheck : RotateCcw;
 
   return (
     <Fade in>
@@ -46,11 +49,15 @@ export function QuizScore({
             direction="row"
             gap={1}
             alignItems="center"
-            color={isPassed ? 'success.main' : 'warning.main'}
+            color={isPassed || kept ? 'success.main' : 'warning.main'}
           >
             <Icon size={controlSizes.icon} aria-hidden />
             <Typography variant="subtitle1">
-              {isPassed ? 'Passed' : 'Not passed yet'}
+              {isPassed
+                ? 'Passed'
+                : earlierPass
+                  ? 'Last attempt'
+                  : 'Not passed yet'}
             </Typography>
           </Stack>
         )}
@@ -100,7 +107,9 @@ export function QuizScore({
         </Typography>
         {hasPassMark && !isPassed && (
           <Typography variant="body2" color="text.secondary">
-            Review your answers, then try again.
+            {kept
+              ? 'Your earlier pass still counts.'
+              : 'Review your answers, then try again.'}
           </Typography>
         )}
       </Stack>

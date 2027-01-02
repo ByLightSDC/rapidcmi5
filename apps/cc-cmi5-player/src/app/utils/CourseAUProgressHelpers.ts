@@ -1,4 +1,4 @@
-import { httpStatus } from './httpStatus';
+import { httpStatus, retryable } from './httpStatus';
 import { isMissingDocument } from './isMissingDocument';
 import { logger } from '../debug';
 import { keepNewest, type PendingWrite } from '../delivery/keepNewest';
@@ -324,6 +324,9 @@ interface ProgressLoad {
   /** The record in the store is based on what the LRS holds. */
   isStoredProgressKnown: boolean;
   readFailed?: boolean;
+  lastWrite?: Promise<unknown>;
+  retrySave?: boolean;
+  schedule?: () => void;
   readInFlight: Promise<CourseAUProgress | null> | null;
   /** The one save that all callers share while the stored record is unknown. */
   heldSave: Promise<void> | null;
@@ -467,6 +470,7 @@ async function recoverStoredProgress(
   load: ProgressLoad,
   activityId: string,
   unsavedProgress: CourseAUProgress,
+  mayContinue = () => true,
 ): Promise<boolean> {
   // These modules import this one, so they can only be loaded on demand.
   const [
@@ -479,14 +483,17 @@ async function recoverStoredProgress(
     import('./LmsStatementManager'),
   ]);
   // A read that starts now would belong to the later load.
-  if (load !== currentLoad) return false;
+  if (load !== currentLoad || !mayContinue()) return false;
 
   let restored: CourseAUProgress | null;
   try {
     const read = getCourseAUProgressFromLRS(activityId);
-    saveLine.trackRead(read);
+    // The learner reads that the record is not loaded only when that is true.
+    if (!load.isStoredProgressKnown) saveLine.trackRead(read);
     restored = await read;
   } catch (error) {
+    load.retrySave = retryable(httpStatus(error));
+    load.schedule?.();
     logger.warn(
       'Course progress was not saved because the stored progress is unknown',
       { status: httpStatus(error) },
@@ -494,7 +501,7 @@ async function recoverStoredProgress(
     );
     return false;
   }
-  if (load !== currentLoad) return false;
+  if (load !== currentLoad || !mayContinue()) return false;
 
   const session = courseAUProgressSel(store.getState()) ?? unsavedProgress;
   if (restored) {
@@ -510,6 +517,71 @@ async function recoverStoredProgress(
     recordFinishedSlides(store.dispatch, store.getState);
   }
   return load.isStoredProgressKnown;
+}
+
+export function watchFailedSaves(
+  getUnit: () => CourseAUProgress | null | undefined,
+  mayContinue: () => boolean,
+  hasLostResult: () => boolean,
+  report: (saving: Promise<boolean>) => Promise<unknown>,
+) {
+  const load = currentLoad;
+  const delays = [5, 10, 20, 40, 60];
+  let timer: ReturnType<typeof setTimeout>;
+  let busy = false;
+  const active = () =>
+    load === currentLoad &&
+    load.schedule === schedule &&
+    mayContinue() &&
+    saveLine.getState() !== 'sessionEnded';
+  const save = async () => {
+    if (!load.retrySave) return true;
+    const unit = getUnit();
+    const { activityId } = cmi5Instance.getLaunchParameters();
+    if (
+      !unit ||
+      !(await recoverStoredProgress(load, activityId, unit, active)) ||
+      !active()
+    )
+      return false;
+    const merged = getUnit();
+    if (!merged) return false;
+    await persistSlideProgress(merged);
+    return active() && !load.retrySave;
+  };
+  const schedule = (i = 0) => {
+    if (busy || !active() || !load.retrySave) return;
+    clearTimeout(timer);
+    if (i < delays.length)
+      timer = setTimeout(() => recover(i + 1), delays[i] * 1000);
+  };
+  const recover = (i: number) => {
+    if (busy || !active()) return;
+    if (!load.retrySave && (i > 0 || !hasLostResult())) return;
+    clearTimeout(timer);
+    busy = true;
+    report(save())
+      .finally(() => {
+        busy = false;
+        schedule(i);
+      })
+      .catch((error) =>
+        logger.error(
+          'Error recovering progress',
+          { status: httpStatus(error) },
+          'lms',
+        ),
+      );
+  };
+  const online = () => recover(0);
+  load.schedule = schedule;
+  schedule();
+  window.addEventListener('online', online);
+  return () => {
+    load.schedule = undefined;
+    clearTimeout(timer);
+    window.removeEventListener('online', online);
+  };
 }
 
 /**
@@ -601,7 +673,17 @@ async function writeProgressDocument(
         },
       });
       saveLine.trackSave(write, content);
-      await write;
+      load.lastWrite = write;
+      load.retrySave = false;
+      try {
+        await write;
+      } catch (error) {
+        if (write === load.lastWrite && retryable(httpStatus(error))) {
+          load.retrySave = true;
+          load.schedule?.();
+        }
+        throw error;
+      }
     });
   } catch (error) {
     logger.error(

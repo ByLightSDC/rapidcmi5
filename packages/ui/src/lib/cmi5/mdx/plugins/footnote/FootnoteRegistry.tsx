@@ -290,7 +290,25 @@ export default function FootnoteRegistry() {
                   d.props.lexicalNode.getType() === 'fnref'
                 ) {
                   const refnode = d.props.lexicalNode as FootnoteReferenceNode;
-                  if (!refnode.getIsDefInit()) {
+                  // Undo restores an initialized citation without its registry entry.
+                  if (
+                    refnode.getIsDefInit() &&
+                    !(refnode.getKey() in fnRefs.current)
+                  ) {
+                    const definition = defs.find(
+                      (node) => node.getLabel() === refnode.getLabel(),
+                    );
+                    if (definition) {
+                      updateAddToReferenceOrders(refnode);
+                      fnDefsByRefs.current[refnode.getKey()] =
+                        definition.getKey();
+                      fnDefs.current[definition.getKey()] =
+                        definition.getLabel();
+                      const group = definition.getParent()?.getParent();
+                      if (group instanceof FootnoteDefinitionGroupNode)
+                        groupKey.current = group.getKey();
+                    }
+                  } else if (!refnode.getIsDefInit()) {
                     debugLog('create matching def');
                     // determine reference ordering
                     updateAddToReferenceOrders(refnode);

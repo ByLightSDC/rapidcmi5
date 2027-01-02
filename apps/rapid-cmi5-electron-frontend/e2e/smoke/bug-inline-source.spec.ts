@@ -71,7 +71,7 @@ async function saveAroundParagraph(page: Page, middle: string) {
 }
 
 // Both slides are opened in one project, and the text effect is checked first as the control.
-test('an unknown inline directive survives edits to other paragraphs and two saves as a text effect does', async ({
+test('text effects stay editable and unfamiliar inline fields open in source', async ({
   page,
 }) => {
   await createFirstCourse(page);
@@ -80,10 +80,22 @@ test('an unknown inline directive survives edits to other paragraphs and two sav
     ['Intro first', effect, 'Outro last'].join('\n\n'),
   );
   const unknown = 'See :term[a glossary entry]{ref="g1"} here.';
-  const saved = await saveAroundParagraph(page, unknown);
-  // The author loses the label and attributes of an inline directive the editor does not know.
-  test.fail(true, 'An unknown inline directive keeps only its name.');
-  expect(saved).toBe(['Intro first', unknown, 'Outro last'].join('\n\n'));
+  const slide = ['Intro', unknown, 'Outro'].join('\n\n');
+  await openSlide(page, slide);
+  await expect(
+    page.getByText(
+      'Check the unfamiliar directive :term on line 3 in Edit Markdown.',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText('To keep it as text, put a backslash before the colon.', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Its text is kept as it is.', { exact: false }),
+  ).toBeVisible();
+  expect(await readProjectFile(page, slidePath)).toBe(slide);
 });
 
 // Only an editor that shows the slide and takes input counts, so a slide shown read only gives no links.

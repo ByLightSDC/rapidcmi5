@@ -196,13 +196,21 @@ for (const [name, block] of [
   }) => {
     await openSlide(page, `Intro\n\n${block}\n\nOutro`);
     const field = page.getByText('Inside', { exact: true });
-    await field.click();
-    await page.keyboard.press('End');
-    if (name !== 'table cell') await page.keyboard.press('Enter');
-    await paste(page, 'Mountain', '<h3>Mountain</h3>');
     const target = field.locator(
       'xpath=ancestor::*[@contenteditable="true"][1]',
     );
+    await field.click();
+    await expect(target).toBeFocused();
+    await page.keyboard.press('End');
+    // The browser reports a moved caret a moment after the key.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    if (name !== 'table cell') await page.keyboard.press('Enter');
+    await paste(page, 'Mountain', '<h3>Mountain</h3>');
     if (name === 'table cell')
       await expect(
         page.getByRole('cell').filter({ hasText: 'Inside' }),

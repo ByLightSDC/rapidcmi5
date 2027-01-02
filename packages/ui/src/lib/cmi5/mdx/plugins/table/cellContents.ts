@@ -143,6 +143,33 @@ export const isCellElement = (node: JsxElement, parent?: Mdast.Nodes) =>
 export const discardCellContents = (node: JsxElement) =>
   /^(script|style)$/i.test(node.name ?? '');
 
+export const isCellBlock = (node: Mdast.RootContent) =>
+  isJsxElement(node) &&
+  /^(p|h[1-6]|pre|center|blockquote|figure|figcaption|ul|ol|li|dl|dt|dd|section|article|address)$/i.test(
+    node.name ?? '',
+  );
+
+/** Wrappers can lose their appearance, but the cell must keep their contents. */
+export function canReadCellElement(node: JsxElement, inMedia: boolean) {
+  if (isMediaFile(node)) return inMedia;
+  if (isMedia(node) || isCellElement(node)) return true;
+  const name = node.name ?? '';
+  if (
+    discardCellContents(node) ||
+    /^(hr|iframe|svg|canvas|object|embed|input|button|select|textarea|meter|progress|math)$/i.test(
+      name,
+    )
+  )
+    return false;
+  return (
+    !node.attributes.length ||
+    isCellBlock(node) ||
+    /^(div|font|big|tt|strike|label|picture|header|footer|main|nav|aside|nobr|acronym)$/i.test(
+      name,
+    )
+  );
+}
+
 const directiveMarkdown = (node: TextDirective | Mdast.Paragraph) =>
   toMarkdown(node, {
     extensions: [

@@ -112,55 +112,17 @@ it('keeps the lines of cells written as blocks', async () => {
   expect(saved.map(visibleLines)).toEqual([cells, cells]);
 });
 
-describe('two paragraphs in a cell', () => {
-  let saves: string[][][];
-  beforeEach(async () => {
-    const saved = await saveTwice(
-      blockTable(
-        '<p>Opens at dawn</p><p>Closes at dusk</p>',
-        'Opens at dawn\n\nCloses at dusk',
-        'Neighbour',
-      ),
-    );
-    saves = saved.map(visibleLines);
-    expect(saves.map((cells) => cells[2])).toEqual([
-      ['Neighbour'],
-      ['Neighbour'],
-    ]);
-  });
-  // The last word of one paragraph runs into the first word of the next.
-  it.failing('stay on separate lines', () => {
-    const lines = ['Opens at dawn', 'Closes at dusk'];
-    const cells = [lines, lines, ['Neighbour']];
-    expect(saves).toEqual([cells, cells]);
-  });
-});
-
-describe.each([
-  {
-    kind: 'list',
-    block: '- North shore\n- South shore',
-    lines: ['North shore', 'South shore'],
-  },
-  {
-    kind: 'code block',
-    block: '```js\nopen = 6;\nclose = 9;\n```',
-    lines: ['open = 6;', 'close = 9;'],
-  },
-])('a $kind in a cell', ({ block, lines }) => {
-  let saves: string[][][];
-  beforeEach(async () => {
-    const saved = await saveTwice(blockTable(block, 'Neighbour'));
-    saves = saved.map(visibleLines);
-    expect(saves.map((cells) => cells[1])).toEqual([
-      ['Neighbour'],
-      ['Neighbour'],
-    ]);
-  });
-  // Any edit of the slide empties the cell without a warning.
-  it.failing('keeps every line', () => {
-    expect(saves.map((cells) => cells[0])).toEqual([lines, lines]);
-  });
+it('keeps two paragraphs in a cell on separate lines', async () => {
+  const saved = await saveTwice(
+    blockTable(
+      '<p>Opens at dawn</p><p>Closes at dusk</p>',
+      'Opens at dawn\n\nCloses at dusk',
+      'Neighbour',
+    ),
+  );
+  const lines = ['Opens at dawn', 'Closes at dusk'];
+  const cells = [lines, lines, ['Neighbour']];
+  expect(saved.map(visibleLines)).toEqual([cells, cells]);
 });
 
 describe.each([

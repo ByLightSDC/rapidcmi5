@@ -175,6 +175,15 @@ describe.each([
   const inside = (start: string, ...lines: string[]) =>
     `<${name} ${start}>\n${lines.join('\n\n')}\n</${name}>`;
 
+  it('leaves autoplay off while editing', async () => {
+    await openSlide(
+      `<${name} src="./Assets/${folder}/clip.${type}" controls="true" ${id} autoplay="true" muted="true"></${name}>`,
+    );
+    const media = document.querySelector<HTMLMediaElement>(name);
+    expect(media?.autoplay).toBe(false);
+    expect(media?.muted).toBe(false);
+  });
+
   it('changes only the style in one with words, files and captions', async () => {
     const lines = [
       source(name, folder, type),

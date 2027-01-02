@@ -683,3 +683,55 @@ test('the video width help action leaves room before the height field', async ({
     throw new Error('Both video size controls must be visible.');
   expect(height.x - help.x - help.width).toBeGreaterThanOrEqual(help.width / 4);
 });
+
+test('the chosen image name takes the place of the address without moving Insert', async ({
+  page,
+}) => {
+  await start(page);
+  await caretAfterHeading(page);
+  await page.keyboard.press('Enter');
+  await chooseInsert(page, 'Image');
+  const dialog = page.getByRole('dialog');
+  const insert = dialog.getByRole('button', { name: 'Insert image' });
+  await expect(
+    dialog.getByRole('button', { name: 'Choose local image' }),
+  ).toBeFocused();
+  const before = await insert.boundingBox();
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles(picture('lake.png', 200, 100));
+  await expect(dialog.getByRole('textbox', { name: 'Alt Text' })).toHaveValue(
+    'lake',
+  );
+  expect(await insert.boundingBox()).toEqual(before);
+  await expect(dialog.getByRole('combobox', { name: 'Image' })).toHaveValue(
+    'lake.png',
+  );
+});
+
+test('choosing a project picture replaces a local picture with the same name', async ({
+  page,
+}) => {
+  await startWithPicture(page);
+  const dialog = await editPicture(page, 'wide');
+  await expect(dialog.locator('input[name="image-height"]')).toHaveValue('100');
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles(picture('wide.png', 100, 200));
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-measured100x200',
+    '1',
+  );
+  const before = await measured(page, 200, 100);
+  await dialog.getByRole('combobox', { name: 'Image' }).click();
+  await page.getByRole('option', { name: 'wide.png', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-measured200x100',
+    String(before + 1),
+  );
+  await applyPicture(page);
+  await save(page);
+  const [saved] = await savedPictures(page);
+  expect(saved.src).toBe('./Assets/Images/wide.png');
+  expect(proportion(saved, 0.5)).toBe(0.5);
+});

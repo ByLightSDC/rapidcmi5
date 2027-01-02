@@ -212,7 +212,7 @@ interface QuizQuestionFieldsProps extends QuestionSettingsProps {
 export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
   const { name, question, isCtf, readOnly, editQuestion } = props;
   const { type, typeAttributes } = question;
-  const problems = getQuestionProblems(question);
+  const problems = getQuestionProblems(question, isCtf);
   const isMatching = type === QuestionResponse.Matching;
 
   const editAttributes = changeAttributes(editQuestion);
@@ -309,7 +309,7 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
       {isChoice(type) ? (
         <QuestionOptions {...props} problems={problems} />
       ) : isMatching ? (
-        <QuestionPairs {...props} />
+        <QuestionPairs {...props} error={problems['typeAttributes.matching']} />
       ) : type === QuestionResponse.TrueFalse ? (
         <CardList
           title="Correct Answer *"
@@ -352,6 +352,8 @@ export function QuizQuestionFields(props: QuizQuestionFieldsProps) {
           label={isCtf ? 'Accepted flag' : 'Answer'}
           placeholder={isCtf ? 'Accepted flag' : 'Answer'}
           value={typeAttributes?.correctAnswer}
+          error={Boolean(problems['typeAttributes.correctAnswer'])}
+          helperText={problems['typeAttributes.correctAnswer']}
           multiline
           disabled={readOnly}
           onChange={({ target }) =>
@@ -535,12 +537,13 @@ const pairFields = [
 ] as const;
 
 function QuestionPairs({
+  error,
   name,
   question: { typeAttributes },
   readOnly,
   editQuestion,
   focusOn,
-}: QuizQuestionFieldsProps) {
+}: QuizQuestionFieldsProps & { error?: string }) {
   const list = `${name}.typeAttributes.matching`;
   const pairs = listOf(typeAttributes?.matching);
 
@@ -560,7 +563,7 @@ function QuestionPairs({
     );
 
   return (
-    <CardList title="Matches *">
+    <CardList title="Matches *" error={error}>
       {pairs.map((pair, index) => (
         <Box key={index} sx={rowStyle}>
           <Box

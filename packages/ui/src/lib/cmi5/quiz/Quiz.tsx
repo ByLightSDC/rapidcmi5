@@ -78,6 +78,7 @@ function hasAnswer(question: QuizQuestion, answer?: AnswerType): boolean {
 export function AuQuiz({
   auProps,
   submittedAnswers,
+  earlierPass,
   content,
   innerSx,
   outerSx,
@@ -85,6 +86,7 @@ export function AuQuiz({
 }: {
   auProps: Partial<AuContextProps>;
   submittedAnswers?: AnswerType[];
+  earlierPass?: 'kept' | 'unconfirmed';
   content: QuizContent;
   innerSx?: SxProps;
   outerSx?: SxProps;
@@ -593,7 +595,11 @@ export function AuQuiz({
                   sx={{ justifyContent: 'center', alignItems: 'center' }}
                   spacing={1}
                 >
-                  <QuizScore quiz={content} score={score} />
+                  <QuizScore
+                    quiz={content}
+                    score={score}
+                    earlierPass={earlierPass}
+                  />
 
                   <Stack
                     data-result-actions=""

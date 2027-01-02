@@ -560,11 +560,8 @@ describe('previewing a quiz missing its question list', () => {
   it('shows both neighbouring paragraphs', () => {
     expect(slide.text).toMatch(/Opening[\s\S]*Ending/);
   });
-  // The author gets no local explanation for the missing quiz.
-  it.failing('explains the problem in place of the quiz', () => {
-    expect(slide.blockText).toMatch(
-      /could not be read|cannot be shown|missing questions/i,
-    );
+  it('explains the problem in place of the quiz', () => {
+    expect(slide.blockText).toContain('could not be shown');
   });
   it('keeps the full slide source', () => {
     expect(slide.saved).toBe(frame(incomplete));

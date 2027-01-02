@@ -15,6 +15,8 @@ export interface Lesson {
   /** Colours of an organisation, over those of the player. */
   theme?: object;
   courseTheme?: object;
+  singleSlide?: boolean;
+  moveOn?: 'CompletedAndPassed' | 'CompletedOrPassed';
 }
 
 const usualLesson: Lesson = {
@@ -53,8 +55,7 @@ export async function serveLesson(
   const blocks = lesson.labs.map((name) => labBlock(name, lesson));
   const slides = [
     ['# Labs', lesson.text, ...blocks].join('\n\n'),
-    '# Second slide',
-    '# Third slide',
+    ...(lesson.singleSlide ? [] : ['# Second slide', '# Third slide']),
   ].map((content, index) => ({
     slideTitle: `Slide ${index + 1}`,
     type: 'markdown',
@@ -69,7 +70,7 @@ export async function serveLesson(
         ...au,
         title: 'Lesson',
         slideDwellSeconds: 1,
-        moveOn: 'CompletedOrPassed',
+        moveOn: lesson.moveOn ?? 'CompletedOrPassed',
         slides,
         ...lessonSetup(lesson),
       },

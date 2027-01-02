@@ -1,7 +1,40 @@
+import { useCellValue } from '@mdxeditor/gurx';
+import { editorInPlayback$ } from '@rapid-cmi5/ui';
 import { isSlideAddress } from '@rapid-cmi5/cmi5-build-common';
-import { useEffect, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useState } from 'react';
 
 type PreviewHandler = ((source: string) => Promise<string>) | null;
+
+export function useAutoplay(autoplay: boolean, handler: PreviewHandler) {
+  const playback = useCellValue(editorInPlayback$);
+  // A change of preference must not restart media the learner has paused.
+  const [reduced] = useState(
+    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+  return autoplay && playback && !handler && !reduced;
+}
+
+export function useStartWhenVisible(
+  ref: RefObject<HTMLMediaElement | null>,
+  enabled: boolean,
+) {
+  useEffect(() => {
+    const media = ref.current;
+    if (!enabled || !media) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      // The browser can deliver several changes together. The last one is current.
+      if (!entries.at(-1)?.isIntersecting || !media.isConnected) return;
+      observer.disconnect();
+      media.autoplay = true;
+      media.play().catch(() => {
+        // When the browser blocks playback the learner can still use Play.
+        media.autoplay = false;
+      });
+    });
+    observer.observe(media);
+    return () => observer.disconnect();
+  }, [enabled, ref]);
+}
 
 // An expression in an imported media attribute is an object, even when the
 // editor field expects text. A caption that cannot be read must stop playback.

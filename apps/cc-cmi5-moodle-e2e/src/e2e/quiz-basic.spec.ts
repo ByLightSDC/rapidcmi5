@@ -5,15 +5,20 @@ import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 async function submit(player: FrameLocator, answer: string, score: number) {
   const slide = player.getByRole('main');
-  await expect(slide.getByText('What color is blue')).toBeVisible({
-    timeout: 15000,
-  });
-  await slide.getByRole('textbox', { name: 'Your answer' }).fill(answer);
+  const tryAgain = slide.getByRole('button', { name: 'Try again' });
   const submitButton = slide.getByRole('button', {
     name: 'Submit',
     exact: true,
   });
-  await expect(submitButton).toBeEnabled();
+  // A quiz that an earlier test handed in opens at its result.
+  await expect(async () => {
+    if (await tryAgain.isVisible()) await tryAgain.click();
+    await expect(slide.getByText('What color is blue')).toBeVisible();
+    await slide
+      .getByRole('textbox', { name: 'Your answer' })
+      .fill(answer, { timeout: 1000 });
+    await expect(submitButton).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 20000 });
   await submitButton.click();
   const result = slide.getByRole('group', { name: 'Quiz result' });
   await expect(result.getByText(`Your score: ${score}%`)).toBeVisible({
@@ -51,8 +56,9 @@ test.describe('basic quiz @quizzes', () => {
     player,
   }) => {
     const result = await submit(player, 'red', 0);
+    // The quiz names the last attempt when an earlier one was passed.
     await expect(
-      result.getByRole('heading', { name: 'Not passed yet' }),
+      result.getByRole('heading', { name: /^(Not passed yet|Last attempt)$/ }),
     ).toBeVisible();
   });
 
@@ -102,22 +108,23 @@ async function checkPass(
   await expect(slides(resumed.player).first()).toHaveAccessibleName(
     /, passed$/,
   );
-  await expect(
-    resumed.player.getByRole('textbox', { name: 'Your answer' }),
-  ).toHaveValue('blue');
+  const slide = resumed.player.getByRole('main');
+  await expect(slide.getByText(`Your score: ${raw}%`)).toBeVisible();
+  await slide.getByRole('button', { name: 'Review Answers' }).click();
+  await expect(slide.getByRole('textbox', { name: 'Your answer' })).toHaveValue(
+    'blue',
+  );
 }
 
-async function answerQuiz(slide: Locator, count: number) {
-  const previous = slide.getByRole('button', { name: 'Previous Question' });
-  await expect(previous).toBeVisible({ timeout: 15000 });
-  // A later launch can start on the last question that the learner answered.
-  for (let i = 1; i < count && (await previous.isEnabled()); i++)
-    await previous.click();
+async function answerQuiz(slide: Locator, count: number, right: number) {
+  await expect(
+    slide.getByText(`Question 1 of ${count}`, { exact: true }),
+  ).toBeVisible({ timeout: 15000 });
   const next = slide.getByRole('button', { name: 'Next Question' });
   for (let i = 0; i < count; i++) {
     await slide
       .getByRole('textbox', { name: 'Your answer' })
-      .fill(i < 15 ? 'blue' : 'red');
+      .fill(i < right ? 'blue' : 'red');
     if (i + 1 < count) await next.click();
   }
   await expect(next).toHaveCount(0);
@@ -138,7 +145,7 @@ for (const [auName, count] of [
     }) => {
       await selectSlide(player);
       const slide = player.getByRole('main');
-      const first = await answerQuiz(slide, count);
+      const first = await answerQuiz(slide, count, 15);
       await expect(first.getByText('Required score: 70%')).toBeVisible();
       await expect(first.getByText('Your score: 65%')).toBeVisible();
       await expect(
@@ -150,19 +157,9 @@ for (const [auName, count] of [
       ]);
       await selectSlide(resumed.player);
       const review = resumed.player.getByRole('main');
-      await expect(
-        review.getByText(`Question ${count} of ${count}`, { exact: true }),
-      ).toBeVisible();
-      await expect(
-        review.getByRole('textbox', { name: 'Your answer' }),
-      ).toHaveValue('red');
-      for (let i = count; i > 16; i--)
-        await review.getByRole('button', { name: 'Previous Question' }).click();
-      const answer = review.getByRole('textbox', { name: 'Your answer' });
-      await expect(answer).toHaveValue('red');
-      await answer.fill('blue');
-      await review.getByRole('button', { name: 'Submit', exact: true }).click();
-      const second = review.getByRole('group', { name: 'Quiz result' });
+      await expect(review.getByText('Your score: 65%')).toBeVisible();
+      await review.getByRole('button', { name: 'Try again' }).click();
+      const second = await answerQuiz(review, count, 16);
       await expect(second.getByText('Your score: 70%')).toBeVisible();
       await expect(
         second.getByRole('heading', { name: 'Passed' }),

@@ -327,6 +327,16 @@ const refused = [
     '<table><caption>Lake</caption></table>',
     noRows,
   ],
+  [
+    'a list in a cell',
+    '<table>\n<tr>\n<td>\n\n- North shore\n- South shore\n\n</td>\n</tr>\n</table>',
+    'Move the list on line 7 out of the table cell.',
+  ],
+  [
+    'a code block in a cell',
+    '<table>\n<tr>\n<td>\n\n```js\nopen = 6;\nclose = 9;\n```\n\n</td>\n</tr>\n</table>',
+    'Move the code block on line 7 out of the table cell.',
+  ],
   ...attributes,
 ];
 
@@ -817,4 +827,88 @@ it('ignores the empty Office paragraph wrapper without a warning', async () => {
   );
   expect(slide.saved()).toContain('<td>Dry</td>');
   expect(slide.notice()).toBe('');
+});
+
+const cellTables = [
+  (cell: string) =>
+    `<table><tr><th>Place</th></tr><tr><td>${cell}</td></tr></table>`,
+  (cell: string) => `| Place |\n| --- |\n| ${cell} |`,
+];
+for (const table of cellTables) {
+  describe(table('cell'), () => {
+    it.each([
+      ['Use <div>this</div> host', 'Use this host'],
+      [
+        '<center><label><tt><strike>Lake</strike></tt></label></center>',
+        'Lake',
+      ],
+      ['<pre>Lake</pre>', 'Lake'],
+      ['<font color="red"><big>Red</big></font>', 'Red'],
+      ['<ul><li>Lake</li></ul>', 'Lake'],
+      ['<>Lake</>', 'Lake'],
+      ['<p>Lake</p><p>Bay</p>', 'Lake<br />Bay'],
+      ['<p>Lake</p> <p>Bay</p>', 'Lake<br />Bay'],
+      ['Use <div>red</div> <div>blue</div> cars', 'Use red blue cars'],
+      ['<div>Hel</div><div>lo</div> there', 'Hello there'],
+      ['<dl><dt>Lake</dt><dd>Bay</dd></dl>', 'Lake<br />Bay'],
+      ['Lake<p>Bay</p>Sea', 'Lake<br />Bay<br />Sea'],
+      ['Lake<br /><p>Bay</p>', 'Lake<br />Bay'],
+      ['<p>Lake</p><br /><p>Bay</p>', 'Lake<br />Bay'],
+      ['<FONT color="red">Red</FONT>', 'Red'],
+      ['<header class="wide">Lake</header>', 'Lake'],
+      ['<h3>Lake</h3><div>Bay</div>', 'Lake<br />Bay'],
+      ['<p></p><p>Bay</p>', 'Bay'],
+      [
+        'x:list[int] app:latest[beta] a:hover{color:red}',
+        'x&#58;list&#91;int&#93; app&#58;latest&#91;beta&#93; a&#58;hover{color&#58;red}',
+      ],
+    ])('keeps the words in %s when saving a slide', async (cell, saved) => {
+      const slide = await openSlide(frame(table(cell)));
+      expect(slide.notice()).toBe('');
+      await slide.edit();
+      expect(slide.saved()).toContain(`<td>${saved}</td>`);
+    });
+    it.each([
+      '<ul><li>Lake</li><li>Bay</li></ul>',
+      '<ul><li>Lake<ul><li>Bay</li></ul></li></ul>',
+      '<hr />',
+      '<iframe src="map" />',
+      '<svg />',
+      '<input value="Lake" />',
+      '<place name="Lake" />',
+      `<picture><source src="map.png" />${picture}</picture>`,
+    ])('leaves %s in source when the cell would lose content', async (cell) => {
+      const text = frame(table(cell));
+      const slide = await openSlide(text);
+      expect(slide.part()).toBe('slide');
+      expect(slide.saved()).toBe(text);
+    });
+  });
+}
+
+it('keeps text with a colon in a caption', async () => {
+  const slide = await openSlide(
+    frame(
+      '<table><caption>x:list[int]</caption><tr><td>Lake</td></tr></table>',
+    ),
+  );
+  expect(slide.notice()).toBe('');
+  await slide.edit();
+  expect(slide.saved()).toMatch(/<caption>x.*list.*int.*<\/caption>/);
+});
+
+it('adds no blank line to text and a paragraph on separate source lines', async () => {
+  const slide = await openSlide(frame(cellTables[0]('Lake\n<p>Bay</p>\nSea')));
+  await slide.edit();
+  expect(slide.saved()).toMatch(
+    /<td>Lake\s*<br \/>\s*Bay\s*<br \/>\s*Sea<\/td>/,
+  );
+});
+
+it('keeps one break between paragraphs on separate source lines', async () => {
+  const slide = await openSlide(
+    frame(cellTables[0]('<p>Lake</p>\n<p>Bay</p>')),
+  );
+  await slide.edit();
+  expect(slide.saved()).toContain('<td>Lake<br />Bay</td>');
 });

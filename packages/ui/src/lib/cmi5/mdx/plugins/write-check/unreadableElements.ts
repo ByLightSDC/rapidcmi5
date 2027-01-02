@@ -2,6 +2,7 @@ import type { DirectiveDescriptor } from '@mdxeditor/editor';
 import * as Mdast from 'mdast';
 import type {} from 'mdast-util-directive';
 import type {} from 'mdast-util-mdx-jsx';
+import { canReadCellElement } from '../table/cellContents';
 import { extractRows } from '../table/methods';
 
 /**
@@ -18,6 +19,20 @@ const textAttributes = new Map([
   ['source', ['src']],
   ['track', ['src']],
   ['video', ['src', 'title', 'data-video-id', 'data-caption-src', 'poster']],
+]);
+
+const cellBlocks = new Map([
+  ['list', 'list'],
+  ['table', 'Markdown table'],
+  ['code', 'code block'],
+  ['blockquote', 'quote'],
+  ['heading', 'heading'],
+  ['math', 'math block'],
+  ['thematicBreak', 'divider'],
+  ['definition', 'link definition'],
+  ['footnoteDefinition', 'footnote definition'],
+  ['containerDirective', 'block'],
+  ['leafDirective', 'block'],
 ]);
 
 const isComment = (node: Mdast.Nodes) =>
@@ -43,19 +58,35 @@ const sectionBlocks = new Set([
  * @param isInMedia Whether the part is inside a video or audio, which reads the
  * address of each source and track. The editor keeps other ones as they are.
  * @param tablePart Whether the writer keeps inline content here or only the rows and cells.
+ * A caption keeps text as a cell does.
  */
 export function getUnreadableReason(
   node: Mdast.Nodes,
   descriptors: DirectiveDescriptor[],
   isInMedia = false,
-  tablePart?: 'structure' | 'cell',
+  tablePart?: 'structure' | 'caption' | { hasListItem: boolean },
 ): string | undefined {
+  const line = node.position ? ` on line ${node.position.start.line}` : '';
+  const cell = typeof tablePart === 'object' ? tablePart : undefined;
+  if (cell) {
+    const block = cellBlocks.get(node.type);
+    if (block) return `Move the ${block}${line} out of the table cell`;
+  }
   if (
     node.type === 'containerDirective' ||
     node.type === 'leafDirective' ||
     node.type === 'textDirective'
   ) {
     const descriptor = descriptors.find(({ testNode }) => testNode(node));
+    // The fallback for plain colon text keeps only the directive name.
+    if (
+      (!tablePart || tablePart === 'structure') &&
+      !descriptor &&
+      node.type === 'textDirective' &&
+      (node.children.length || Object.keys(node.attributes ?? {}).length)
+    ) {
+      return `Check the unfamiliar directive :${node.name}${line} in Edit Markdown. To keep it as text, put a backslash before the colon`;
+    }
     if (
       descriptor &&
       (descriptor.name === 'activity' || sectionBlocks.has(descriptor.name)) &&
@@ -79,15 +110,16 @@ export function getUnreadableReason(
     node.value.startsWith('<!--') &&
     (isInMedia ||
       tablePart === 'structure' ||
-      (tablePart === 'cell' && /[\r\n]/.test(node.value)))
+      tablePart === 'caption' ||
+      (cell && /[\r\n]/.test(node.value)))
   ) {
     return `${commentPlacementError} in this part of the slide`;
   }
   let isMedia = isInMedia;
   let table = tablePart;
+  if (node.type === 'tableCell') table = { hasListItem: false };
   if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
     const name = node.name ?? '';
-    const line = node.position ? ` on line ${node.position.start.line}` : '';
     const isRead = isInMedia || (name !== 'source' && name !== 'track');
     for (const attribute of node.attributes) {
       if (
@@ -103,11 +135,20 @@ export function getUnreadableReason(
         );
       }
     }
+    if (cell && name === 'li') {
+      if (cell.hasListItem) return `Move the list${line} out of the table cell`;
+      cell.hasListItem = true;
+    }
+    if (cell && !canReadCellElement(node, isInMedia)) {
+      return `Move the <${name}>${line} out of the table cell`;
+    }
     if (name === 'table' && extractRows(node).length === 0) {
       return `The <table>${line} has no rows`;
     }
     if (name === 'table') table = 'structure';
-    if (name === 'td' || name === 'th') table = 'cell';
+    if (table === 'structure' && name === 'caption') table = 'caption';
+    if (table === 'structure' && (name === 'td' || name === 'th'))
+      table = { hasListItem: false };
     isMedia ||= name === 'video' || name === 'audio';
   }
   if (!('children' in node)) return undefined;

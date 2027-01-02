@@ -57,12 +57,15 @@ import {
   takeFinishedSlides,
   trackProgressLoad,
   updateSlideStatus,
+  watchFailedSaves,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
 import { gradeActivity } from './gradeActivity';
 import { isLowerRetake, waitsForPass } from './PassedScore';
 import {
   askForOwedResults,
+  delay,
+  hasLostResult,
   isHighEnough,
   isResultOwed,
   type MayRepeat,
@@ -716,21 +719,42 @@ const hasStandIn = ({ courseStructure, progress }: CourseAUProgress) =>
 
 /**
  * Sends what an earlier visit could not deliver. The LMS is asked first, because
- * only the answer can have been lost. Nothing waits for this.
+ * only the answer can have been lost. Opening a lesson never waits for this.
  */
-export function reportOwedResults(getState: () => RootState): void {
+export function reportOwedResults(getState: () => RootState) {
   const { moveOn } = getState().au.courseAUProgress?.courseStructure ?? {};
   // With this rule the unit needs both, so neither waits for the other answer.
   const questions: UnitVerb[][] =
     moveOn === 'CompletedAndPassed'
       ? [['completed'], ['passed']]
       : [['completed', 'passed']];
-  for (const verbs of questions) {
-    logAsyncError(
-      sendOwedResults(getState, verbs),
+  const reports = questions.map((verbs) => sendOwedResults(getState, verbs));
+  return Promise.all(reports).catch((error) =>
+    logger.error(
       'Error reporting the missing unit result',
-    );
-  }
+      { status: httpStatus(error) },
+      'lms',
+    ),
+  );
+}
+
+export function watchProgress(getState: () => RootState) {
+  if (cmi5Instance.getLaunchData()?.launchMode !== 'Normal') return;
+  const finish = async (saving: Promise<boolean>) => {
+    if (await saving) await reportOwedResults(getState);
+  };
+  return watchFailedSaves(
+    () => getState().au.courseAUProgress,
+    () => !isEnding?.(),
+    hasLostResult,
+    (saving) => {
+      const round = finish(saving);
+      // A new attempt and Exit wait for open reports, so a slow LMS must not
+      // keep this one open. The round itself goes on.
+      const limit = delay(notSavedYetNoticeMs);
+      return Promise.all([round, trackReport(Promise.race([round, limit]))]);
+    },
+  );
 }
 
 async function sendOwedResults(
@@ -1319,7 +1343,7 @@ export async function handleActivityScoring(
                   ? activityData.scoreData.totalTasks
                   : undefined,
               result: gradeResult,
-              isPassKept: status?.passed,
+              isPassKept: status?.passed && !isPassMissing(),
               metadata:
                 updatedProgress.slideActivitiesMeta[slideGuid][activityId],
             }),

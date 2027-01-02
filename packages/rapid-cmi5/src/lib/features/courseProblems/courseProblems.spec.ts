@@ -378,6 +378,7 @@ it('checks stored lab and class ID formats and both passing score limits', async
       'lab: Class ID must start and end with a letter or number',
     ),
     'Lesson "Basics", slide "Slide 2", quiz: Passing %: There is a maximum value of 100.',
+    'Lesson "Basics", slide "Slide 2", question 1: Enter the correct answer.',
     'Lesson "Basics", slide "Slide 3", CTF: Passing %: There is a minimum value of 0.',
   ]);
 });
@@ -438,3 +439,52 @@ describe('a slide in the short form of an assistant', () => {
     expect(stored).toMatchObject(settings);
   });
 });
+
+it('reports only missing graded answers and incomplete pairs', async () => {
+  const questions = [
+    ...[undefined, '  ', 0, '0'].map((correctAnswer) =>
+      question('freeResponse', { correctAnswer }),
+    ),
+    question('freeResponse', { grading: 'none' }),
+    question('matching', { matching: [] }),
+    question('matching', {
+      matching: [
+        { option: 'One', response: '1' },
+        { option: 'Two', response: ' ' },
+      ],
+    }),
+  ];
+  const report = await findCourseProblems(
+    courseOf([
+      block('quiz', { questions }),
+      block('ctf', {
+        questions: [question('freeResponse', { grading: 'none' })],
+      }),
+    ]),
+  );
+  const slide = 'Lesson "Basics", slide "Slide 1", question';
+  expect(report).toEqual([
+    `${slide} 1: Enter the correct answer.`,
+    `${slide} 2: Enter the correct answer.`,
+    `${slide} 6: Add a pair.`,
+    `${slide} 7: Complete pair 2.`,
+  ]);
+});
+
+it.each(['quiz', 'ctf'])(
+  'numbers %s answers as the card does after an empty row',
+  async (name) => {
+    const good = question('multipleChoice', options(true));
+    const bad = question('multipleChoice', options(false));
+    const result = await inspectCourse(
+      courseOf([block(name, { questions: [good, null, bad, good] })]),
+    );
+    expect(result?.problems).toContainEqual(
+      expect.objectContaining({
+        part: name === 'quiz' ? 'question 2' : 'CTF question 2',
+        cursor: { card: 0, question: 1 },
+      }),
+    );
+    expect(result?.questions).toBe(3);
+  },
+);

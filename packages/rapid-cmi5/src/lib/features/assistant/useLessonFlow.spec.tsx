@@ -699,3 +699,44 @@ it('keeps Applied without Undo once a hand edit prevents undoing a lesson', asyn
   expect(view.getByText('Applied')).toBeTruthy();
   expect(view.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
+
+it('offers short and long courses and lets the author leave the length open', async () => {
+  const { result } = setup();
+  act(() => result.current.flow.begin('course'));
+  await act(async () => result.current.flow.start('Build a course on maps'));
+  const { api } = fakeAssistants();
+  const view = render(
+    <AppNotificationsProvider>
+      <AssistantChat
+        api={api}
+        isOpen
+        lesson={result.current.lesson}
+        edit={null}
+        onShowEdit={jest.fn()}
+      />
+    </AppNotificationsProvider>,
+  );
+  for (const name of ['30 minutes', '1 hour', '2 hours', 'You decide']) {
+    expect(await view.findByRole('button', { name })).toBeTruthy();
+  }
+});
+
+it('plans independent practice and keeps graded answers out of the slides', async () => {
+  const { result, finish, sent } = await coursePlan();
+  const plan = JSON.stringify(sent());
+  finish();
+  await act(async () => result.current.flow.conversation.write(0, 'Write it'));
+  const lesson = JSON.stringify(sent());
+  expect(plan).toContain('independent practice');
+  expect(lesson).toContain('Each question must stand alone');
+  expect(lesson).toContain('Keep graded answers out of all slide text');
+});
+
+it('keeps the explanation of wrong choices out of a review box', async () => {
+  const { result, finish, sent } = await coursePlan();
+  finish();
+  await act(async () => result.current.flow.conversation.write(0, 'Write it'));
+  expect(JSON.stringify(sent())).toContain(
+    'never add a review box or rule out wrong choices',
+  );
+});
