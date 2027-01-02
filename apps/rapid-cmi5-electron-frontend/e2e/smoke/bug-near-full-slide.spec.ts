@@ -146,12 +146,7 @@ test('the storage warning gives the author a clear way to make room', async ({
   page,
 }) => {
   const { message } = await refuseSave(page, 'full');
-  // The author gets no advice on making room for the unsaved edit.
-  test.fail(
-    true,
-    'The storage warning does not explain how to get room to save.',
-  );
-  expect(message).toMatch(/\b(free (up )?space|make room|delete)\b/i);
+  expect(message).toContain('Free some space, then try again.');
 });
 
 async function openFiles(page: Page) {
