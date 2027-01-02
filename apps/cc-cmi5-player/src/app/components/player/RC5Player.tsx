@@ -22,6 +22,7 @@ import {
   storedProgressState,
   subscribeToStoredProgress,
 } from '../../utils/CourseAUProgressHelpers';
+import { isPassMissing } from '../../utils/AcceptedResult';
 import { mediaEventManager } from '../../utils/MediaEventManager';
 import ScenarioConsoles from '../scenario/ScenarioConsoles';
 import TeamScenarioExercise from '../team-consoles/TeamScenarioExercise';
@@ -95,6 +96,7 @@ export default function RC5Player() {
     setActiveTab: (index) => store.dispatch(setActiveTab(index)),
     lesson: useSelector(auJsonSel),
     unit: useSelector(courseAUProgressSel),
+    passMissing: isPassMissing(),
     preferences: {
       mode: useSelector(themeColor),
       slideWidth: useSelector(slideWidth),

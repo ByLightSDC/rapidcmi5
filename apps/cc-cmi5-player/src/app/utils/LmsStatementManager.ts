@@ -1343,7 +1343,7 @@ export async function handleActivityScoring(
                   ? activityData.scoreData.totalTasks
                   : undefined,
               result: gradeResult,
-              isPassKept: status?.passed,
+              isPassKept: status?.passed && !isPassMissing(),
               metadata:
                 updatedProgress.slideActivitiesMeta[slideGuid][activityId],
             }),

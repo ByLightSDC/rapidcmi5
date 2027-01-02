@@ -59,6 +59,7 @@ export const ActivityPlayback: React.FC<
     isAuthenticated,
     isTestMode,
     unit,
+    passMissing,
     lab,
     dismissResult,
     assets,
@@ -177,6 +178,13 @@ export const ActivityPlayback: React.FC<
 
         {name === SlideActivityType.QUIZ && fromJson && (
           <AuQuiz
+            earlierPass={
+              readPassedScore(status)
+                ? passMissing
+                  ? 'unconfirmed'
+                  : 'kept'
+                : undefined
+            }
             submittedAnswers={
               attempt && isEqual(attempt.content.questions, fromJson.questions)
                 ? attempt.score.allAnswers

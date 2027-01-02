@@ -36,6 +36,7 @@ export interface ReaderSession
   > {
   lesson: CourseAU;
   unit?: CourseAUProgress;
+  passMissing?: boolean;
   record: 'known' | 'pending' | 'failed';
   omitUnavailable: (slide: SlideIdentifier, part?: string) => void;
   onError?: (index: number, reason: string) => void;

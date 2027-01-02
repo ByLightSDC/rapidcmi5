@@ -75,7 +75,9 @@ test('a quiz stays passed after a lower retake and a reload', async ({
   await button(page, 'Try again').click();
   await submit(page, 'Garda');
   await expect.poll(saved).toEqual({ passed: true, score: 0 });
-  await expect(page.getByText('Your earlier pass still counts')).toBeVisible();
+  await expect(
+    page.getByRole('alert').getByText('Your earlier pass still counts'),
+  ).toBeVisible();
   await expect(page.getByText('you scored 0% this time')).toBeVisible();
   await expect(quizSlide(page)).toHaveAccessibleName(/passed/i);
 
@@ -84,6 +86,10 @@ test('a quiz stays passed after a lower retake and a reload', async ({
   const reopened = await progress.getAttribute('aria-valuenow');
   expect(Number(reopened)).toBeGreaterThanOrEqual(Number(earned));
   await quizSlide(page).click();
+  const card = page.getByRole('group', { name: 'Quiz result' });
+  await expect(card).toContainText('Last attempt');
+  await expect(card).toContainText('Your earlier pass still counts');
+  await expect(card).not.toContainText('Not passed yet');
   await expect(page.getByText('Your score: 0%')).toBeVisible();
   await button(page, 'Review Answers').click();
   await expect(field(page)).toHaveValue('Garda');
@@ -734,4 +740,26 @@ test('a continuing outage stops after five rounds until the next online event', 
   await expect(page.getByText(/progress is not loaded/)).toHaveCount(0);
   await online(page);
   await expect.poll(() => reads).toBe(6);
+});
+
+test('a lower retake before confirmation does not promise the earlier pass', async ({
+  page,
+  lms,
+  openLesson,
+}) => {
+  await openLesson({ ...lesson, singleSlide: true });
+  await expect(field(page)).toBeVisible();
+  lms.refusesWrites = true;
+  await field(page).fill('Como');
+  await button(page, 'Submit').click();
+  await button(page, 'Keep reviewing').click();
+  await button(page, 'Try again').click();
+  await submit(page, 'Garda');
+  const card = page.getByRole('group', { name: 'Quiz result' });
+  await expect(card).toContainText('Last attempt');
+  await expect(card).not.toContainText('Your earlier pass still counts');
+  lms.refusesWrites = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => savedResult(lms)).toEqual({ passed: true, score: 0 });
+  expect(verbs(lms)).not.toContain('passed');
 });
