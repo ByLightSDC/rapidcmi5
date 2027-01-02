@@ -120,8 +120,7 @@ describe('undoing the removal of a citation', () => {
       saved = slide.save();
       expect(saved).toContain('North[^depth] shore\n');
     });
-    // The restored citation points to a note that is gone from the slide.
-    it.failing('keeps the note of the restored citation', () => {
+    it('keeps the note of the restored citation', () => {
       expect(savedNotes(saved)).toEqual([note]);
     });
   });
@@ -145,15 +144,9 @@ describe('undoing the removal of the second citation in a paragraph', () => {
     expect(slide.paragraphs()).toEqual(['North and South* shore']);
     const saved = slide.save();
     expect(saved).toContain('North and South[^depth] shore');
-    const errors = slide.takeErrors();
-    // Only the error of the lost note may reach the marked case.
-    errors.forEach((error) =>
-      expect(error).toContain('Lexical node does not exist in active editor'),
-    );
-    result = { notes: savedNotes(saved), errors };
+    result = { notes: savedNotes(saved), errors: slide.takeErrors() };
   });
-  // The note stays in the slide, but its text is gone.
-  it.failing('keeps the text of the note when the first is removed', () => {
+  it('keeps the text of the note when the first is removed', () => {
     expect(result).toEqual({ notes: [note], errors: [] });
   });
 });
