@@ -239,6 +239,39 @@ test('a project that is renamed keeps its record and its answer', async () => {
   expect(fs.existsSync(path.join(moved, 'rapidcmi5-owner'))).toBe(false);
 });
 
+test.each(['with', 'without'])(
+  'the folder of an open project %s Git data is known until it is closed',
+  async (git) => {
+    if (git === 'without')
+      fs.rmSync(path.join(dir, '.git'), { recursive: true });
+    const projects = fs.realpathSync(path.dirname(dir));
+    expect(handler.getOpenProjectFolder()).toBeNull();
+    await open();
+    expect(handler.getOpenProjectFolder()).toBe(path.join(projects, id));
+
+    await handler.rename(project, '/localFileSystem/renamed');
+    expect(handler.getOpenProjectFolder()).toBe(path.join(projects, 'renamed'));
+
+    handler.closeProject();
+    expect(handler.getOpenProjectFolder()).toBeNull();
+  },
+);
+
+test.each(['nothing', 'a link'])(
+  'an open project with %s in the place of its folder has no folder to start in',
+  async (left) => {
+    await open();
+    const moved = path.join(mockUserData, 'moved');
+    fs.renameSync(dir, moved);
+    if (left === 'a link') fs.symlinkSync(moved, dir, 'junction');
+
+    expect(handler.getOpenProjectFolder()).toBeNull();
+
+    fs.rmSync(dir, { force: true });
+    fs.rmSync(moved, { recursive: true });
+  },
+);
+
 test('closing a project while it is being opened leaves no record', async () => {
   const opening = open();
   await handler.getStatus(project);
