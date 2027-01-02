@@ -16,11 +16,11 @@ interface ErrorBoundaryProps {
  */
 export class ErrorBoundary extends React.Component<
   ErrorBoundaryProps,
-  { hasError: boolean }
+  { hasError: boolean; resetKey?: unknown }
 > {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, resetKey: props.resetKey };
   }
 
   static getDerivedStateFromError() {
@@ -32,10 +32,12 @@ export class ErrorBoundary extends React.Component<
     this.props.onCrash?.();
   }
 
-  override componentDidUpdate(prevProps: ErrorBoundaryProps) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
-    }
+  // The parent loads the new slide in an effect that needs the editor mounted.
+  static getDerivedStateFromProps(
+    { resetKey }: ErrorBoundaryProps,
+    state: { resetKey?: unknown },
+  ) {
+    return resetKey === state.resetKey ? null : { hasError: false, resetKey };
   }
 
   override render() {

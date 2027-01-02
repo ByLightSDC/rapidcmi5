@@ -753,6 +753,7 @@ function SlideEditor({
   }, [content, slideMark]);
 
   useEffect(() => {
+    if (ref.current) hasCrashedRef.current = false;
     // A crashed editor stays registered, so that it is not taken for no editor.
     if (ref.current || hasCrashedRef.current) {
       const readSlide = () => slideEditor.current?.getMarkdown() ?? '';
@@ -1085,6 +1086,7 @@ function SlideEditor({
       {currentCourseTheme && <style>{lessonStyleCss}</style>}
 
       <ErrorBoundary
+        resetKey={slideMark}
         onCrash={() => {
           hasCrashedRef.current = true;
         }}
