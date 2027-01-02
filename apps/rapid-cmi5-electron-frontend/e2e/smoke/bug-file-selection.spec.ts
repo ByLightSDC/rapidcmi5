@@ -530,7 +530,8 @@ async function readFile(page: Page, path: string) {
       for (const name of parts.slice(0, -1))
         folder = await folder.getDirectoryHandle(name);
       const file = await folder.getFileHandle(parts[parts.length - 1]);
-      return (await file.getFile()).text();
+      // The file can be deleted between these two steps.
+      return await (await file.getFile()).text();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'NotFoundError')
         return null;
