@@ -107,6 +107,29 @@ export function useSlideCursor(
       const root = container.current?.querySelector(
         '.mdxeditor-root-contenteditable',
       );
+      if ('question' in place) {
+        const card = root?.querySelectorAll('[data-question-card]')[place.card];
+        const count = Number(card?.getAttribute('data-question-card'));
+        if (!card || count <= place.question) {
+          if (++tries >= mostTries) stop();
+          return;
+        }
+        if (!isVisible(card)) {
+          if (++tries >= mostTries) return stop();
+          return reveal(card);
+        }
+        // The accordion clips its contents until the opening transition ends.
+        if (
+          card.closest('.MuiCollapse-root:not(.MuiCollapse-entered)') &&
+          ++tries < mostTries
+        )
+          return;
+        card.dispatchEvent(
+          new CustomEvent('show-question', { detail: place.question }),
+        );
+        card.scrollIntoView({ block: 'start' });
+        return stop();
+      }
       const found = root && findTextPlace(root, place);
       const equal = found?.equal ?? 0;
       const isLast = ++tries >= mostTries;

@@ -3,6 +3,7 @@ import {
   CourseData,
   getStoredActivities,
 } from '@rapid-cmi5/cmi5-build-common';
+import type { QuestionPlace } from '../../state/dialogs/CourseBuilderTypes';
 import {
   classId,
   labUuid,
@@ -32,6 +33,7 @@ export type CourseProblem = {
   slide?: { title: string; filepath?: string };
   /** What on the slide needs attention, such as one question. */
   part?: string;
+  cursor?: QuestionPlace;
 };
 
 /** The page answers the author again after this many milliseconds. */
@@ -53,9 +55,10 @@ const isStoredQuestion = (value: unknown): value is StoredQuestion =>
 
 const checkSlide = (
   content: string,
-  report: (message: string, part?: string) => void,
+  report: (message: string, part?: string, cursor?: QuestionPlace) => void,
 ) => {
   let questions = 0;
+  let cards = 0;
   const unreadable = (name: keyof typeof activityNames) => {
     report(`Could not read the ${activityNames[name]}.`);
   };
@@ -92,6 +95,7 @@ const checkSlide = (
         checkField(classId, data.defaultClassId);
     }
     if (name !== 'quiz' && name !== 'ctf') continue;
+    const card = cards++;
     if (data.passingScore !== undefined)
       checkField(passingScore, data.passingScore, 'Passing %: ');
     if (!Array.isArray(data.questions)) {
@@ -99,17 +103,21 @@ const checkSlide = (
       continue;
     }
     if (!data.questions.length) report(`${NO_QUESTIONS}.`, activityNames[name]);
-    questions += data.questions.length;
-    data.questions.forEach((question: unknown, index: number) => {
-      const label = `${name === 'ctf' ? 'CTF ' : ''}question ${index + 1}`;
+    const label = (index: number) =>
+      `${name === 'ctf' ? 'CTF ' : ''}question ${index + 1}`;
+    let cardQuestions = 0;
+    data.questions.forEach((question: unknown, row: number) => {
+      const index = cardQuestions;
+      if (isRecord(question)) cardQuestions++;
       if (!isStoredQuestion(question)) {
-        report(`Could not read ${label}.`);
+        report(`Could not read ${label(row)}.`);
         return;
       }
       for (const message of getAnswerProblems(question, name === 'ctf')) {
-        report(`${message}.`, label);
+        report(`${message}.`, label(index), { card, question: index });
       }
     });
+    questions += cardQuestions;
   }
   return {
     questions,
@@ -170,8 +178,8 @@ export async function inspectCourse(
         });
       if (!content.includes(':::')) continue;
       try {
-        const slide = checkSlide(content, (message, part) =>
-          problems.push({ ...place, part, message }),
+        const slide = checkSlide(content, (message, part, cursor) =>
+          problems.push({ ...place, part, message, cursor }),
         );
         questions += slide.questions;
         labs.push(slide.labs);

@@ -23,6 +23,7 @@ import {
   type CourseProblem,
   inspectCourse,
 } from '../../../../features/courseProblems/courseProblems';
+import type { SlideTarget } from '../../../../state/course/useSlideStep';
 import { GitContext } from '../../../../state/session/GitContext';
 
 type Checks = Awaited<ReturnType<typeof inspectCourse>>;
@@ -67,14 +68,14 @@ export function useCourseChecks() {
 }
 
 /** Gives the step that shows a slide, or nothing if it cannot be opened. */
-export type SlideStep = (filepath: string) => (() => void) | undefined;
+export type SlideStep = (target: SlideTarget) => (() => void) | undefined;
 
 /** The text of an alert scrolls, which would cut the ring around a link. */
 const wholeFocusRing = { '& .MuiAlert-message': { overflow: 'visible' } };
 
 /** Names where a problem is, with a link if the slide is in the open course. */
 function Problem({
-  problem: { lesson, slide, part, message },
+  problem: { lesson, slide, part, message, cursor },
   slideStep,
 }: {
   problem: CourseProblem;
@@ -86,7 +87,10 @@ function Problem({
     ...(slide ? [`slide "${slide.title}"`] : []),
     ...(part ? [part] : []),
   ].join(', ');
-  const open = slide?.filepath ? slideStep(slide.filepath) : undefined;
+  const filepath = slide?.filepath;
+  const open = filepath
+    ? slideStep(cursor ? { filepath, cursor } : filepath)
+    : undefined;
   return (
     <Box sx={{ overflowWrap: 'anywhere' }}>
       {open ? (

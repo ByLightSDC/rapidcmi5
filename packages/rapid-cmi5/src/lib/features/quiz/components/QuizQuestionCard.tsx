@@ -114,6 +114,18 @@ export function QuizQuestionCard({
   const [isRemovingAll, setIsRemovingAll] = useState(false);
   const card = useRef<HTMLDivElement>(null);
 
+  useLayoutEffect(() => {
+    const element = card.current;
+    const show = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const index = event.detail;
+      if (Number.isInteger(index) && index >= 0 && index <= last)
+        flushSync(() => setCurrent(index));
+    };
+    element?.addEventListener('show-question', show);
+    return () => element?.removeEventListener('show-question', show);
+  }, [last]);
+
   /** Moves the focus to the control or field with the first name in the card. */
   const focusOn = (...names: string[]) => {
     for (const name of names) {
@@ -351,6 +363,7 @@ export function QuizQuestionCard({
   return (
     <Box
       ref={card}
+      data-question-card={questions.length}
       role="group"
       aria-label="Questions"
       onFocus={({ target }) => {

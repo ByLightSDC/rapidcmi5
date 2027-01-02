@@ -470,3 +470,21 @@ it('reports only missing graded answers and incomplete pairs', async () => {
     `${slide} 7: Complete pair 2.`,
   ]);
 });
+
+it.each(['quiz', 'ctf'])(
+  'numbers %s answers as the card does after an empty row',
+  async (name) => {
+    const good = question('multipleChoice', options(true));
+    const bad = question('multipleChoice', options(false));
+    const result = await inspectCourse(
+      courseOf([block(name, { questions: [good, null, bad, good] })]),
+    );
+    expect(result?.problems).toContainEqual(
+      expect.objectContaining({
+        part: name === 'quiz' ? 'question 2' : 'CTF question 2',
+        cursor: { card: 0, question: 1 },
+      }),
+    );
+    expect(result?.questions).toBe(3);
+  },
+);
