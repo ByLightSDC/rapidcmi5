@@ -12,13 +12,16 @@ Your courses open in v1. Read this before you publish one again.
 
 ### Before you start
 
-- **The assistant panel works with Codex only.** It no longer offers Claude. Codex starts read-only.
-- **The assistant suggests, you apply.** It reads the open slide and suggests a new text, and only **Apply** changes the
-  slide. It no longer creates or saves courses, so create and save them yourself.
-- **The app starts on Recent projects**, with New project, Open folder and Clone above the list.
-- **The repository ZIP import is gone.** Unpack the file and use **Open folder**.
-- **AI Tools is now one of the Developer tools.** Turn them on in Settings.
-- **Hiding AI Tools or the Terminal no longer ends the program in it.** Use **End** to stop it.
+- **AI chat** in the desktop app uses your own Claude or Codex. It can suggest edits to a slide or draft lessons from a
+  course plan. Review the suggestions and choose **Apply** to change the course. Use **Save** to write the files.
+- **The app starts on Recent projects**, with **New project**, **Open folder** and **Clone** above the list. The desktop app
+  also offers **Build a course with AI**.
+- **The repository ZIP import is gone.** Use **Clone** to get a project from its Git server. **Open folder** needs a
+  project folder that still has its Git history.
+- **AI Tools** opens Codex in a terminal. Turn on **Developer tools** in **Settings** to use it. AI chat is
+  available separately.
+- **Hiding AI Tools or the Terminal no longer ends the program in it.** Use **End** to stop AI Tools. In the Terminal,
+  press **Ctrl+C**.
 - **The desktop app runs as one instance.**
 
 ### Lesson ids and learner credit
@@ -47,18 +50,19 @@ A lesson that you rename now keeps its id, so its learners keep their credit. Th
   these blocks are gone. The last section cannot be removed.
 - The Block Library is one list with a search field.
 - Quiz settings sit in one section above the questions. A CTF shows one question at a time. There is no view of all
-  questions, no dragging and no **Delete All**: use **Move earlier** and **Move later**, and remove options one by one.
+  questions, no dragging and no **Delete All**. Use the arrows to move a question earlier or later. Remove options one
+  at a time.
 - Forms and the export dialog name what to correct, for example a graded question without a right option or a lab without a
   class ID.
 - A lesson takes one lab. A lesson that already has several shows a message at each.
 - A slide that the rich text view cannot hold, for example one with a table without rows, is not opened there. A notice
-  names the element, its line and the reason. Change it in the source view.
+  names the element, its line and the reason. Choose **Edit Markdown** to change it.
 - A single-line field, such as a callout title, takes one line.
 
 ### Saving and Git
 
 - **Save** and Ctrl+S write your course files at once. Saving never commits or shares your work.
-- Review the files in **Changes** before you commit. Files staged before the upgrade can still be staged.
+- Review the files in **Changes** before you commit. Files you staged before the upgrade may still be staged.
 - Every commit takes what is staged and shown. A file edited after it was staged is shown as changed.
 - A pull where both sides changed the same thing waits in **Changes** until you decide.
 - A course with unsaved text is not read again or replaced until you save or discard it.
