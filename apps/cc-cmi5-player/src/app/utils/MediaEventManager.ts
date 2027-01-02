@@ -123,7 +123,7 @@ export class MediaEventManager {
     // Browsers only honor the autoplay HTML attribute at initial page load,
     // not when elements are dynamically mounted in SPAs
 
-    if (audio.hasAttribute('autoplay')) {
+    if (audio.autoplay && audio.paused && !audio.played.length) {
       // Mute first — browsers block unmuted autoplay without prior user interaction
       audio.muted = true;
       audio
@@ -263,7 +263,7 @@ export class MediaEventManager {
     // not when elements are dynamically mounted in SPAs
     // Diagnostic logging for autoplay debugging
 
-    if (video.hasAttribute('autoplay')) {
+    if (video.autoplay && video.paused && !video.played.length) {
       // Ensure video.muted property is true (not just the HTML attribute)
       // This is required for browser autoplay policy compliance
       video.muted = true;

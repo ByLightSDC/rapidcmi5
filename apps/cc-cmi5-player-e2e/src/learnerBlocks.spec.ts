@@ -318,3 +318,134 @@ test('Escape closes the enlarged picture before the open heading list', async ({
   await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
 });
+
+test('local media starts muted in playback and respects Pause and reduced motion', async ({
+  page,
+  openLesson,
+}) => {
+  const folder =
+    'test/old-courses/v0.28.0/projects/fixtures/media/media/Assets/';
+  await page.route('**/Assets/Audio/tone.wav', (route) =>
+    route.fulfill({ path: folder + 'Audio/tone.wav' }),
+  );
+  await page.route('**/Assets/Videos/clip.webm', (route) =>
+    route.fulfill({ path: folder + 'Videos/clip.webm' }),
+  );
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'playing',
+      (event) => {
+        const media = event.target;
+        if (media instanceof HTMLMediaElement && !media.dataset.started) {
+          media.dataset.started = String(media.muted);
+          media.pause();
+        }
+      },
+      true,
+    );
+  });
+  await openLesson(
+    slide(
+      '<audio src="./Assets/Audio/tone.wav" data-audio-id="tone" controls="true" autoplay="true" muted="true"></audio>\n\n<video src="./Assets/Videos/clip.webm" data-video-id="clip" controls="true" autoplay="true" muted="true"></video>',
+    ),
+  );
+  const media = page.locator('main audio, main video');
+  await expect(media).toHaveCount(2);
+  await expect(
+    page.locator('main [autoplay][data-started="true"]'),
+  ).toHaveCount(2);
+  await page.getByRole('button', { name: /theme$/i }).click();
+  await expect
+    .poll(() =>
+      media.evaluateAll((els) =>
+        els.map((el) => el instanceof HTMLMediaElement && el.paused),
+      ),
+    )
+    .toEqual([true, true]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(media).toHaveCount(2);
+  await expect(
+    page.locator('main [autoplay], main [data-started]'),
+  ).toHaveCount(0);
+});
+
+test('hidden media waits for its first opening on each slide visit', async ({
+  page,
+  openLesson,
+}) => {
+  await page.route('**/Assets/Audio/tone.wav', (route) =>
+    route.fulfill({
+      path: 'test/old-courses/v0.28.0/projects/fixtures/media/media/Assets/Audio/tone.wav',
+    }),
+  );
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'playing',
+      (event) => {
+        const media = event.target;
+        if (media instanceof HTMLMediaElement) {
+          media.dataset.plays = String(Number(media.dataset.plays ?? 0) + 1);
+          media.pause();
+        }
+      },
+      true,
+    );
+  });
+  const tone = (id: string) =>
+    `<audio src="./Assets/Audio/tone.wav" data-audio-id="${id}" controls="true" autoplay="true" muted="true"></audio>`;
+  await openLesson(
+    slide(`::::tabs
+:::tabContent{title="Day"}
+Hawks.
+:::
+:::tabContent{title="Night"}
+${tone('tab')}
+:::
+::::
+
+::::accordion
+:::accordionContent{title="More"}
+${tone('section')}
+:::
+::::
+
+::::steps
+:::stepContent{title="Look"}
+Look here.
+:::
+:::stepContent{title="Listen"}
+${tone('step')}
+:::
+::::`),
+  );
+  const media = page.locator('main audio');
+  const night = page.getByRole('tab', { name: 'Night' });
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  const next = page.getByRole('button', { name: 'Next step' });
+  const start = async () => {
+    await expect(media).toHaveCount(3);
+    await expect(
+      page.locator('main audio[autoplay], main audio[data-plays]'),
+    ).toHaveCount(0);
+    await night.click();
+    await expect(media.nth(0)).toHaveAttribute('data-plays', '1');
+    await more.click();
+    await expect(media.nth(1)).toHaveAttribute('data-plays', '1');
+    await next.click();
+    await expect(media.nth(2)).toHaveAttribute('data-plays', '1');
+  };
+  await start();
+  await page.getByRole('tab', { name: 'Day' }).click();
+  await more.click();
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await night.click();
+  await more.click();
+  await next.click();
+  await expect(page.locator('main audio[data-plays="1"]')).toHaveCount(3);
+  await page.getByTestId('player-slide-tab-1').click();
+  await page.getByTestId('player-slide-tab-0').click();
+  await start();
+});

@@ -1,4 +1,9 @@
-import { previewSources, useMediaPreview } from '../useMediaPreview';
+import {
+  previewSources,
+  useMediaPreview,
+  useAutoplay,
+  useStartWhenVisible,
+} from '../useMediaPreview';
 import { blockEditor } from '@rapid-cmi5/ui';
 import React from 'react';
 import {
@@ -31,6 +36,7 @@ import { useCellValues } from '@mdxeditor/gurx';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 interface AudioComponentProps {
+  autoPlay: boolean;
   src?: string;
   title?: string;
   nodeKey: NodeKey;
@@ -44,6 +50,7 @@ interface AudioComponentProps {
 }
 
 function AudioComponent({
+  autoPlay,
   src,
   title,
   nodeKey,
@@ -53,6 +60,7 @@ function AudioComponent({
   captionText,
 }: AudioComponentProps): JSX.Element {
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  useStartWhenVisible(audioRef, autoPlay);
   const [isSelected, setSelected, clearSelection] =
     useLexicalNodeSelection(nodeKey);
   const [editor] = useLexicalComposerContext();
@@ -204,7 +212,7 @@ function AudioComponent({
           title={title}
           ref={audioRef}
           controls
-          muted={false}
+          muted={autoPlay}
           onFocus={onAudioFocus}
           data-audio-id={id}
           data-caption-src={captionSrc}
@@ -254,6 +262,7 @@ export function AudioEditor({
   const [EditAudioToolbar] = useCellValues(editAudioToolbarComponent$);
   const [disableSettingsButton] = useCellValues(disableAudioSettingsButton$);
   const [handler] = useCellValues(audioPreviewHandler$);
+  const autoPlay = useAutoplay(autoplay, handler);
   const previewSrc = useMediaPreview(sources?.src, handler);
   const previewCaptionSrc = useMediaPreview(sources?.captionSrc, handler);
   const [isSelected] = useLexicalNodeSelection(nodeKey);
@@ -267,6 +276,7 @@ export function AudioEditor({
     <React.Suspense fallback={Placeholder ? <Placeholder /> : null}>
       <div style={{ position: 'relative', display: 'block', width: '100%' }}>
         <AudioComponent
+          autoPlay={autoPlay}
           src={previewSrc ?? undefined}
           title={title}
           nodeKey={nodeKey}

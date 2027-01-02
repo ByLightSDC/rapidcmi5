@@ -1,4 +1,9 @@
-import { previewSources, useMediaPreview } from '../useMediaPreview';
+import {
+  previewSources,
+  useMediaPreview,
+  useAutoplay,
+  useStartWhenVisible,
+} from '../useMediaPreview';
 import React from 'react';
 import {
   $getNodeByKey,
@@ -31,6 +36,7 @@ import VideoResizer from './VideoResizer';
 import { MdxJsxAttribute, MdxJsxExpressionAttribute } from 'mdast-util-mdx-jsx';
 
 interface VideoComponentProps {
+  autoPlay: boolean;
   src?: string;
   poster?: string;
   title?: string;
@@ -43,6 +49,7 @@ interface VideoComponentProps {
 }
 
 function VideoComponent({
+  autoPlay,
   src,
   poster,
   title,
@@ -54,6 +61,7 @@ function VideoComponent({
   captionSrc,
 }: VideoComponentProps): JSX.Element {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  useStartWhenVisible(videoRef, autoPlay);
   const [isSelected, setSelected, clearSelection] =
     useLexicalNodeSelection(nodeKey);
   const [isResizing, setIsResizing] = React.useState(false);
@@ -205,7 +213,7 @@ function VideoComponent({
                 : width,
           }}
           controls
-          muted={false}
+          muted={autoPlay}
           draggable={false}
           data-video-id={videoId}
           data-caption-src={captionSrc}
@@ -262,6 +270,7 @@ export function VideoEditor({
   const [EditVideoToolbar] = useCellValues(editVideoToolbarComponent$);
   const [disableSettingsButton] = useCellValues(disableVideoSettingsButton$);
   const [handler] = useCellValues(videoPreviewHandler$);
+  const autoPlay = useAutoplay(autoplay, handler);
   const previewSrc = useMediaPreview(sources?.src, handler);
   const previewCaptionSrc = useMediaPreview(sources?.captionSrc, handler);
   const poster = rest.find(
@@ -289,6 +298,7 @@ export function VideoEditor({
         }}
       >
         <VideoComponent
+          autoPlay={autoPlay}
           src={previewSrc ?? undefined}
           poster={previewPoster ?? undefined}
           title={title}
