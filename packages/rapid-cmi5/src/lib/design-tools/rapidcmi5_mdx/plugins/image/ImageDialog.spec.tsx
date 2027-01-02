@@ -464,3 +464,22 @@ it('replaces only the style attribute', () => {
 it('removes only the style attribute when cleared', () => {
   expect(withAttribute(rest, 'style', '')).toEqual(layout);
 });
+
+it.each(['photo.png', 'map.png'])(
+  'uses the project image selected in place of local %s',
+  async (name) => {
+    mockGetAllAssets.mockResolvedValue(['map.png']);
+    render(<ImageDialog />);
+    await screen.findByText('map.png');
+    fireEvent.change(screen.getByLabelText('Replace image'), {
+      target: { files: [new File(['photo'], name)] },
+    });
+    fireEvent.change(screen.getByLabelText('Image'), {
+      target: { value: 'map.png' },
+    });
+    expect(submit()).toMatchObject({
+      file: undefined,
+      src: './Assets/Images/map.png',
+    });
+  },
+);
