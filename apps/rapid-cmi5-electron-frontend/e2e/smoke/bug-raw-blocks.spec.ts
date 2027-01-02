@@ -217,14 +217,18 @@ test('a supported element in a cell survives an edit of the next cell', async ({
   expect(saved).toBe(slide.replace('<td>c</td>', '<td>cd</td>'));
 });
 
-test('an unsupported element in a cell survives an edit of the next cell', async ({
+test('a custom element in a cell opens in source with its location', async ({
   page,
 }) => {
-  const { saved, slide } = await editNeighbourCell(
-    page,
-    'a <custom note="x" /> b',
+  const slide = ['Intro', table('a <custom note="x" /> b'), 'Outro'].join(
+    '\n\n',
   );
-  // The author loses an element the table cannot show while the words around it stay.
-  test.fail(true, 'An unsupported element in a cell is dropped on save.');
-  expect(saved).toBe(slide.replace('<td>c</td>', '<td>cd</td>'));
+  await openSlide(page, slide);
+  await expect(
+    page.getByText('Move the <custom> on line 3 out of the table cell.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Its text is kept as it is.', { exact: false }),
+  ).toBeVisible();
+  expect(await readProjectFile(page, slidePath)).toBe(slide);
 });
