@@ -228,6 +228,8 @@ test('focus mode restores a visible or hidden slide list', async ({
   openLesson,
 }) => {
   await openLesson(reading);
+  // A slide takes the focus once when it opens, which would end the key press below.
+  await expect(page.getByRole('main')).toBeFocused();
   const nav = page.getByRole('navigation', { name: 'Slides' });
   await page
     .getByRole('button', { name: 'Focus mode', exact: true })
