@@ -305,3 +305,433 @@ test('starting a second activity keeps the first quiz result visible', async ({
   await first.getByRole('button', { name: 'Try again' }).click();
   await expect(notice).toHaveCount(0, { timeout: 1000 });
 });
+
+const finalQuiz = {
+  ...lesson,
+  singleSlide: true,
+  moveOn: 'CompletedAndPassed',
+} as const;
+const online = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event('online')));
+const progressReads = (lms: Lms) =>
+  lms.requests.filter(
+    (r) => r.startsWith('GET ') && r.endsWith('courseAUProgress'),
+  ).length;
+
+function verbs(lms: Lms) {
+  return lms.statements.map(({ verb }) => verb?.id.split('/').pop());
+}
+
+async function pass(page: Page) {
+  await field(page).fill('Como');
+  await button(page, 'Submit').click();
+  await expect(page.getByTestId('unit-result-grade')).toHaveText('100%');
+}
+
+async function exit(page: Page, lms: Lms) {
+  await page
+    .getByTestId('player-exit-slide')
+    .getByRole('button', { name: 'Exit lesson' })
+    .click();
+  await expect(page).toHaveURL('about:blank');
+  expect(verbs(lms).at(-1)).toBe('terminated');
+  expect(verbs(lms).filter((v) => v === 'terminated')).toHaveLength(1);
+}
+
+async function passOffline(page: Page) {
+  await expect(field(page)).toBeVisible();
+  let failed = 0;
+  let offline = true;
+  await page.route('**/lrs/**', (route) => {
+    if (!offline) return route.fallback();
+    if (route.request().postData()?.includes('verbs/completed')) failed++;
+    return route.abort('internetdisconnected');
+  });
+  await pass(page);
+  // Wait for the ordinary retries, including the fallback after a failed pass.
+  await expect.poll(() => failed, { timeout: 14000 }).toBe(3);
+  return () => {
+    offline = false;
+    return online(page);
+  };
+}
+
+const credit = (lms: Lms) =>
+  verbs(lms)
+    .filter((v) => v === 'completed' || v === 'passed')
+    .sort();
+
+for (const moveOn of ['CompletedAndPassed', 'CompletedOrPassed'] as const) {
+  const expected =
+    moveOn === 'CompletedAndPassed' ? ['completed', 'passed'] : ['passed'];
+  test(`${moveOn} recovers the final quiz before later exit`, async ({
+    page,
+    openLesson,
+    lms,
+  }) => {
+    lms.returnURL = 'about:blank';
+    await openLesson({ ...finalQuiz, moveOn });
+    const reconnect = await passOffline(page);
+    const reads = progressReads(lms);
+    await reconnect();
+    await expect.poll(() => credit(lms)).toEqual(expected);
+    expect(progressReads(lms)).toBe(reads + 1);
+    expect(savedResult(lms)).toEqual({ passed: true, score: 100 });
+    await button(page, 'Continue to exit').click();
+    await exit(page, lms);
+    expect(credit(lms)).toEqual(expected);
+  });
+
+  test(`${moveOn} recovers the final quiz before immediate exit`, async ({
+    page,
+    openLesson,
+    lms,
+  }) => {
+    lms.returnURL = 'about:blank';
+    await openLesson({ ...finalQuiz, moveOn });
+    const reconnect = await passOffline(page);
+    await button(page, 'Continue to exit').click();
+    const reads = progressReads(lms);
+    await reconnect();
+    await exit(page, lms);
+    expect(progressReads(lms)).toBe(reads + 1);
+    expect(savedResult(lms)).toEqual({ passed: true, score: 100 });
+    expect(credit(lms)).toEqual(expected);
+  });
+}
+
+test('a twelve second outage recovers without an online event', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  await openLesson(finalQuiz);
+  await expect(field(page)).toBeVisible();
+  const start = Date.now();
+  const retries: number[] = [];
+  await page.route('**/lrs/**', (route) => {
+    const request = route.request();
+    const elapsed = Date.now() - start;
+    if (
+      request.method() === 'GET' &&
+      request.url().includes('courseAUProgress')
+    )
+      retries.push(elapsed);
+    return elapsed < 12000 ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await pass(page);
+  await expect.poll(() => verbs(lms), { timeout: 22000 }).toContain('passed');
+  expect(retries).toHaveLength(2);
+  expect(retries[0]).toBeGreaterThanOrEqual(4900);
+  expect(retries[1] - retries[0]).toBeGreaterThanOrEqual(9900);
+  expect(savedResult(lms)).toEqual({ passed: true, score: 100 });
+  expect(verbs(lms)).toContain('completed');
+});
+
+test('reconnecting after a failed attempt preserves the pass from another window', async ({
+  page,
+  context,
+  openLesson,
+  lms,
+}) => {
+  await openLesson(finalQuiz);
+  await expect(field(page)).toBeVisible();
+  await page.route('**/lrs/**', (route) => route.abort('internetdisconnected'));
+  await submit(page, 'Garda');
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await pass(other);
+  await expect.poll(() => verbs(lms)).toContain('passed');
+  await expect
+    .poll(() => savedResult(lms))
+    .toEqual({ passed: true, score: 100 });
+  await other.close();
+  await page.unroute('**/lrs/**');
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().includes('courseAUProgress') && r.request().method() !== 'GET',
+  );
+  await online(page);
+  const { progress } = (await saved).request().postDataJSON();
+  expect(progress.auProgress).toBe(100);
+  expect(Object.values(progress.activityStatus)).toMatchObject([
+    { passed: true, score: { raw: 100 } },
+  ]);
+  expect(savedResult(lms)).toEqual({ passed: true, score: 100 });
+  const id = `${lms.launch.get('activityId')}/states/courseAUProgress`;
+  expect(JSON.parse(lms.states.get(id) ?? '{}').progress.auProgress).toBe(100);
+  expect(verbs(lms).filter((v) => v === 'passed')).toHaveLength(1);
+});
+
+for (const held of ['read', 'write']) {
+  test(`a retake during the recovery ${held} reaches the last save`, async ({
+    page,
+    lms,
+    openLesson,
+  }) => {
+    lms.returnURL = 'about:blank';
+    await openLesson(finalQuiz);
+    await expect(field(page)).toBeVisible();
+    lms.refusesWrites = true;
+    const failed = page.waitForResponse(
+      (r) =>
+        r.status() === 500 &&
+        r.url().includes('courseAUProgress') &&
+        !!r.request().postData()?.includes('"raw":0'),
+    );
+    await submit(page, 'Garda');
+    await failed;
+    await expect(
+      page.getByText(/Progress not confirmed/).first(),
+    ).toBeVisible();
+    lms.refusesWrites = false;
+    let release = () => {
+      return;
+    };
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let blocked = false;
+    await page.route('**/lrs/activities/state*', async (route) => {
+      const request = route.request();
+      if (
+        !blocked &&
+        request.url().includes('courseAUProgress') &&
+        (request.method() === 'GET') === (held === 'read')
+      ) {
+        blocked = true;
+        await gate;
+      }
+      await route.fallback();
+    });
+    await online(page);
+    try {
+      await expect.poll(() => blocked).toBe(true);
+      await online(page);
+      await button(page, 'Try again').click();
+      await pass(page);
+      await expect
+        .poll(() => savedResult(lms))
+        .toEqual({ passed: true, score: 100 });
+    } finally {
+      release();
+    }
+    await expect.poll(() => verbs(lms)).toContain('passed');
+    await button(page, 'Continue to exit').click();
+    await exit(page, lms);
+    expect(savedResult(lms)).toEqual({ passed: true, score: 100 });
+  });
+}
+
+test('a recovery without an answer does not hold back the pass of a retake', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  await openLesson(finalQuiz);
+  await expect(field(page)).toBeVisible();
+  let down = true;
+  let tries = 0;
+  let isHeld = false;
+  await page.route('**/lrs/**', (route) => {
+    const request = route.request();
+    const isPass = request.postData()?.includes('verbs/passed');
+    if (down) {
+      if (isPass) tries++;
+      const isSave = request.url().includes('courseAUProgress');
+      return isPass || isSave
+        ? route.fulfill({ status: 503 })
+        : route.fallback();
+    }
+    if (
+      request.method() !== 'GET' ||
+      !request.url().includes('courseAUProgress')
+    )
+      return route.fallback();
+    isHeld = true;
+    return undefined;
+  });
+  await pass(page);
+  await button(page, 'Keep reviewing').click();
+  await expect.poll(() => tries, { timeout: 14000 }).toBe(3);
+  down = false;
+  await online(page);
+  await expect.poll(() => isHeld).toBe(true);
+  await button(page, 'Try again').click();
+  await submit(page, 'Como');
+  await expect.poll(() => verbs(lms), { timeout: 14000 }).toContain('passed');
+  expect(savedResult(lms)).toEqual({ passed: true, score: 100 });
+});
+
+test('an outage since the opening recovers without an online event', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  let down = true;
+  let failed = 0;
+  await page.route('**/lrs/**', (route) => {
+    if (!down || !route.request().url().includes('courseAUProgress'))
+      return route.fallback();
+    failed++;
+    return route.fulfill({ status: 503 });
+  });
+  await openLesson(finalQuiz);
+  await expect(field(page)).toBeVisible();
+  const before = failed;
+  await pass(page);
+  await expect.poll(() => failed).toBeGreaterThan(before);
+  await page.waitForTimeout(1000);
+  down = false;
+  await expect
+    .poll(() => savedResult(lms), { timeout: 20000 })
+    .toEqual({ passed: true, score: 100 });
+  await expect.poll(() => verbs(lms)).toContain('passed');
+});
+
+test('online checks a lost pass after the grade was saved', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  await openLesson(finalQuiz);
+  let tries = 0;
+  await page.route('**/lrs/statements*', (route) => {
+    if (route.request().postData()?.includes('verbs/passed') && ++tries <= 3)
+      return route.abort('internetdisconnected');
+    return route.fallback();
+  });
+  await pass(page);
+  await expect.poll(() => tries).toBe(3);
+  await expect
+    .poll(() => savedResult(lms))
+    .toEqual({ passed: true, score: 100 });
+  const reads = progressReads(lms);
+  const questions = () =>
+    lms.requests.filter((r) => r.startsWith('GET /lrs/statements')).length;
+  const before = questions();
+  await online(page);
+  await expect.poll(() => verbs(lms)).toContain('passed');
+  expect(questions()).toBe(before + 1);
+  expect(progressReads(lms)).toBe(reads);
+});
+
+for (const status of [401, 403]) {
+  test(`a statement read refused with ${status} still allows the pass and exit`, async ({
+    page,
+    openLesson,
+    lms,
+  }) => {
+    lms.returnURL = 'about:blank';
+    let attempts = 0;
+    let reads = 0;
+    await page.route('**/lrs/statements*', (route) => {
+      if (route.request().method() === 'GET') {
+        reads++;
+        return route.fulfill({ status });
+      }
+      if (
+        route.request().postData()?.includes('verbs/passed') &&
+        ++attempts === 1
+      )
+        return route.fulfill({ status: 503 });
+      return route.fallback();
+    });
+    await openLesson(finalQuiz);
+    await pass(page);
+    await expect.poll(() => verbs(lms)).toContain('passed');
+    await online(page);
+    await button(page, 'Continue to exit').click();
+    await exit(page, lms);
+    expect(attempts).toBe(2);
+    expect(reads).toBe(1);
+  });
+}
+
+test('a refused pass ends its ordinary retries and lets the learner leave', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  lms.returnURL = 'about:blank';
+  let attempts = 0;
+  await page.route('**/lrs/statements*', (route) => {
+    if (!route.request().postData()?.includes('verbs/passed'))
+      return route.fallback();
+    attempts++;
+    return route.fulfill({ status: 400 });
+  });
+  await openLesson(finalQuiz);
+  await pass(page);
+  await expect.poll(() => attempts).toBe(3);
+  await online(page);
+  await button(page, 'Continue to exit').click();
+  await exit(page, lms);
+  expect(attempts).toBe(3);
+});
+
+for (const status of [200, 401, 403]) {
+  test(`progress answered with ${status} starts no recovery`, async ({
+    page,
+    openLesson,
+    lms,
+  }) => {
+    await openLesson(finalQuiz);
+    await expect(field(page)).toBeVisible();
+    let writes = 0;
+    await page.route('**/lrs/activities/state*', (route) => {
+      if (
+        route.request().method() === 'GET' ||
+        !route.request().url().includes('courseAUProgress')
+      )
+        return route.fallback();
+      writes++;
+      return route.fulfill({ status });
+    });
+    await pass(page);
+    await expect.poll(() => verbs(lms)).toContain('passed');
+    expect(writes).toBeGreaterThan(0);
+    const before = progressReads(lms);
+    await page.clock.install();
+    await online(page);
+    await page.clock.fastForward(65000);
+    await button(page, 'Continue to exit').click();
+    expect(progressReads(lms)).toBe(before);
+  });
+}
+
+test('a continuing outage stops after five rounds until the next online event', async ({
+  page,
+  openLesson,
+  lms,
+}) => {
+  await page.clock.install();
+  await openLesson(finalQuiz);
+  await expect(field(page)).toBeVisible();
+  const before = progressReads(lms);
+  await online(page);
+  await page.route('**/lrs/activities/state*', (route) => {
+    if (!route.request().url().includes('courseAUProgress'))
+      return route.fallback();
+    return route.fulfill({
+      status: route.request().method() === 'GET' ? 429 : 408,
+    });
+  });
+  let reads = 0;
+  page.on('response', (r) => {
+    if (r.status() === 429) reads++;
+  });
+  await submit(page, 'Garda');
+  await expect(page.getByText(/Progress not confirmed/).first()).toBeVisible();
+  expect(progressReads(lms)).toBe(before);
+  for (const [i, seconds] of [5, 10, 20, 40, 60].entries()) {
+    await page.clock.fastForward(seconds * 1000 + 100);
+    await expect.poll(() => reads).toBe(i + 1);
+  }
+  await page.clock.fastForward(120000);
+  expect(reads).toBe(5);
+  await expect(page.getByText(/Progress not confirmed/).first()).toBeVisible();
+  await expect(page.getByText(/progress is not loaded/)).toHaveCount(0);
+  await online(page);
+  await expect.poll(() => reads).toBe(6);
+});

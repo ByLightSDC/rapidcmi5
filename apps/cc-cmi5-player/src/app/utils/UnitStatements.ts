@@ -23,7 +23,7 @@ import {
   trackProgressLoad,
 } from './CourseAUProgressHelpers';
 import { checkForDevMode } from './DevMode';
-import { httpStatus } from './httpStatus';
+import { httpStatus, retryable } from './httpStatus';
 
 type UnitScore = SlideActivityScore | null;
 type LaunchData = ReturnType<typeof cmi5Instance.getLaunchData>;
@@ -53,6 +53,7 @@ type PrepareAttempt = (
  */
 interface UnitReport {
   isCurrentLoad: () => boolean;
+  lost: Set<UnitVerb>;
   completed?: Promise<boolean>;
   passed?: Promise<boolean>;
   /** The entries that only repeat a result of an earlier visit. */
@@ -78,7 +79,11 @@ let unitReport: UnitReport | undefined;
 
 function getUnitReport(): UnitReport {
   if (!unitReport?.isCurrentLoad()) {
-    unitReport = { isCurrentLoad: trackProgressLoad(), isRepeat: {} };
+    unitReport = {
+      isCurrentLoad: trackProgressLoad(),
+      isRepeat: {},
+      lost: new Set(),
+    };
   }
   return unitReport;
 }
@@ -108,7 +113,7 @@ function isNormalLaunch(): boolean {
   return isNormal;
 }
 
-const delay = (ms: number) =>
+export const delay = (ms: number) =>
   new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
 
 /**
@@ -144,6 +149,8 @@ async function sendWithRetry(
   readResult: () => KnownResult,
   mayGoOn: () => boolean,
 ): Promise<Delivery> {
+  const report = getUnitReport();
+  report.lost.delete(verb);
   for (let attempt = 0; ; attempt++) {
     // Another question or another window can have shown the result meanwhile.
     if (attempt > 0 && acceptedResult()[verb]) return 'sent';
@@ -179,6 +186,7 @@ async function sendWithRetry(
     } catch (error) {
       const details = { status: httpStatus(error), attempt: attempt + 1 };
       if (attempt >= RETRY_DELAYS_MS.length) {
+        if (retryable(details.status)) report.lost.add(verb);
         logger.error(`Failed to send the ${verb} statement`, details, 'lms');
         return 'failed';
       }
@@ -319,6 +327,8 @@ export function trackReport(sending: Promise<void>): Promise<void> {
   return sending;
 }
 
+export const hasLostResult = () => [...getUnitReport().lost].some(isOwed);
+
 export const hasOpenResult = () =>
   !!unitReport?.open && unitReport.isCurrentLoad();
 
@@ -336,7 +346,11 @@ export async function waitForReports(): Promise<boolean> {
 export async function askForOwedResults(
   results: readonly UnitVerb[],
 ): Promise<boolean> {
-  const verbs = results.filter(isOwedFromBefore);
+  const verbs = results.filter(
+    (verb) =>
+      isOwedFromBefore(verb) ||
+      (getUnitReport().lost.has(verb) && isOwed(verb)),
+  );
   if (!verbs.length) return false;
   const report = getUnitReport();
   const limit = delay(QUESTION_LIMIT_MS);

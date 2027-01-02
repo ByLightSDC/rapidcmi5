@@ -74,6 +74,7 @@ export const test = base.extend<Fixtures>({
   openLesson: async ({ page, context, playerOrigin, unexpected, lms }, use) => {
     await new SignOn(unexpected, playerOrigin).serve(context);
     await use(async (lesson = {}) => {
+      if (lesson.moveOn) lms.moveOn = lesson.moveOn;
       await serveLesson(context, lesson);
       await page.goto(`index.html?${lms.launch}`);
     });

@@ -20,9 +20,12 @@ export class Lms {
   readonly requests: string[] = [];
   /** What the learner did in a lab, and with which console. */
   readonly labEvents: { type: string; console?: string }[] = [];
+  readonly statements: Statement[] = [];
   readonly states = new Map<string, string>();
   /** Answers every write with an error and keeps nothing of it. */
   refusesWrites = false;
+  moveOn = 'CompletedOrPassed';
+  returnURL?: string;
 
   constructor(private readonly unexpected: string[]) {}
 
@@ -70,6 +73,7 @@ export class Lms {
 
   private keepStatements(route: Route) {
     const sent: Statement[] = [route.request().postDataJSON()].flat();
+    this.statements.push(...sent);
     for (const { verb, result } of sent) {
       if (verb?.id !== 'https://rangeos/verbs/scenarioEvent') continue;
       const type = result?.extensions?.[eventType];
@@ -91,7 +95,8 @@ export class Lms {
           },
           launchMode: 'Normal',
           launchMethod: 'AnyWindow',
-          moveOn: 'CompletedOrPassed',
+          moveOn: this.moveOn,
+          returnURL: this.returnURL,
         },
       });
     }

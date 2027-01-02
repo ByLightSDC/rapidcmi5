@@ -44,7 +44,10 @@ import CourseModals, {
 import { debugLogError } from '../debug';
 import { config } from '@rapid-cmi5/ui';
 import { useActivitySession } from '../hooks/useActivitySession';
-import { handleActivityScoring } from '../utils/LmsStatementManager';
+import {
+  handleActivityScoring,
+  watchProgress,
+} from '../utils/LmsStatementManager';
 import { debugLog } from '@rapid-cmi5/ui';
 
 /**
@@ -503,6 +506,11 @@ function AuManager() {
   // connection, so a connection that fails leaves nothing behind that can write.
   const canShowLesson =
     !hasFailed && isDisplayInitialized && (isTestMode || isSessionConnected);
+
+  useEffect(() => {
+    if (canShowLesson && !isTestMode) return watchProgress(store.getState);
+    return undefined;
+  }, [canShowLesson, isTestMode, auJson]);
 
   return (
     <AuManagerContext.Provider
