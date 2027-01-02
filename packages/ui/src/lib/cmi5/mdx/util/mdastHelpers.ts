@@ -9,12 +9,18 @@ import {
   isJsxElement,
 } from '../plugins/table/cellContents';
 
-// Markdown also wraps inline media in paragraphs. Older slides used a div for a styled word.
+// Markdown also wraps inline media in paragraphs. A div starts no line, because
+// older releases wrote one for each styled word.
 const separateLines = (left: Mdast.RootContent, right: Mdast.RootContent) =>
   (left.type === 'paragraph' && right.type === 'paragraph') ||
   isCellBlock(left) ||
-  isCellBlock(right) ||
-  (isTag(left, 'div') && isTag(right, 'div'));
+  isCellBlock(right);
+
+/** Tells if the cell already starts a new line at this edge of the content. */
+const hasLineBreak = (node: Mdast.PhrasingContent | undefined, edge: RegExp) =>
+  node?.type === 'html'
+    ? /^<br\b/i.test(node.value)
+    : node?.type === 'text' && edge.test(node.value);
 
 /**
  * Returns the content of a table cell as inline nodes. A cell is edited
@@ -39,7 +45,12 @@ export function normalizeTableCellChildren(
       continue;
     const content = toCellContent(node, parent);
     if (!content.length) continue;
-    if (previous && separateLines(previous, node))
+    if (
+      previous &&
+      separateLines(previous, node) &&
+      !hasLineBreak(result.at(-1), /\n\s*$/) &&
+      !hasLineBreak(content[0], /^\s*\n/)
+    )
       result.push(createCellLineBreak());
     result.push(...content);
     previous = node;

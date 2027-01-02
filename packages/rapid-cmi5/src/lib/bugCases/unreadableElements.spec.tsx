@@ -848,12 +848,20 @@ for (const table of cellTables) {
       ['<>Lake</>', 'Lake'],
       ['<p>Lake</p><p>Bay</p>', 'Lake<br />Bay'],
       ['<p>Lake</p> <p>Bay</p>', 'Lake<br />Bay'],
-      ['<div>Lake</div> <div>Bay</div>', 'Lake<br />Bay'],
+      ['Use <div>red</div> <div>blue</div> cars', 'Use red blue cars'],
+      ['<div>Hel</div><div>lo</div> there', 'Hello there'],
       ['<dl><dt>Lake</dt><dd>Bay</dd></dl>', 'Lake<br />Bay'],
       ['Lake<p>Bay</p>Sea', 'Lake<br />Bay<br />Sea'],
-      ['<div>Lake</div><div>Bay</div>', 'Lake<br />Bay'],
+      ['Lake<br /><p>Bay</p>', 'Lake<br />Bay'],
+      ['<p>Lake</p><br /><p>Bay</p>', 'Lake<br />Bay'],
+      ['<FONT color="red">Red</FONT>', 'Red'],
+      ['<header class="wide">Lake</header>', 'Lake'],
       ['<h3>Lake</h3><div>Bay</div>', 'Lake<br />Bay'],
       ['<p></p><p>Bay</p>', 'Bay'],
+      [
+        'x:list[int] app:latest[beta] a:hover{color:red}',
+        'x&#58;list&#91;int&#93; app&#58;latest&#91;beta&#93; a&#58;hover{color&#58;red}',
+      ],
     ])('keeps the words in %s when saving a slide', async (cell, saved) => {
       const slide = await openSlide(frame(table(cell)));
       expect(slide.notice()).toBe('');
@@ -877,6 +885,25 @@ for (const table of cellTables) {
     });
   });
 }
+
+it('keeps text with a colon in a caption', async () => {
+  const slide = await openSlide(
+    frame(
+      '<table><caption>x:list[int]</caption><tr><td>Lake</td></tr></table>',
+    ),
+  );
+  expect(slide.notice()).toBe('');
+  await slide.edit();
+  expect(slide.saved()).toMatch(/<caption>x.*list.*int.*<\/caption>/);
+});
+
+it('adds no blank line to text and a paragraph on separate source lines', async () => {
+  const slide = await openSlide(frame(cellTables[0]('Lake\n<p>Bay</p>\nSea')));
+  await slide.edit();
+  expect(slide.saved()).toMatch(
+    /<td>Lake\s*<br \/>\s*Bay\s*<br \/>\s*Sea<\/td>/,
+  );
+});
 
 it('keeps one break between paragraphs on separate source lines', async () => {
   const slide = await openSlide(

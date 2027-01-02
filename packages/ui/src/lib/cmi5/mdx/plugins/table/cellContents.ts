@@ -145,7 +145,7 @@ export const discardCellContents = (node: JsxElement) =>
 
 export const isCellBlock = (node: Mdast.RootContent) =>
   isJsxElement(node) &&
-  /^(p|h[1-6]|pre|center|blockquote|figure|figcaption|ul|ol|li|dl|dt|dd|section|article|address)$/.test(
+  /^(p|h[1-6]|pre|center|blockquote|figure|figcaption|ul|ol|li|dl|dt|dd|section|article|address)$/i.test(
     node.name ?? '',
   );
 
@@ -164,7 +164,9 @@ export function canReadCellElement(node: JsxElement, inMedia: boolean) {
   return (
     !node.attributes.length ||
     isCellBlock(node) ||
-    /^(div|font|big|tt|strike|label|picture)$/.test(name)
+    /^(div|font|big|tt|strike|label|picture|header|footer|main|nav|aside|nobr|acronym)$/i.test(
+      name,
+    )
   );
 }
 

@@ -58,15 +58,16 @@ const sectionBlocks = new Set([
  * @param isInMedia Whether the part is inside a video or audio, which reads the
  * address of each source and track. The editor keeps other ones as they are.
  * @param tablePart Whether the writer keeps inline content here or only the rows and cells.
+ * A caption keeps text as a cell does.
  */
 export function getUnreadableReason(
   node: Mdast.Nodes,
   descriptors: DirectiveDescriptor[],
   isInMedia = false,
-  tablePart?: 'structure' | { hasListItem: boolean },
+  tablePart?: 'structure' | 'caption' | { hasListItem: boolean },
 ): string | undefined {
   const line = node.position ? ` on line ${node.position.start.line}` : '';
-  const cell = tablePart === 'structure' ? undefined : tablePart;
+  const cell = typeof tablePart === 'object' ? tablePart : undefined;
   if (cell) {
     const block = cellBlocks.get(node.type);
     if (block) return `Move the ${block}${line} out of the table cell`;
@@ -77,6 +78,15 @@ export function getUnreadableReason(
     node.type === 'textDirective'
   ) {
     const descriptor = descriptors.find(({ testNode }) => testNode(node));
+    // The fallback for plain colon text keeps only the directive name.
+    if (
+      (!tablePart || tablePart === 'structure') &&
+      !descriptor &&
+      node.type === 'textDirective' &&
+      (node.children.length || Object.keys(node.attributes ?? {}).length)
+    ) {
+      return `Check the unfamiliar directive :${node.name}${line} in Edit Markdown. To keep it as text, put a backslash before the colon`;
+    }
     if (
       descriptor &&
       (descriptor.name === 'activity' || sectionBlocks.has(descriptor.name)) &&
@@ -100,6 +110,7 @@ export function getUnreadableReason(
     node.value.startsWith('<!--') &&
     (isInMedia ||
       tablePart === 'structure' ||
+      tablePart === 'caption' ||
       (cell && /[\r\n]/.test(node.value)))
   ) {
     return `${commentPlacementError} in this part of the slide`;
@@ -135,6 +146,7 @@ export function getUnreadableReason(
       return `The <table>${line} has no rows`;
     }
     if (name === 'table') table = 'structure';
+    if (table === 'structure' && name === 'caption') table = 'caption';
     if (table === 'structure' && (name === 'td' || name === 'th'))
       table = { hasListItem: false };
     isMedia ||= name === 'video' || name === 'audio';
