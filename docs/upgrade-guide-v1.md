@@ -16,10 +16,12 @@ Your courses open in v1. Read this before you publish one again.
   course plan. Review the suggestions and choose **Apply** to change the course. Use **Save** to write the files.
 - **The app starts on Recent projects**, with **New project**, **Open folder** and **Clone** above the list. The desktop app
   also offers **Build a course with AI**.
-- **The repository ZIP import is gone.** Unpack the file and use **Open folder**.
+- **The repository ZIP import is gone.** Use **Clone** to get a project from its Git server. **Open folder** needs a
+  project folder that still has its Git history.
 - **AI Tools** opens Codex in a terminal. Turn on **Developer tools** in **Settings** to use it. AI chat is
   available separately.
-- **Hiding AI Tools or the Terminal no longer ends the program in it.** Use **End** to stop it.
+- **Hiding AI Tools or the Terminal no longer ends the program in it.** Use **End** to stop AI Tools. In the Terminal,
+  press **Ctrl+C**.
 - **The desktop app runs as one instance.**
 
 ### Lesson ids and learner credit
