@@ -6,7 +6,7 @@ export const activityLayout = {
   codeLineHeight: 19,
   codeInset: 20,
   scoreDiameter: 128,
-  scoreText: 40,
+  scoreText: 32,
   bandHeight: 48,
   titleLeading: 1.26,
   compactTitle: 21,
