@@ -18,6 +18,7 @@ import {
   MiniForm,
 } from '@rapid-cmi5/ui';
 import { UseFormReturn } from 'react-hook-form';
+import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useAssetUploadHandlers } from '../../../../state/course/useUploadFile';
 import * as yup from 'yup';
@@ -55,7 +56,25 @@ export const DownloadFilesForm = ({
   outerStyle?: OuterStyle;
 }) => {
   const { file: fileUploadHandler } = useAssetUploadHandlers();
-  const validationSchema = yup.object().shape({});
+  const [pendingUploads, setPendingUploads] = useState(0);
+  const uploading = pendingUploads > 0;
+  // A drop can start several uploads. The form must also wait on keyboard submit.
+  const validationSchema = yup
+    .object()
+    .test(
+      'uploads',
+      'Wait for the files to finish uploading.',
+      () => !uploading,
+    );
+
+  const uploadFile = async (file: File) => {
+    setPendingUploads((count) => count + 1);
+    try {
+      return await fileUploadHandler(file);
+    } finally {
+      setPendingUploads((count) => count - 1);
+    }
+  };
   const auDir = useSelector(currentAuPath);
 
   const { getLocalFileBlob, getLocalFileBlobUrl } = useLessonAssets();
@@ -101,6 +120,7 @@ export const DownloadFilesForm = ({
           {deleteButton}
         </ActivityHeader>
         <ActivityBody>
+          {uploading && <Box role="status">Uploading files…</Box>}
           <FileFormFieldArray
             arrayFieldName="files"
             crudType={crudType}
@@ -108,7 +128,7 @@ export const DownloadFilesForm = ({
             formState={formState}
             downloadHandler={fileDownloadHandler}
             testId={testId}
-            uploadHandler={fileUploadHandler}
+            uploadHandler={uploadFile}
           />
         </ActivityBody>
       </ActivityCard>

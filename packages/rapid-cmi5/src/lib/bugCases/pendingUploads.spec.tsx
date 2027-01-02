@@ -323,7 +323,10 @@ describe('a file chosen in the Download Files form', () => {
    * form before or after the upload ends. Enter on the number pad submits it
    * from the name field, which jsdom does not imitate.
    */
-  async function chooseAndSubmit(submitAt: 'during' | 'after') {
+  async function chooseAndSubmit(
+    submitAt: 'during' | 'after',
+    path = savedPath,
+  ) {
     const upload = hold<string>();
     const uploadAsset = jest.fn(() => upload.held);
     const saves: DownloadFilesContent[] = [];
@@ -361,10 +364,12 @@ describe('a file chosen in the Download Files form', () => {
       await wait(1000);
       const savedDuringUpload = saves.slice();
 
-      await run(() => upload.release(savedPath));
+      await run(() => upload.release(path));
       if (submitAt === 'after') await submit();
       else await wait(1000);
       return {
+        warnings: warnings(),
+        rows: rowNames(),
         pendingShown,
         savedDuringUpload,
         lastSave: saves.at(-1),
@@ -381,13 +386,11 @@ describe('a file chosen in the Download Files form', () => {
       result = await chooseAndSubmit('during');
     }, 30_000);
 
-    // The form looks finished during an upload, so the author does not know to wait for the file.
-    it.failing('is shown as uploading', () => {
+    it('is shown as uploading', () => {
       expect(result.pendingShown).toBe(true);
     });
 
-    // Submitting the form during an upload saves the list of downloads without the new file.
-    it.failing('is not left out of a save', () => {
+    it('is not left out of a save', () => {
       expect(result.savedDuringUpload).toEqual([]);
     });
 
@@ -396,6 +399,14 @@ describe('a file chosen in the Download Files form', () => {
       expect(result.pendingShownAtEnd).toBe(false);
     });
   });
+
+  it('keeps the previous downloads and shows the failure when no path is returned', async () => {
+    const result = await chooseAndSubmit('during', '');
+    expect(result.savedDuringUpload).toEqual([]);
+    expect(result.pendingShownAtEnd).toBe(false);
+    expect(result.rows).toEqual([worksheet.name]);
+    expect(result.warnings).toEqual([expect.stringContaining('guide.pdf')]);
+  }, 30_000);
 
   it('is saved by a submit after the upload', async () => {
     const { savedDuringUpload, lastSave } = await chooseAndSubmit('after');
